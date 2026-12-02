@@ -1,5 +1,8 @@
 "use client";
 
+import { homeTitle } from "../lib/seo";
+import { ScreenTitle } from "./screen-title";
+import { LoadingLabel, Spinner } from "./loading-indicator";
 import { CloudUpload, LogOut } from "lucide-react";
 import { appPath } from "../lib/app-path";
 import { authClient } from "../lib/auth-client";
@@ -24,7 +27,7 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
   const [emailAddress, setEmailAddress] = useState("");
   const [phonePending, setPhonePending] = useState(false);
   const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<"submit" | "verification" | "ledger">();
   const [notice, setNotice] = useState(verification === "success" ? "Email verified. Sign in with your password." : "");
   const [verificationRequired, setVerificationRequired] = useState(verification === "error");
 
@@ -38,7 +41,8 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
     setError("");
     setNotice("");
     setVerificationRequired(false);
-    setPending(true);
+    setPending("submit");
+    let openingLedger = false;
     try {
       if (forgot) {
         const result = await authClient.requestPasswordReset({ email, redirectTo: appPath("/reset-password") });
@@ -64,16 +68,22 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
         setVerificationRequired(true);
         setNotice("Check your inbox for a verification link if this is a new account.");
       }
-      else window.location.assign(appPath());
+      else {
+        window.location.assign(appPath());
+        openingLedger = true;
+        setPending("ledger");
+      }
     } catch {
       setError("Unable to connect. Try again.");
     } finally {
-      setPending(false);
+      if (!openingLedger) setPending(undefined);
     }
   }
 
   return (
     <>
+      <ScreenTitle title={forgot ? "Request a password reset | GST Ledger" : signup ? "Create an account | GST Ledger"
+        : emailMode || startWithReset ? "Sign in | GST Ledger" : homeTitle} />
       {emailMode ? <form method="post" onSubmit={submit} className="stack">
         {signup && (
           <label>
@@ -103,12 +113,15 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
             {error}
           </p>
         )}
-        <button disabled={pending}>
-          {pending ? "Please wait…" : forgot ? "Send password reset link" : signup ? "Create account" : "Sign in"}
+        <button disabled={!!pending}>
+          <LoadingLabel pending={pending === "submit" || pending === "ledger"}
+            label={pending === "ledger" ? "Opening ledger…" : forgot ? "Sending reset link…" : signup ? "Creating account…" : "Signing in…"}>
+            {forgot ? "Send password reset link" : signup ? "Create account" : "Sign in"}
+          </LoadingLabel>
         </button>
         {(verificationRequired || forgot) && <button type="button" className="secondary"
-          disabled={pending || !emailAddress.trim()} onClick={async () => {
-            setPending(true);
+          disabled={!!pending || !emailAddress.trim()} onClick={async () => {
+            setPending("verification");
             setError("");
             setNotice("");
             try {
@@ -120,10 +133,10 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
             } catch {
               setError("Unable to connect. Try again.");
             } finally {
-              setPending(false);
+              setPending(undefined);
             }
-          }}>Send verification link</button>}
-        {!signup && <button type="button" className="text-button auth-forgot" disabled={pending} onClick={() => {
+          }}><LoadingLabel pending={pending === "verification"} label="Sending verification link…">Send verification link</LoadingLabel></button>}
+        {!signup && <button type="button" className="text-button auth-forgot" disabled={!!pending} onClick={() => {
           setForgot(!forgot);
           setNotice("");
           setError("");
@@ -131,7 +144,7 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
         }}>{forgot ? "Back to email sign-in" : "Forgot password?"}</button>}
       </form> : <PhoneForm key={String(signup)} signup={signup} sandbox={phoneSandbox} onPendingChange={setPhonePending} />}
       <div className="login-options">
-      <button type="button" className="secondary" disabled={pending || phonePending} onClick={() => {
+      <button type="button" className="secondary" disabled={!!pending || phonePending} onClick={() => {
         setEmailMode(!emailMode);
         setForgot(false);
         setNotice("");
@@ -144,7 +157,7 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
       <button
         type="button"
         className="text-button"
-        disabled={pending || phonePending}
+        disabled={!!pending || phonePending}
         onClick={() => {
           setSignup(!signup);
           setEmailMode(false);
@@ -169,7 +182,8 @@ export function SignOut() {
     <div className="signout">
       <button
         className="icon-button logout-button"
-        aria-label="Sign out"
+        aria-label={pending ? "Signing out…" : "Sign out"}
+        aria-busy={pending}
         title="Sign out"
         disabled={pending}
         onClick={async () => {
@@ -178,15 +192,17 @@ export function SignOut() {
           try {
             const result = await authClient.signOut();
             if (result.error) setError(true);
-            else leave();
+            else {
+              leave();
+              return;
+            }
           } catch {
             setError(true);
-          } finally {
-            setPending(false);
           }
+          setPending(false);
         }}
       >
-        <LogOut aria-hidden />
+        {pending ? <Spinner /> : <LogOut aria-hidden />}
       </button>
       {error && <small role="alert">Could not sign out. Try again.</small>}
     </div>
@@ -259,9 +275,9 @@ export function BusinessForm({ month, period, fromSettings = false, activeBusine
         </p>
       )}
       {business ? <div className="profile-actions">
-        <button disabled={pending}>{pending ? "Saving…" : "Save changes"}</button>
+        <button disabled={pending}><LoadingLabel pending={pending} label="Saving changes…">Save changes</LoadingLabel></button>
         {cancelHref && <Link className="secondary home-link" href={cancelHref}>Cancel</Link>}
-      </div> : <button disabled={pending}>{pending ? "Adding…" : "Add business"}</button>}
+      </div> : <button disabled={pending}><LoadingLabel pending={pending} label="Adding business…">Add business</LoadingLabel></button>}
     </form>
   );
 }
@@ -315,7 +331,7 @@ export function PasswordForm() {
     {message && <p role={message.error ? "alert" : "status"} className={message.error ? "error" : "success"}>
       {message.text}
     </p>}
-    <button disabled={pending}>{pending ? "Updating…" : "Change password"}</button>
+    <button disabled={pending}><LoadingLabel pending={pending} label="Updating password…">Change password</LoadingLabel></button>
   </form>;
 }
 
@@ -361,7 +377,7 @@ export function OpeningCreditForm({
         </p>
       )}
       <button disabled={pending}>
-        {pending ? "Saving…" : "Save opening credit"}
+        <LoadingLabel pending={pending} label="Saving opening credit…">Save opening credit</LoadingLabel>
       </button>
     </form>
   );
@@ -455,13 +471,13 @@ export function EntryForm({
         <label className="invoice-upload-control">
           <input type="file" accept=".pdf,application/pdf" onChange={scanInvoice} disabled={scanning || pending}
             aria-label={draft ? "Replace invoice PDF" : "Upload invoice PDF"} />
-          <span className="invoice-upload-icon"><CloudUpload aria-hidden /></span>
+          <span className="invoice-upload-icon">{scanning ? <Spinner /> : <CloudUpload aria-hidden />}</span>
           <span>
-            <strong>{draft ? "Replace invoice PDF" : "Upload invoice PDF"}</strong>
+            <strong>{scanning ? "Reading invoice…" : draft ? "Replace invoice PDF" : "Upload invoice PDF"}</strong>
             <small>Up to 10 MB</small>
           </span>
         </label>
-        {scanning && <p className="muted" role="status">Reading invoice…</p>}
+        <span className="visually-hidden" role="status">{scanning ? "Reading invoice…" : ""}</span>
         {scanError && <p className="error" role="alert">{scanError}</p>}
         {draft && <div>
           <div className="invoice-attachment">
@@ -580,7 +596,7 @@ export function EntryForm({
           {error}
         </p>
       )}
-      <button disabled={pending || scanning}>{pending ? "Saving…" : "Save entry"}</button>
+      <button disabled={pending || scanning}><LoadingLabel pending={pending} label={draft ? "Saving entry and PDF…" : "Saving entry…"}>Save entry</LoadingLabel></button>
     </form>
   );
 }

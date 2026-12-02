@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import { publicMetadata } from "../../lib/seo";
 import { LegalContact, LegalPage } from "../legal-page";
 
-export const metadata: Metadata = { title: "Privacy Policy | GST Ledger" };
+export const metadata = publicMetadata("/privacy-policy", "Privacy Policy",
+  "Learn how GST Ledger handles account details, GST registrations, invoices, and uploaded PDFs.");
 
 export default function PrivacyPolicy() {
   return <LegalPage title="Privacy Policy">

@@ -1,5 +1,7 @@
 "use client";
 
+import { LoadingLabel } from "./loading-indicator";
+
 import { Pencil } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useLedger } from "./ledger-context";
@@ -61,8 +63,8 @@ export function ProfilePanel({ profile }: { profile: Profile }) {
       </label>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="profile-actions">
-        <button type="submit" disabled={pending}>{pending ? "Saving…" : "Save profile"}</button>
-        <button type="button" className="secondary" disabled={pending} onClick={() => {
+        <button type="submit" disabled={!!pending}><LoadingLabel pending={pending} label="Saving profile…">Save profile</LoadingLabel></button>
+        <button type="button" className="secondary" disabled={!!pending} onClick={() => {
           setError("");
           setEditing(false);
         }}>Cancel</button>

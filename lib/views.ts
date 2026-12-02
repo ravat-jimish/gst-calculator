@@ -23,3 +23,16 @@ export function viewUrl(view: View, business = "", month = "", section?: Setting
   return `/?${params}`;
 }
 
+
+export const securityLabels = { email: "Email sign-in", phone: "Phone sign-in", password: "Password" };
+
+export function workspaceTitle(query: { view?: string; section?: string; security?: string; details?: string; edit?: string }) {
+  const view = Object.hasOwn(viewLabels, query.view ?? "") ? query.view as View : "dashboard";
+  if (view !== "settings") return `${viewLabels[view]} | GST Ledger`;
+  const section = Object.hasOwn(settingsLabels, query.section ?? "") ? query.section as SettingsSection : "profile";
+  if (section === "business" && query.details) return `${query.edit === "1" ? "Edit business" : "Business details"} | GST Ledger`;
+  if (section === "security" && Object.hasOwn(securityLabels, query.security ?? "")) {
+    return `${securityLabels[query.security as keyof typeof securityLabels]} | GST Ledger`;
+  }
+  return `${settingsLabels[section]} settings | GST Ledger`;
+}

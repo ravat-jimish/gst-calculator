@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import { publicMetadata } from "../../lib/seo";
 import { LegalContact, LegalPage } from "../legal-page";
 
-export const metadata: Metadata = { title: "Terms and Conditions | GST Ledger" };
+export const metadata = publicMetadata("/terms-and-conditions", "Terms and Conditions",
+  "Read the terms for using GST Ledger to manage registrations, record invoices, and review GST estimates.");
 
 export default function TermsAndConditions() {
   return <LegalPage title="Terms and Conditions">

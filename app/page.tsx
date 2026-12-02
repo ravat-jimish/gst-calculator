@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { cache } from "react";
 import { headers } from "next/headers";
 import { auth } from "../lib/auth";
 import { db } from "../lib/db";
@@ -7,13 +9,29 @@ import { LoginForm } from "./forms";
 import { LedgerProvider } from "./ledger-context";
 import { LedgerWorkspace } from "./ledger-workspace";
 import { Brand } from "./shell";
+import { homeTitle, homeDescription, privateMetadata, publicMetadata } from "../lib/seo";
+import { workspaceTitle } from "../lib/views";
 
-export default async function Home({ searchParams }: {
+const getSession = cache(async () => auth.api.getSession({ headers: await headers() }));
+
+type PageProps = {
   searchParams: Promise<{ business?: string; month?: string; period?: string; saved?: string; view?: string; section?: string; details?: string; edit?: string;
     security?: string; auth?: string; forgot?: string; verified?: string; error?: string }>;
-}) {
+};
+
+export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
+  const [query, session] = await Promise.all([searchParams, getSession()]);
+  if (session) return { title: workspaceTitle(query), description: "Your GST Ledger workspace.", robots: privateMetadata };
+  if (query.auth || query.forgot || query.verified || query.error || query.view || query.business || query.section ||
+      query.details || query.edit || query.security || query.month || query.period || query.saved) {
+    return { title: query.forgot === "1" ? "Request a password reset | GST Ledger" : "Sign in | GST Ledger", robots: privateMetadata };
+  }
+  return publicMetadata("/", homeTitle, homeDescription);
+}
+
+export default async function Home({ searchParams }: PageProps) {
   const query = await searchParams;
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getSession();
   if (!session) return <main className="login">
     <div className="login-brand"><Brand /></div>
     <section className="panel">

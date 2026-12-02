@@ -1,6 +1,14 @@
+import type { Metadata } from "next";
+import { privateMetadata } from "../../lib/seo";
 import Link from "next/link";
 import { Brand } from "../shell";
 import { ResetPasswordForm } from "./reset-form";
+
+export const metadata: Metadata = {
+  title: "Reset password | GST Ledger",
+  description: "Set a new password for your GST Ledger account.",
+  robots: privateMetadata,
+};
 
 export default async function ResetPasswordPage({ searchParams }: {
   searchParams: Promise<{ token?: string; error?: string }>;

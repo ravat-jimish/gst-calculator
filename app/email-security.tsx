@@ -1,5 +1,7 @@
 "use client";
 
+import { LoadingLabel } from "./loading-indicator";
+
 import { useLedger } from "./ledger-context";
 import { useState, type FormEvent } from "react";
 import { appPath } from "../lib/app-path";
@@ -13,13 +15,13 @@ export function EmailSecurity({ email, verified, returnTo }: {
   const [destination, setDestination] = useState("");
   const [otp, setOtp] = useState("");
   const [changing, setChanging] = useState(false);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<"submit" | "verification">();
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  async function perform(request: () => Promise<void>) {
+  async function perform(action: "submit" | "verification", request: () => Promise<void>) {
     if (pending) return;
-    setPending(true);
+    setPending(action);
     setError("");
     setNotice("");
     try {
@@ -27,13 +29,13 @@ export function EmailSecurity({ email, verified, returnTo }: {
     } catch {
       setError("Unable to continue. Try again.");
     } finally {
-      setPending(false);
+      setPending(undefined);
     }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await perform(async () => {
+    await perform("submit", async () => {
       const newEmail = candidate.trim().toLowerCase();
       if (email) {
         const { error } = await authClient.changeEmail({ newEmail, callbackURL: appPath(returnTo) });
@@ -76,8 +78,10 @@ export function EmailSecurity({ email, verified, returnTo }: {
         </label>
       </>}
       <div className="profile-actions">
-        <button disabled={pending}>{pending ? "Please wait…" : email ? "Request email change" : destination ? "Verify email" : "Send verification code"}</button>
-        {(changing || destination) && <button type="button" className="secondary" disabled={pending} onClick={() => {
+        <button disabled={!!pending}><LoadingLabel pending={pending === "submit"} label={email ? "Requesting email change…" : destination ? "Verifying email…" : "Sending verification code…"}>
+          {email ? "Request email change" : destination ? "Verify email" : "Send verification code"}
+        </LoadingLabel></button>
+        {(changing || destination) && <button type="button" className="secondary" disabled={!!pending} onClick={() => {
           setChanging(false);
           setDestination("");
           setOtp("");
@@ -85,13 +89,13 @@ export function EmailSecurity({ email, verified, returnTo }: {
         }}>{destination ? "Use a different email" : "Cancel"}</button>}
       </div>
     </form>}
-    {email && !verified && <button type="button" disabled={pending} onClick={() => void perform(async () => {
+    {email && !verified && <button type="button" disabled={!!pending} onClick={() => void perform("verification", async () => {
       const { error } = await authClient.sendVerificationEmail({ email, callbackURL: appPath(returnTo) });
       if (error) setError(error.message ?? "Could not request email verification.");
       else setNotice("Check your inbox for the verification link.");
-    })}>Send verification link</button>}
+    })}><LoadingLabel pending={pending === "verification"} label="Sending verification link…">Send verification link</LoadingLabel></button>}
     {email && verified && !changing && <div className="profile-actions">
-      <button type="button" className="secondary" disabled={pending} onClick={() => {
+      <button type="button" className="secondary" disabled={!!pending} onClick={() => {
         setError("");
         setNotice("");
         setChanging(true);
@@ -123,7 +127,9 @@ export function PasswordLink({ email, hasPassword }: { email: string; hasPasswor
 
   return <div className="password-link">
     <button type="button" className={hasPassword ? "secondary" : undefined} disabled={pending} onClick={sendLink}>
-      {pending ? "Sending…" : hasPassword ? "Send password reset link" : "Send password setup link"}
+      <LoadingLabel pending={pending} label="Sending password link…">
+        {hasPassword ? "Send password reset link" : "Send password setup link"}
+      </LoadingLabel>
     </button>
     {message && <p className={message.error ? "note error" : "note"} role={message.error ? "alert" : "status"}>{message.text}</p>}
   </div>;

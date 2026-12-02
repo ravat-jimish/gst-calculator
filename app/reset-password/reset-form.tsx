@@ -1,5 +1,7 @@
 "use client";
 
+import { LoadingLabel } from "../loading-indicator";
+
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { authClient } from "../../lib/auth-client";
@@ -42,7 +44,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
     <label>Confirm new password<input name="confirmation" type="password" minLength={8} maxLength={128}
       autoComplete="new-password" required /></label>
     {error && <p role="alert" className="error">{error}</p>}
-    <button disabled={pending}>{pending ? "Saving…" : "Save password"}</button>
+    <button disabled={!!pending}><LoadingLabel pending={pending} label="Saving password…">Save password</LoadingLabel></button>
     {error && <Link className="text-link" href="/?auth=email&forgot=1">Request a new link</Link>}
   </form>;
 }

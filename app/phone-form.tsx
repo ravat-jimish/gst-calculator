@@ -1,5 +1,7 @@
 "use client";
 
+import { LoadingLabel } from "./loading-indicator";
+
 import { useEffect, useState, type FormEvent } from "react";
 import { appPath } from "../lib/app-path";
 import { authClient } from "../lib/auth-client";
@@ -18,7 +20,7 @@ export function PhoneForm({ signup = false, sandbox = false, link = false, onPen
   const [number, setNumber] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<"send" | "resend" | "verify" | "ledger">();
   const [retryAt, setRetryAt] = useState(0);
   const [linked, setLinked] = useState(false);
 
@@ -30,7 +32,7 @@ export function PhoneForm({ signup = false, sandbox = false, link = false, onPen
 
   async function send(phone: string) {
     setError("");
-    setPending(true);
+    setPending(number ? "resend" : "send");
     onPendingChange?.(true);
     try {
       const result = await authClient.phoneNumber.sendOtp({ phoneNumber: phone });
@@ -43,7 +45,7 @@ export function PhoneForm({ signup = false, sandbox = false, link = false, onPen
     } catch {
       setError("Unable to connect. Try again.");
     } finally {
-      setPending(false);
+      setPending(undefined);
       onPendingChange?.(false);
     }
   }
@@ -58,7 +60,8 @@ export function PhoneForm({ signup = false, sandbox = false, link = false, onPen
       else await send(phone);
       return;
     }
-    setPending(true);
+    setPending("verify");
+    let openingLedger = false;
     onPendingChange?.(true);
     setError("");
     try {
@@ -74,12 +77,16 @@ export function PhoneForm({ signup = false, sandbox = false, link = false, onPen
         onLinked?.(number);
       } else {
         window.location.assign(appPath());
+        openingLedger = true;
+        setPending("ledger");
       }
     } catch {
       setError("Unable to connect. Try again.");
     } finally {
-      setPending(false);
-      onPendingChange?.(false);
+      if (!openingLedger) {
+        setPending(undefined);
+        onPendingChange?.(false);
+      }
     }
   }
 
@@ -88,7 +95,7 @@ export function PhoneForm({ signup = false, sandbox = false, link = false, onPen
   return <form className="stack phone-form" method="post" onSubmit={submit}>
     <label>Mobile number
       <input type="tel" autoComplete="tel" placeholder="+91" value={number || phoneInput}
-        onChange={(event) => setPhoneInput(event.target.value)} disabled={pending || !!number} maxLength={24} required />
+        onChange={(event) => setPhoneInput(event.target.value)} disabled={!!pending || !!number} maxLength={24} required />
     </label>
     {number && <>
       <label>Verification code
@@ -100,16 +107,20 @@ export function PhoneForm({ signup = false, sandbox = false, link = false, onPen
     </>}
     {!link && <LegalAgreement />}
     {error && <p role="alert" className="error">{error}</p>}
-    <button disabled={pending}>{pending ? (number ? "Please wait…" : "Sending code…")
-      : !number ? "Send code" : link ? "Verify and link number" : signup ? "Verify and create account" : "Verify and sign in"}</button>
+    <button disabled={!!pending}><LoadingLabel pending={!!pending && pending !== "resend"}
+        label={pending === "ledger" ? "Opening ledger…" : pending === "verify" ? "Verifying code…" : "Sending code…"}>
+        {!number ? "Send code" : link ? "Verify and link number" : signup ? "Verify and create account" : "Verify and sign in"}
+      </LoadingLabel></button>
     {number && <div className="phone-actions">
-      <button type="button" className="text-button" disabled={pending} onClick={() => {
+      <button type="button" className="text-button" disabled={!!pending} onClick={() => {
         setNumber("");
         setCode("");
         setError("");
       }}>Change number</button>
-      <button type="button" className="text-button" disabled={pending || !!retryAt} onClick={() => void send(number)}>
-        {retryAt ? "Resend available in 60 seconds" : "Resend code"}
+      <button type="button" className="text-button" disabled={!!pending || !!retryAt} onClick={() => void send(number)}>
+        <LoadingLabel pending={pending === "resend"} label="Resending code…">
+          {retryAt ? "Resend available in 60 seconds" : "Resend code"}
+        </LoadingLabel>
       </button>
     </div>}
   </form>;

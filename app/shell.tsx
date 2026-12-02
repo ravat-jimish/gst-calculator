@@ -1,6 +1,7 @@
 "use client";
 
 import { Building2, ChartNoAxesCombined, CircleUserRound, ClipboardList, LayoutDashboard, Menu, Printer, ReceiptIndianRupee, Settings, ShoppingBag, X } from "lucide-react";
+import Image from "next/image";
 import PublicLink from "next/link";
 import { LedgerLink as Link, useLedger } from "./ledger-context";
 import { useRef } from "react";
@@ -8,6 +9,7 @@ import type { PeriodKind } from "../lib/period";
 import { viewLabels, viewUrl, type SettingsSection, type View } from "../lib/views";
 import { SignOut } from "./forms";
 import { privacyPath, termsPath } from "../lib/legal";
+import { appPath } from "../lib/app-path";
 import { version } from "../package.json";
 
 const icons = {
@@ -21,8 +23,15 @@ const icons = {
 
 type Business = { id: string; name: string; gstin: string };
 
-export function Brand() {
-  return <div className="brand"><span className="mark"><ReceiptIndianRupee aria-hidden /></span>GST Ledger</div>;
+export function Brand({ compact = false }: { compact?: boolean }) {
+  if (compact) return <span className="brand">
+    <Image src={appPath("/gst-ledger-icon.webp")} width={34} height={34} alt="" unoptimized />
+    GST Ledger
+  </span>;
+
+  return <span className="brand-wordmark">
+    <Image src={appPath("/gst-ledger-logo.webp")} width={512} height={512} alt="GST Ledger" unoptimized />
+  </span>;
 }
 
 export function Shell({ businesses, business, view, month, period, settingsSection }: {
@@ -42,7 +51,7 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
         <div className="header-group">
           <button type="button" className="icon-button" aria-label="Open menu" aria-haspopup="dialog"
             onClick={() => drawer.current?.showModal()}><Menu aria-hidden /></button>
-          <Link href={viewUrl("dashboard", business?.id, month, undefined, period)} className="brand-link"><Brand /></Link>
+          <Link href={viewUrl("dashboard", business?.id, month, undefined, period)} className="brand-link"><Brand compact /></Link>
         </div>
         <div className="header-group">
           <Link className="icon-button profile-button" href={viewUrl("settings", business?.id, month, undefined, period)}

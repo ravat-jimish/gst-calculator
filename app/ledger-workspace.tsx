@@ -8,17 +8,18 @@ import { phoneOnlyEmailSuffix } from "../lib/phone";
 import { businessDetailsUrl } from "../lib/business";
 import { emptyTax, heads, invoiceAmounts, rupees, settle, totalTax } from "../lib/gst";
 import { reportingPeriod, todayInIndia, validMonth } from "../lib/period";
-import { settingsLabels, viewLabels, viewUrl, type SettingsSection, type View } from "../lib/views";
+import { securityLabels, settingsLabels, viewLabels, viewUrl, workspaceTitle, type SettingsSection, type View } from "../lib/views";
 import { BusinessForm, EntryForm, OpeningCreditForm, PasswordForm } from "./forms";
 import { PrintReport, Shell } from "./shell";
 import { ProfilePanel } from "./profile";
 import { PhoneForm } from "./phone-form";
 import { EmailSecurity, PasswordLink } from "./email-security";
+import { ScreenTitle } from "./screen-title";
 import { PeriodFilter } from "./period-filter";
 
 const taxLabels = { igst: "IGST", cgst: "CGST", state: "SGST / UTGST" };
 const settingsIcons = { profile: CircleUserRound, business: Building2, security: Shield };
-const securityItems = { email: { title: "Email sign-in", Icon: Mail }, phone: { title: "Phone sign-in", Icon: Smartphone }, password: { title: "Password", Icon: KeyRound } };
+const securityItems = { email: { title: securityLabels.email, Icon: Mail }, phone: { title: securityLabels.phone, Icon: Smartphone }, password: { title: securityLabels.password, Icon: KeyRound } };
 type SecurityItem = keyof typeof securityItems;
 const entryDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "UTC" });
 
@@ -81,6 +82,7 @@ export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
   const detailHref = (id: string, edit = false) => businessDetailsUrl(id, business?.id ?? "", month, edit, period);
 
   return <>
+    <ScreenTitle title={workspaceTitle(query)} />
     <Shell businesses={businesses} business={business} view={view} month={month} period={period} settingsSection={settingsSection} />
     <main className="container dashboard" id="main-content">
       {view !== "settings" && <div className="heading">
