@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "../generated/prisma/client";
+import { appPath } from "../lib/app-path";
 import { auth } from "../lib/auth";
 import { businessConstitutions, businessDetailsUrl } from "../lib/business";
 import { db } from "../lib/db";
@@ -13,6 +14,12 @@ import { uploadInvoicePdf } from "../lib/invoice-storage";
 import { isInvoicePdf, verifyInvoiceDraft } from "../lib/invoice-token";
 import { reportingPeriod, validDate, type PeriodKind } from "../lib/period";
 import { viewUrl } from "../lib/views";
+
+function redirectWithinApp(path: string): never {
+  // An absolute URL works for both enhanced actions and ordinary form submissions.
+  const origin = new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:3000").origin;
+  redirect(new URL(appPath(path), origin).href);
+}
 
 export async function updateProfile(form: FormData) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -42,7 +49,7 @@ export async function saveBusiness(
   form: FormData,
 ) {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) redirect("/");
+  if (!session) redirectWithinApp("/");
   const name = String(form.get("name") ?? "").trim();
   const gstin = String(form.get("gstin") ?? "")
     .trim()
@@ -77,14 +84,14 @@ export async function saveBusiness(
     throw error;
   }
   if (context.editingId) {
-    redirect(businessDetailsUrl(business.id, context.activeBusinessId, context.month, false, context.period));
+    redirectWithinApp(businessDetailsUrl(business.id, context.activeBusinessId, context.month, false, context.period));
   }
-  redirect(viewUrl(context.fromSettings ? "settings" : "dashboard", business.id, context.month, "business", context.period));
+  redirectWithinApp(viewUrl(context.fromSettings ? "settings" : "dashboard", business.id, context.month, "business", context.period));
 }
 
 export async function addEntry(businessId: string, period: PeriodKind, _: string, form: FormData) {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) redirect("/");
+  if (!session) redirectWithinApp("/");
   const business = await db.business.findUnique({
     where: { id: businessId, ownerId: session.user.id },
   });
@@ -147,7 +154,7 @@ export async function addEntry(businessId: string, period: PeriodKind, _: string
   } else {
     entry = await db.entry.create({ data });
   }
-  redirect(
+  redirectWithinApp(
     viewUrl(entry.type === "SALE" ? "sales" : "purchases", business.id, entry.date.toISOString().slice(0, 7), undefined, period) + `&saved=${entry.id}`,
   );
 }
@@ -160,7 +167,7 @@ export async function saveOpeningCredit(
   form: FormData,
 ) {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) redirect("/");
+  if (!session) redirectWithinApp("/");
   const business = await db.business.findUnique({
     where: { id: businessId, ownerId: session.user.id },
   });
@@ -177,5 +184,5 @@ export async function saveOpeningCredit(
     create: { businessId: business.id, month, igst, cgst, state },
     update: { igst, cgst, state },
   });
-  redirect(viewUrl("gst", business.id, month, undefined, period));
+  redirectWithinApp(viewUrl("gst", business.id, month, undefined, period));
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { appPath } from "../lib/app-path";
 import { authClient } from "../lib/auth-client";
 import { normalizeIndianPhone } from "../lib/phone";
 import { agreementHeaders } from "../lib/legal";
@@ -70,7 +71,7 @@ export function PhoneForm({ signup = false, sandbox = false, link = false, onPen
       else if (link) {
         setLinked(true);
       } else {
-        window.location.assign("/");
+        window.location.assign(appPath());
       }
     } catch {
       setError("Unable to connect. Try again.");

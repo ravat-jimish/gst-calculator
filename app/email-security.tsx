@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { appPath } from "../lib/app-path";
 import { authClient } from "../lib/auth-client";
 
 export function EmailSecurity({ email, verified, returnTo }: {
@@ -35,7 +36,7 @@ export function EmailSecurity({ email, verified, returnTo }: {
     await perform(async () => {
       const newEmail = candidate.trim().toLowerCase();
       if (email) {
-        const { error } = await authClient.changeEmail({ newEmail, callbackURL: returnTo });
+        const { error } = await authClient.changeEmail({ newEmail, callbackURL: appPath(returnTo) });
         if (error) setError(error.message ?? "Could not request an email change.");
         else {
           setChanging(false);
@@ -85,7 +86,7 @@ export function EmailSecurity({ email, verified, returnTo }: {
       </div>
     </form>}
     {email && !verified && <button type="button" disabled={pending} onClick={() => void perform(async () => {
-      const { error } = await authClient.sendVerificationEmail({ email, callbackURL: returnTo });
+      const { error } = await authClient.sendVerificationEmail({ email, callbackURL: appPath(returnTo) });
       if (error) setError(error.message ?? "Could not request email verification.");
       else setNotice("Check your inbox for the verification link.");
     })}>Send verification link</button>}
@@ -110,7 +111,7 @@ export function PasswordLink({ email, hasPassword }: { email: string; hasPasswor
     setPending(true);
     setMessage(undefined);
     try {
-      const { error } = await authClient.requestPasswordReset({ email, redirectTo: "/reset-password" });
+      const { error } = await authClient.requestPasswordReset({ email, redirectTo: appPath("/reset-password") });
       setMessage(error ? { text: error.message ?? "Could not request a password link.", error: true }
         : { text: "Check your verified email for the password link.", error: false });
     } catch {

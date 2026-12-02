@@ -1,6 +1,7 @@
 "use client";
 
 import { CloudUpload, LogOut } from "lucide-react";
+import { appPath } from "../lib/app-path";
 import { authClient } from "../lib/auth-client";
 import { PhoneForm } from "./phone-form";
 import { LegalAgreement } from "./legal-agreement";
@@ -39,12 +40,12 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
     setPending(true);
     try {
       if (forgot) {
-        const result = await authClient.requestPasswordReset({ email, redirectTo: "/reset-password" });
+        const result = await authClient.requestPasswordReset({ email, redirectTo: appPath("/reset-password") });
         if (result.error) setError(result.error.message ?? "Could not request a password reset.");
         else setNotice("If a verified account uses this email, you’ll receive a password reset link.");
         return;
       }
-      const callbackURL = "/?auth=email&verified=1";
+      const callbackURL = appPath("/?auth=email&verified=1");
       const result = signup
         ? await authClient.signUp.email({
             name: String(data.get("name")).trim(),
@@ -62,7 +63,7 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
         setVerificationRequired(true);
         setNotice("Check your inbox for a verification link if this is a new account.");
       }
-      else window.location.assign("/");
+      else window.location.assign(appPath());
     } catch {
       setError("Unable to connect. Try again.");
     } finally {
@@ -111,7 +112,7 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
             setNotice("");
             try {
               const { error } = await authClient.sendVerificationEmail({
-                email: emailAddress.trim(), callbackURL: "/?auth=email&verified=1",
+                email: emailAddress.trim(), callbackURL: appPath("/?auth=email&verified=1"),
               });
               if (error) setError(error.message ?? "Could not request verification.");
               else setNotice("If verification is still needed, check your inbox for a link.");
@@ -175,7 +176,7 @@ export function SignOut() {
           try {
             const result = await authClient.signOut();
             if (result.error) setError(true);
-            else window.location.assign("/");
+            else window.location.assign(appPath());
           } catch {
             setError(true);
           } finally {
@@ -399,7 +400,7 @@ export function EntryForm({
     form.set("type", type);
     setScanning(true);
     try {
-      const response = await fetch("/api/invoice-extraction", { method: "POST", body: form });
+      const response = await fetch(appPath("/api/invoice-extraction"), { method: "POST", body: form });
       const result = await response.json() as { error?: string; fields?: InvoiceFields; token?: string; warnings?: string[] };
       if (!response.ok || !result.fields || !result.token) {
         setScanError(result.error ?? "Could not scan the invoice.");

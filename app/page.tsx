@@ -1,6 +1,7 @@
 import { ArrowDownLeft, ArrowUpRight, Building2, ChevronDown, CircleUserRound, Eye, House, KeyRound, Mail, Pencil, Plus, ReceiptIndianRupee, Shield, ShoppingBag, Smartphone, Wallet, WalletCards, type LucideIcon } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { appPath } from "../lib/app-path";
 import { auth } from "../lib/auth";
 import { phoneSandboxEnabled } from "../lib/minimoth";
 import { phoneOnlyEmailSuffix } from "../lib/phone";
@@ -342,7 +343,7 @@ function EntryList({ title, entries, period, reportsHref, className }: {
               <div><dt>GST rate</dt><dd>{entry.rateBps / 100}%</dd></div>
               {!isSale && <div><dt>ITC eligible</dt><dd>{entry.claimCredit ? "Yes" : "No"}</dd></div>}
               {entry.hasInvoicePdf && <div><dt>Attachment</dt><dd>
-                <a className="text-link" href={`/api/invoice-files/${entry.id}`}>Download PDF</a>
+                <a className="text-link" href={appPath(`/api/invoice-files/${entry.id}`)}>Download PDF</a>
               </dd></div>}
             </dl>
           </details>
