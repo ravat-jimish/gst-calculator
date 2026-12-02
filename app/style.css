@@ -505,3 +505,22 @@ body:has(#main-content.dashboard) .ledger-backdrop-rupee {
 @media print {
   .workspace-header-actions:has(.opening-credit-trigger) { display: flex; }
 }
+
+.gst-print-table { display: none; }
+.gst-tax-breakdown .button-with-icon svg { width: 1rem; height: 1rem; }
+
+@media print {
+  .gst-summary { padding: 0; gap: .75rem; color: #182339; }
+  .gst-summary .workspace-header { padding: 0 0 .75rem; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; }
+  .gst-summary .workspace-header-icon { display: none; }
+  .gst-summary .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; break-inside: avoid; }
+  .gst-summary .metric { padding: .6rem .75rem; background: #fff; }
+  .gst-tax-breakdown { padding: 0; border: 0; }
+  .gst-tax-breakdown .tax-grid { display: none; }
+  .gst-print-table { display: table; width: 100%; border-collapse: collapse; font-size: .8125rem; font-variant-numeric: tabular-nums; }
+  .gst-print-table th, .gst-print-table td { padding: .5rem; border-bottom: 1px solid var(--border); text-align: right; }
+  .gst-print-table th:first-child { text-align: left; }
+  .gst-print-table td { white-space: nowrap; }
+  .gst-print-table tr { break-inside: avoid; }
+  .gst-print-table thead, .gst-print-table tfoot { border-block: 1px solid var(--border); font-weight: 700; }
+}

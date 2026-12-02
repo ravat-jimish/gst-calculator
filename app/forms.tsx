@@ -5,6 +5,7 @@ import { flashSessionToast, useFeedbackMessage, useFeedbackText, useToast } from
 import { homeTitle } from "../lib/seo";
 import { ScreenTitle } from "./screen-title";
 import { LoadingLabel, Spinner } from "./loading-indicator";
+import { unstable_rethrow } from "next/navigation";
 import { CloudUpload, LogOut, WalletCards, X } from "lucide-react";
 import { appPath } from "../lib/app-path";
 import { authClient } from "../lib/auth-client";
@@ -228,7 +229,15 @@ function useLedgerAction(write: (form: FormData) => Promise<LedgerWrite>, succes
   const showToast = useToast();
   const { commit, navigate } = useLedger();
   return useActionState(async (_: string, form: FormData) => {
-    const result = await write(form);
+    let result: LedgerWrite;
+    try {
+      result = await write(form);
+    } catch (error) {
+      unstable_rethrow(error);
+      const message = "Could not confirm the save. Check your connection and try again.";
+      showToast(message, "error");
+      return message;
+    }
     if (typeof result === "string") {
       showToast(result, "error");
       return result;
@@ -271,6 +280,8 @@ export function BusinessForm({ month, period, fromSettings = false, activeBusine
           required
           minLength={15}
           maxLength={15}
+          pattern="[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]"
+          title="Enter a 15-character GSTIN, such as 24ABCDE1234F1Z5."
           autoCapitalize="characters"
           spellCheck={false}
         />

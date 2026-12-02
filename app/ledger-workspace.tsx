@@ -66,6 +66,12 @@ export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
     state: input.state + opening.state,
   };
   const { payable, remaining } = settle(output, available);
+  const taxBreakdown = [
+    { label: "Sales GST", amounts: output },
+    { label: "Available ITC", amounts: available },
+    { label: "Payable", amounts: payable },
+    { label: "Unused ITC", amounts: remaining },
+  ];
   const sales = registered.filter((entry) => entry.type === "SALE");
   const purchases = registered.filter((entry) => entry.type === "PURCHASE");
   const entryType = view === "sales" ? "SALE" : view === "purchases" ? "PURCHASE" : null;
@@ -84,7 +90,7 @@ export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
   return <>
     <ScreenTitle title={workspaceTitle(query)} />
     <Shell businesses={businesses} business={business} view={view} month={month} period={period} settingsSection={settingsSection} />
-    <main className="container dashboard" id="main-content">
+    <main className={view === "gst" ? "container dashboard gst-summary" : "container dashboard"} id="main-content">
       {view !== "settings" && <header className="workspace-header">
         <IndianRupee className="workspace-header-watermark" strokeWidth={1} aria-hidden="true" />
         <div className="workspace-header-identity">
@@ -215,19 +221,40 @@ export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
             <EntryList title="Recent activity" entries={registered.slice(0, 5)} period={periodLabel}
               reportsHref={href("reports")} className="recent-activity" />
           </> : <>
-            <section className="panel">
-              <h2>Tax breakdown</h2>
+            <section className="panel gst-tax-breakdown">
+              <div className="section-heading">
+                <h2>Tax breakdown</h2>
+                <PrintReport />
+              </div>
               <div className="tax-grid">
                 {heads.map((head) => <section className="tax-card" key={head}>
                   <h3>{taxLabels[head]}</h3>
                   <dl>
-                    <div><dt>Sales GST</dt><dd>{rupees(output[head])}</dd></div>
-                    <div><dt>Available ITC</dt><dd>{rupees(available[head])}</dd></div>
-                    <div><dt>Payable</dt><dd>{rupees(payable[head])}</dd></div>
-                    <div><dt>Unused ITC</dt><dd>{rupees(remaining[head])}</dd></div>
+                    {taxBreakdown.map(({ label, amounts }) =>
+                      <div key={label}><dt>{label}</dt><dd>{rupees(amounts[head])}</dd></div>)}
                   </dl>
                 </section>)}
               </div>
+              <table className="gst-print-table" aria-label="Tax breakdown">
+                <thead>
+                  <tr>
+                    <th scope="col">Tax head</th>
+                    {taxBreakdown.map(({ label }) => <th key={label} scope="col">{label}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {heads.map((head) => <tr key={head}>
+                    <th scope="row">{taxLabels[head]}</th>
+                    {taxBreakdown.map(({ label, amounts }) => <td key={label}>{rupees(amounts[head])}</td>)}
+                  </tr>)}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row">Total</th>
+                    {taxBreakdown.map(({ label, amounts }) => <td key={label}>{rupees(totalTax(amounts))}</td>)}
+                  </tr>
+                </tfoot>
+              </table>
               <p className="muted note">Available ITC includes eligible purchases and opening credit. Check the GST portal for your official ledger balance.
                 {period !== "monthly" && " This estimate combines the selected period using opening credit from its first month."}</p>
             </section>

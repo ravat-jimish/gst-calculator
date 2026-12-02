@@ -48,7 +48,7 @@ export async function saveBusiness(
   form: FormData,
 ): Promise<LedgerWrite> {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) redirectWithinApp("/");
+  if (!session) return "Your session has expired. Sign in again to save this business.";
   const name = String(form.get("name") ?? "").trim();
   const gstin = String(form.get("gstin") ?? "")
     .trim()
@@ -79,8 +79,14 @@ export async function saveBusiness(
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === "P2002") return "That GSTIN is already registered on your account.";
       if (error.code === "P2025") return "This business is unavailable.";
+      if (error.code === "P2003") return "Your account is unavailable. Sign in again to save this business.";
     }
-    throw error;
+    console.error("GST Ledger business write failed", {
+      operation: context.editingId ? "update" : "create",
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      code: error instanceof Prisma.PrismaClientKnownRequestError ? error.code : undefined,
+    });
+    return "Could not save the business. Try again in a moment.";
   }
   const destination = context.editingId
     ? businessDetailsUrl(business.id, context.activeBusinessId, context.month, false, context.period)
