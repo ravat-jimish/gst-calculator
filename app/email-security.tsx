@@ -1,0 +1,129 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { authClient } from "../lib/auth-client";
+
+export function EmailSecurity({ email, verified, returnTo }: {
+  email: string; verified: boolean; returnTo: string;
+}) {
+  const router = useRouter();
+  const [candidate, setCandidate] = useState("");
+  const [destination, setDestination] = useState("");
+  const [otp, setOtp] = useState("");
+  const [changing, setChanging] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+
+  async function perform(request: () => Promise<void>) {
+    if (pending) return;
+    setPending(true);
+    setError("");
+    setNotice("");
+    try {
+      await request();
+    } catch {
+      setError("Unable to continue. Try again.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await perform(async () => {
+      const newEmail = candidate.trim().toLowerCase();
+      if (email) {
+        const { error } = await authClient.changeEmail({ newEmail, callbackURL: returnTo });
+        if (error) setError(error.message ?? "Could not request an email change.");
+        else {
+          setChanging(false);
+          setCandidate("");
+          setNotice("Check your current email to approve the change, then verify the new address.");
+        }
+      } else if (destination) {
+        const { error } = await authClient.emailOtp.changeEmail({ newEmail: destination, otp });
+        if (error) setError(error.message ?? "Could not verify this code.");
+        else {
+          setCandidate("");
+          setDestination("");
+          setOtp("");
+          setNotice("Email verified. Open Password in Security to set your password.");
+          router.refresh();
+        }
+      } else {
+        const { error } = await authClient.emailOtp.requestEmailChange({ newEmail });
+        if (error) setError(error.message ?? "Could not request a verification code.");
+        else setDestination(newEmail);
+      }
+    });
+  }
+
+  return <>
+    {email && <p className="muted form-intro">{email} {verified ? "· Verified" : "· Verification required"}</p>}
+    {(!email || changing) && <form className="stack" method="post" onSubmit={submit}>
+      {!email && !destination && <p className="muted">Verify an email address to add email and password sign-in to this account.</p>}
+      {!destination ? <label>{email ? "New email address" : "Email address"}
+        <input type="email" autoComplete="email" required value={candidate}
+          onChange={(event) => setCandidate(event.target.value)} />
+      </label> : <>
+        <p className="muted">Enter the six-digit code sent to {destination}.</p>
+        <label>Verification code
+          <input type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6}
+            required value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, ""))} />
+        </label>
+      </>}
+      <div className="profile-actions">
+        <button disabled={pending}>{pending ? "Please wait…" : email ? "Request email change" : destination ? "Verify email" : "Send verification code"}</button>
+        {(changing || destination) && <button type="button" className="secondary" disabled={pending} onClick={() => {
+          setChanging(false);
+          setDestination("");
+          setOtp("");
+          setError("");
+        }}>{destination ? "Use a different email" : "Cancel"}</button>}
+      </div>
+    </form>}
+    {email && !verified && <button type="button" disabled={pending} onClick={() => void perform(async () => {
+      const { error } = await authClient.sendVerificationEmail({ email, callbackURL: returnTo });
+      if (error) setError(error.message ?? "Could not request email verification.");
+      else setNotice("Check your inbox for the verification link.");
+    })}>Send verification link</button>}
+    {email && verified && !changing && <div className="profile-actions">
+      <button type="button" className="secondary" disabled={pending} onClick={() => {
+        setError("");
+        setNotice("");
+        setChanging(true);
+      }}>Change email</button>
+    </div>}
+    {notice && <p className="note" role="status">{notice}</p>}
+    {error && <p className="error note" role="alert">{error}</p>}
+  </>;
+}
+
+export function PasswordLink({ email, hasPassword }: { email: string; hasPassword: boolean }) {
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState<{ text: string; error: boolean }>();
+
+  async function sendLink() {
+    if (pending) return;
+    setPending(true);
+    setMessage(undefined);
+    try {
+      const { error } = await authClient.requestPasswordReset({ email, redirectTo: "/reset-password" });
+      setMessage(error ? { text: error.message ?? "Could not request a password link.", error: true }
+        : { text: "Check your verified email for the password link.", error: false });
+    } catch {
+      setMessage({ text: "Unable to continue. Try again.", error: true });
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return <div className="password-link">
+    <button type="button" className={hasPassword ? "secondary" : undefined} disabled={pending} onClick={sendLink}>
+      {pending ? "Sending…" : hasPassword ? "Send password reset link" : "Send password setup link"}
+    </button>
+    {message && <p className={message.error ? "note error" : "note"} role={message.error ? "alert" : "status"}>{message.text}</p>}
+  </div>;
+}

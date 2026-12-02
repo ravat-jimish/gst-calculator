@@ -1,0 +1,54 @@
+import { after } from "next/server";
+
+type EmailKind = "verify" | "reset" | "approveChange" | "linkCode";
+
+const content = {
+  verify: { subject: "Verify your email for GST Ledger", title: "Verify your email", intro: "Confirm this email address to use it with your GST Ledger account.", button: "Verify email" },
+  reset: { subject: "Set or reset your GST Ledger password", title: "Set or reset your password", intro: "Use the secure link below to choose a password for your GST Ledger account.", button: "Choose a password" },
+  approveChange: { subject: "Approve your GST Ledger email change", title: "Approve your email change", intro: "Approve this request from your current email address. We’ll then send a verification link to your new address.", button: "Approve change" },
+  linkCode: { subject: "Your GST Ledger email verification code", title: "Verify your email address", intro: "Enter this code in GST Ledger to link this email to your account.", button: "" },
+};
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
+}
+
+export function queueAuthEmail(kind: EmailKind, to: string, action: string, newEmail?: string) {
+  const { subject, title, intro, button } = content[kind];
+  const account = newEmail ? `New email address: ${newEmail}` : "";
+  const expiry = kind === "linkCode" ? "This code expires in 10 minutes." : "This link expires in 30 minutes.";
+  const ignore = "If you didn’t request this, you can ignore this email.";
+  const text = [title, intro, account, action, expiry, ignore].filter(Boolean).join("\n\n");
+  const html = `<!doctype html><html lang="en"><body style="margin:0;background:#f3f6fa;color:#182339;font:16px/1.5 Arial,sans-serif">
+    <div style="max-width:520px;margin:0 auto;padding:30px 16px">
+      <div style="background:#244eb5;color:white;border-radius:14px 14px 0 0;padding:18px 24px;font-weight:bold">GST Ledger</div>
+      <div style="background:white;border:1px solid #dbe3ee;border-top:0;border-radius:0 0 14px 14px;padding:24px">
+        <h1 style="margin:0 0 12px;font-size:24px">${title}</h1>
+        <p>${intro}</p>${account ? `<p>${escapeHtml(account)}</p>` : ""}
+        ${kind === "linkCode"
+          ? `<div style="background:#edf2ff;color:#244eb5;padding:12px 16px;letter-spacing:6px;font-size:25px;font-weight:bold">${escapeHtml(action)}</div>`
+          : `<p><a href="${escapeHtml(action)}" style="display:inline-block;background:#244eb5;color:white;padding:11px 17px;border-radius:8px;text-decoration:none;font-weight:bold">${button}</a></p>
+            <p style="font-size:13px;overflow-wrap:anywhere">If the button doesn’t work, use this link:<br><a href="${escapeHtml(action)}">${escapeHtml(action)}</a></p>`}
+        <p style="font-size:14px;color:#52617a">${expiry} ${ignore}</p>
+      </div>
+    </div></body></html>`;
+  after(async () => {
+    const apiKey = process.env.RESEND_API_KEY;
+    const from = process.env.RESEND_FROM_EMAIL;
+    if (!apiKey || !from) {
+      console.error("Authentication email unavailable: configure RESEND_API_KEY and RESEND_FROM_EMAIL.");
+      return;
+    }
+    try {
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ from, to: [to], subject, html, text }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) console.error(`Authentication email delivery rejected by Resend (HTTP ${response.status}).`);
+    } catch {
+      console.error("Authentication email delivery could not reach Resend.");
+    }
+  });
+}
