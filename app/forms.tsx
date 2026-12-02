@@ -6,7 +6,8 @@ import { authClient } from "../lib/auth-client";
 import { PhoneForm } from "./phone-form";
 import { LegalAgreement } from "./legal-agreement";
 import { agreementHeaders } from "../lib/legal";
-import Link from "next/link";
+import { LedgerLink as Link, useLedger } from "./ledger-context";
+import type { LedgerWrite } from "../lib/ledger-data";
 import { startTransition, useActionState, useState, type ChangeEvent, type FormEvent } from "react";
 import { addEntry, saveBusiness, saveOpeningCredit } from "./actions";
 import { businessConstitutions, type BusinessDetails } from "../lib/business";
@@ -161,6 +162,7 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
 }
 
 export function SignOut() {
+  const { leave } = useLedger();
   const [error, setError] = useState(false);
   const [pending, setPending] = useState(false);
   return (
@@ -176,7 +178,7 @@ export function SignOut() {
           try {
             const result = await authClient.signOut();
             if (result.error) setError(true);
-            else window.location.assign(appPath());
+            else leave();
           } catch {
             setError(true);
           } finally {
@@ -191,6 +193,17 @@ export function SignOut() {
   );
 }
 
+function useLedgerAction(write: (form: FormData) => Promise<LedgerWrite>) {
+  const { commit, navigate } = useLedger();
+  return useActionState(async (_: string, form: FormData) => {
+    const result = await write(form);
+    if (typeof result === "string") return result;
+    commit(result.change);
+    if (result.destination) navigate(result.destination);
+    return "";
+  }, "");
+}
+
 export function BusinessForm({ month, period, fromSettings = false, activeBusinessId = "", business, cancelHref }: {
   month: string;
   period: PeriodKind;
@@ -199,9 +212,9 @@ export function BusinessForm({ month, period, fromSettings = false, activeBusine
   business?: BusinessDetails;
   cancelHref?: string;
 }) {
-  const [error, action, pending] = useActionState(saveBusiness.bind(null, {
+  const [error, action, pending] = useLedgerAction(saveBusiness.bind(null, {
     month, period, fromSettings, activeBusinessId, editingId: business?.id,
-  }), "");
+  }));
   return (
     <form action={action} className="stack" onSubmit={(event) => {
       event.preventDefault();
@@ -317,10 +330,7 @@ export function OpeningCreditForm({
   period: PeriodKind;
   values: { igst: string; cgst: string; state: string };
 }) {
-  const [error, action, pending] = useActionState(
-    saveOpeningCredit.bind(null, businessId, month, period),
-    "",
-  );
+  const [error, action, pending] = useLedgerAction(saveOpeningCredit.bind(null, businessId, month, period));
   return (
     <form className="stack" action={action}>
       <div className="field-grid">
@@ -368,10 +378,7 @@ export function EntryForm({
   type: "SALE" | "PURCHASE";
   period: PeriodKind;
 }) {
-  const [error, action, pending] = useActionState(
-    addEntry.bind(null, businessId, period),
-    "",
-  );
+  const [error, action, pending] = useLedgerAction(addEntry.bind(null, businessId, period));
   const [amount, setAmount] = useState("");
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [referenceName, setReferenceName] = useState("");

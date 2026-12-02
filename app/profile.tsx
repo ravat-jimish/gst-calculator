@@ -2,6 +2,7 @@
 
 import { Pencil } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { useLedger } from "./ledger-context";
 import { updateProfile } from "./actions";
 
 type Profile = {
@@ -12,6 +13,7 @@ type Profile = {
 };
 
 export function ProfilePanel({ profile }: { profile: Profile }) {
+  const { commit } = useLedger();
   const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -25,8 +27,9 @@ export function ProfilePanel({ profile }: { profile: Profile }) {
     setError("");
     try {
       const result = await updateProfile(fields);
-      if (result) setError(result);
+      if (typeof result === "string") setError(result);
       else {
+        commit(result.change);
         setEditing(false);
         setSaved(true);
       }

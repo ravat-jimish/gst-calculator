@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useLedger } from "./ledger-context";
 import { useState, type FormEvent } from "react";
 import { appPath } from "../lib/app-path";
 import { authClient } from "../lib/auth-client";
@@ -8,7 +8,7 @@ import { authClient } from "../lib/auth-client";
 export function EmailSecurity({ email, verified, returnTo }: {
   email: string; verified: boolean; returnTo: string;
 }) {
-  const router = useRouter();
+  const { commit } = useLedger();
   const [candidate, setCandidate] = useState("");
   const [destination, setDestination] = useState("");
   const [otp, setOtp] = useState("");
@@ -51,7 +51,7 @@ export function EmailSecurity({ email, verified, returnTo }: {
           setDestination("");
           setOtp("");
           setNotice("Email verified. Open Password in Security to set your password.");
-          router.refresh();
+          commit({ kind: "profile", value: { email: destination, emailVerified: true } });
         }
       } else {
         const { error } = await authClient.emailOtp.requestEmailChange({ newEmail });

@@ -1,7 +1,6 @@
 "use server";
 
 import { headers } from "next/headers";
-import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "../generated/prisma/client";
 import { appPath } from "../lib/app-path";
@@ -9,6 +8,7 @@ import { auth } from "../lib/auth";
 import { businessConstitutions, businessDetailsUrl } from "../lib/business";
 import { db } from "../lib/db";
 import { decimalToHundredths, invoiceAmounts } from "../lib/gst";
+import { cachedBusinessSelect, cachedEntrySelect, cachedOpeningSelect, toCachedEntry, type LedgerWrite } from "../lib/ledger-data";
 import { maxInvoiceBytes } from "../lib/invoice-draft";
 import { uploadInvoicePdf } from "../lib/invoice-storage";
 import { isInvoicePdf, verifyInvoiceDraft } from "../lib/invoice-token";
@@ -21,7 +21,7 @@ function redirectWithinApp(path: string): never {
   redirect(new URL(appPath(path), origin).href);
 }
 
-export async function updateProfile(form: FormData) {
+export async function updateProfile(form: FormData): Promise<LedgerWrite> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return "Sign in again to update your profile.";
 
@@ -35,19 +35,18 @@ export async function updateProfile(form: FormData) {
   if (contactPhone && contactPhone.replace(/\D/g, "").length < 5) return "Enter a valid phone number.";
   if (jobTitle.length > 100) return "Keep the job title to 100 characters or fewer.";
 
-  await db.user.update({
+  const profile = await db.user.update({
     where: { id: session.user.id },
     data: { name, contactPhone: contactPhone || null, jobTitle: jobTitle || null },
+    select: { name: true, contactPhone: true, jobTitle: true },
   });
-  revalidatePath("/");
-  return null;
+  return { change: { kind: "profile", value: profile } };
 }
 
 export async function saveBusiness(
   context: { month: string; period: PeriodKind; activeBusinessId: string; fromSettings: boolean; editingId?: string },
-  _: string,
   form: FormData,
-) {
+): Promise<LedgerWrite> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirectWithinApp("/");
   const name = String(form.get("name") ?? "").trim();
@@ -73,9 +72,9 @@ export async function saveBusiness(
     business = context.editingId
       ? await db.business.update({
         where: { id: context.editingId, ownerId: session.user.id },
-        data,
+        data, select: cachedBusinessSelect,
       })
-      : await db.business.create({ data: { ...data, ownerId: session.user.id } });
+      : await db.business.create({ data: { ...data, ownerId: session.user.id }, select: cachedBusinessSelect });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === "P2002") return "That GSTIN is already registered on your account.";
@@ -83,13 +82,13 @@ export async function saveBusiness(
     }
     throw error;
   }
-  if (context.editingId) {
-    redirectWithinApp(businessDetailsUrl(business.id, context.activeBusinessId, context.month, false, context.period));
-  }
-  redirectWithinApp(viewUrl(context.fromSettings ? "settings" : "dashboard", business.id, context.month, "business", context.period));
+  const destination = context.editingId
+    ? businessDetailsUrl(business.id, context.activeBusinessId, context.month, false, context.period)
+    : viewUrl(context.fromSettings ? "settings" : "dashboard", business.id, context.month, "business", context.period);
+  return { change: { kind: "business", value: business }, destination };
 }
 
-export async function addEntry(businessId: string, period: PeriodKind, _: string, form: FormData) {
+export async function addEntry(businessId: string, period: PeriodKind, form: FormData): Promise<LedgerWrite> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirectWithinApp("/");
   const business = await db.business.findUnique({
@@ -138,34 +137,31 @@ export async function addEntry(businessId: string, period: PeriodKind, _: string
     const draft = verifyInvoiceDraft(token, session.user.id, business.id, bytes);
     if (!draft) return "The PDF draft expired or changed. Scan it again before saving.";
     try {
-      entry = await db.entry.findUnique({ where: { id: draft.id, businessId: business.id } });
+      entry = await db.entry.findUnique({ where: { id: draft.id, businessId: business.id }, select: cachedEntrySelect });
       if (!entry) {
         const invoiceDocument = await uploadInvoicePdf(draft.id, pdf, bytes);
         const invoiceExtraction = JSON.parse(JSON.stringify(draft.extraction)) as Prisma.InputJsonValue;
         entry = await db.entry.upsert({
           where: { id: draft.id },
           create: { id: draft.id, ...data, invoiceDocument, invoiceExtraction },
-          update: {},
+          update: {}, select: cachedEntrySelect,
         });
       }
     } catch {
       return "Could not save the PDF and entry. Your draft is still here. Try saving again.";
     }
   } else {
-    entry = await db.entry.create({ data });
+    entry = await db.entry.create({ data, select: cachedEntrySelect });
   }
-  redirectWithinApp(
-    viewUrl(entry.type === "SALE" ? "sales" : "purchases", business.id, entry.date.toISOString().slice(0, 7), undefined, period) + `&saved=${entry.id}`,
-  );
+  return { change: { kind: "entry", value: toCachedEntry(entry) }, destination: viewUrl(entry.type === "SALE" ? "sales" : "purchases", business.id, entry.date.toISOString().slice(0, 7), undefined, period) + `&saved=${entry.id}` };
 }
 
 export async function saveOpeningCredit(
   businessId: string,
   month: string,
   period: PeriodKind,
-  _: string,
   form: FormData,
-) {
+): Promise<LedgerWrite> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirectWithinApp("/");
   const business = await db.business.findUnique({
@@ -179,10 +175,11 @@ export async function saveOpeningCredit(
   );
   if (igst === null || cgst === null || state === null)
     return "Enter amounts with up to two decimal places.";
-  await db.openingCredit.upsert({
+  const opening = await db.openingCredit.upsert({
     where: { businessId_month: { businessId: business.id, month } },
     create: { businessId: business.id, month, igst, cgst, state },
     update: { igst, cgst, state },
+    select: cachedOpeningSelect,
   });
-  redirectWithinApp(viewUrl("gst", business.id, month, undefined, period));
+  return { change: { kind: "opening", value: opening } };
 }

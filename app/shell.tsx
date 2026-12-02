@@ -1,8 +1,8 @@
 "use client";
 
 import { Building2, ChartNoAxesCombined, CircleUserRound, ClipboardList, LayoutDashboard, Menu, Printer, ReceiptIndianRupee, Settings, ShoppingBag, X } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import PublicLink from "next/link";
+import { LedgerLink as Link, useLedger } from "./ledger-context";
 import { useRef } from "react";
 import type { PeriodKind } from "../lib/period";
 import { viewLabels, viewUrl, type SettingsSection, type View } from "../lib/views";
@@ -34,7 +34,7 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
   settingsSection: SettingsSection;
 }) {
   const drawer = useRef<HTMLDialogElement>(null);
-  const router = useRouter();
+  const { navigate } = useLedger();
 
   return <>
     <header className="topbar">
@@ -67,7 +67,7 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
           <div>
             <label htmlFor="drawer-business">Active business</label>
             <select id="drawer-business" value={business.id} onChange={(event) => {
-              router.push(viewUrl(view, event.target.value, month, settingsSection, period));
+              navigate(viewUrl(view, event.target.value, month, settingsSection, period));
               drawer.current?.close();
             }}>
               {businesses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -89,8 +89,8 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
         </nav>
         <footer className="drawer-footer">
           <nav className="legal-links" aria-label="Legal documents">
-            <Link href={privacyPath} onClick={() => drawer.current?.close()}>Privacy Policy</Link>
-            <Link href={termsPath} onClick={() => drawer.current?.close()}>Terms and Conditions</Link>
+            <PublicLink href={privacyPath} onClick={() => drawer.current?.close()}>Privacy Policy</PublicLink>
+            <PublicLink href={termsPath} onClick={() => drawer.current?.close()}>Terms and Conditions</PublicLink>
           </nav>
           <small>Version {version}</small>
         </footer>

@@ -7,10 +7,11 @@ import { normalizeIndianPhone } from "../lib/phone";
 import { agreementHeaders } from "../lib/legal";
 import { LegalAgreement } from "./legal-agreement";
 
-export function PhoneForm({ signup = false, sandbox = false, link = false, onPendingChange }: {
+export function PhoneForm({ signup = false, sandbox = false, link = false, onPendingChange, onLinked }: {
   signup?: boolean;
   sandbox?: boolean;
   link?: boolean;
+  onLinked?: (number: string) => void;
   onPendingChange?: (pending: boolean) => void;
 }) {
   const [phoneInput, setPhoneInput] = useState("");
@@ -70,6 +71,7 @@ export function PhoneForm({ signup = false, sandbox = false, link = false, onPen
       if (result.error) setError(result.error.message ?? "Could not verify the code.");
       else if (link) {
         setLinked(true);
+        onLinked?.(number);
       } else {
         window.location.assign(appPath());
       }
