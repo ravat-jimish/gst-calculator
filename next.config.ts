@@ -14,6 +14,17 @@ const config: NextConfig = {
       allowedOrigins: [...new Set(trustedAuthOrigins.map((origin) => new URL(origin).host))],
     },
   },
+  outputFileTracingIncludes: {
+    "/api/invoice-extraction": [
+      "./node_modules/pdfjs-dist/package.json",
+      "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
+      "./node_modules/pdfjs-dist/{cmaps,iccs,standard_fonts,wasm}/**/*",
+      "./node_modules/@tesseract.js-data/eng/{index.js,package.json,4.0.0_best_int/eng.traineddata.gz}",
+      "./node_modules/tesseract.js/src/**/*.js",
+      "./node_modules/tesseract.js-core/{package.json,tesseract-core*.js,tesseract-core*.wasm}",
+      "./node_modules/{bmp-js,is-url,regenerator-runtime,wasm-feature-detect}/**/*",
+    ],
+  },
   serverExternalPackages: ["pdfjs-dist", "@napi-rs/canvas", "tesseract.js", "@tesseract.js-data/eng", "cloudinary"],
 };
 

@@ -59,17 +59,18 @@ export async function extractInvoiceText(bytes: Uint8Array) {
     cMapUrl: join(assets, "cmaps") + "/",
     cMapPacked: true,
     standardFontDataUrl: join(assets, "standard_fonts") + "/",
+    iccUrl: join(assets, "iccs") + "/",
     wasmUrl: join(assets, "wasm") + "/",
   });
   let worker: Worker | undefined;
   let finished = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let parsed = false;
+  let pageCount = 0;
+  let scannedPages = 0;
+  const pages: string[] = [];
   const result = (async () => {
     const document = await loading.promise;
-    parsed = true;
-    const pages = [];
-    let scannedPages = 0;
+    pageCount = document.numPages;
     for (
       let index = 1;
       index <= Math.min(document.numPages, maxPages);
@@ -142,12 +143,13 @@ export async function extractInvoiceText(bytes: Uint8Array) {
         );
       }),
     ]);
-  } catch {
-    if (!parsed)
-      throw new Error(
-        "Unable to open PDF. Check that it is valid and unlocked.",
-      );
-    return { text: "", scannedPages: 0, pagesRead: 0, pageCount: 0 };
+  } catch (error) {
+    if (!pageCount) throw error;
+    console.error("Invoice OCR stopped before reading all pages", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      code: (error as NodeJS.ErrnoException | undefined)?.code,
+    });
+    return { text: pages.join("\n").slice(0, maxText), scannedPages, pagesRead: pages.length, pageCount };
   } finally {
     finished = true;
     clearTimeout(timer);

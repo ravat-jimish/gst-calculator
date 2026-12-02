@@ -5,6 +5,9 @@ import { extractInvoiceText } from "../../../lib/invoice-ocr";
 import { createInvoiceDraft, isInvoicePdf } from "../../../lib/invoice-token";
 import { parseInvoice } from "../../../lib/parse-invoice";
 
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
 let activeScans = 0;
 
 export async function POST(request: Request) {
@@ -55,8 +58,18 @@ export async function POST(request: Request) {
     }
     const token = createInvoiceDraft(session.user.id, business.id, bytes, extraction);
     return Response.json({ fields: extraction.fields, warnings: extraction.warnings, token });
-  } catch {
-    return Response.json({ error: "Could not open or scan this PDF. Try an unlocked PDF." }, { status: 422 });
+  } catch (error) {
+    const errorName = error instanceof Error ? error.name : "UnknownError";
+    if (errorName === "PasswordException") {
+      return Response.json({ error: "This PDF is password protected. Upload an unlocked copy." }, { status: 422 });
+    }
+    if (errorName === "InvalidPDFException") {
+      return Response.json({ error: "This PDF appears damaged or incomplete. Try another copy." }, { status: 422 });
+    }
+    console.error("Invoice extraction failed", {
+      errorName, code: (error as NodeJS.ErrnoException | undefined)?.code,
+    });
+    return Response.json({ error: "Invoice scanning is temporarily unavailable. Try again or enter the invoice manually." }, { status: 503 });
   } finally {
     activeScans--;
   }
