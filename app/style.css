@@ -342,7 +342,13 @@ h1.login-brand + .panel > .stack:first-child { margin-top: 0; }
   .ledger-backdrop-ledger { right: -1.75rem; bottom: 1%; }
   .ledger-backdrop-receipt { display: none; }
 }
-@media print { .ledger-backdrop { display: none; } }
+body:has(#main-content.dashboard) .ledger-backdrop-rupee {
+  top: 4.5rem;
+  left: auto;
+  right: clamp(-1rem, 3vw, 3rem);
+  opacity: .11;
+}
+@media print { .ledger-backdrop, .workspace-header-watermark { display: none; } }
 
 .phone-field { display: grid; gap: .32rem; }
 .phone-number { display: flex; align-items: stretch; }
@@ -400,6 +406,7 @@ h1.login-brand + .panel > .stack:first-child { margin-top: 0; }
 
 .workspace-header {
   position: relative;
+  isolation: isolate;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -409,6 +416,19 @@ h1.login-brand + .panel > .stack:first-child { margin-top: 0; }
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
+}
+.workspace-header-watermark {
+  position: absolute;
+  z-index: -1;
+  inset-block-start: 8%;
+  inset-inline-end: 1rem;
+  width: auto;
+  height: 84%;
+  max-width: 6rem;
+  color: var(--primary);
+  opacity: .1;
+  transform: rotate(-12deg);
+  pointer-events: none;
 }
 .workspace-header-identity { display: flex; align-items: center; gap: .75rem; flex: 1 1 18rem; min-width: 0; }
 .workspace-header-identity > div { min-width: 0; overflow-wrap: anywhere; }

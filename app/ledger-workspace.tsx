@@ -3,7 +3,7 @@
 import { useToast } from "./toast";
 import { useSearchParams } from "next/navigation";
 import { LedgerLink as Link, useLedger } from "./ledger-context";
-import { ArrowDownLeft, ArrowUpRight, Building2, ChevronDown, CircleUserRound, Eye, House, KeyRound, Mail, Pencil, Plus, ReceiptIndianRupee, Shield, ShoppingBag, Smartphone, Wallet, WalletCards, type LucideIcon } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Building2, ChevronDown, CircleUserRound, Eye, House, IndianRupee, KeyRound, Mail, Pencil, Plus, ReceiptIndianRupee, Shield, ShoppingBag, Smartphone, Wallet, WalletCards, type LucideIcon } from "lucide-react";
 import { appPath } from "../lib/app-path";
 import { phoneOnlyEmailSuffix } from "../lib/phone";
 import { businessDetailsUrl } from "../lib/business";
@@ -86,6 +86,7 @@ export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
     <Shell businesses={businesses} business={business} view={view} month={month} period={period} settingsSection={settingsSection} />
     <main className="container dashboard" id="main-content">
       {view !== "settings" && <header className="workspace-header">
+        <IndianRupee className="workspace-header-watermark" strokeWidth={1} aria-hidden="true" />
         <div className="workspace-header-identity">
           {business && <span className="workspace-header-icon"><Building2 aria-hidden /></span>}
           <div>
