@@ -9,6 +9,7 @@ import { LoginForm } from "./forms";
 import { LedgerProvider } from "./ledger-context";
 import { LedgerWorkspace } from "./ledger-workspace";
 import { Brand } from "./shell";
+import { version } from "../package.json";
 import { homeTitle, homeDescription, privateMetadata, publicMetadata } from "../lib/seo";
 import { workspaceTitle } from "../lib/views";
 
@@ -33,13 +34,13 @@ export default async function Home({ searchParams }: PageProps) {
   const query = await searchParams;
   const session = await getSession();
   if (!session) return <main className="login">
-    <div className="login-brand"><Brand /></div>
+    <h1 className="login-brand"><Brand /></h1>
     <section className="panel">
-      <h1>Business GST ledger</h1>
       {query.verified === "1" && query.error && <p className="error">This verification link is invalid or expired.</p>}
       <LoginForm phoneSandbox={phoneSandboxEnabled()} startWithEmail={query.auth === "email"}
         startWithReset={query.forgot === "1"} verification={query.verified === "1" ? (query.error ? "error" : "success") : undefined} />
     </section>
+    <footer className="login-version">Version {version}</footer>
   </main>;
 
   const ownerId = session.user.id;

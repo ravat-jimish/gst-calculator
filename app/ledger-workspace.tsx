@@ -1,5 +1,6 @@
 "use client";
 
+import { useToast } from "./toast";
 import { useSearchParams } from "next/navigation";
 import { LedgerLink as Link, useLedger } from "./ledger-context";
 import { ArrowDownLeft, ArrowUpRight, Building2, ChevronDown, CircleUserRound, Eye, House, KeyRound, Mail, Pencil, Plus, ReceiptIndianRupee, Shield, ShoppingBag, Smartphone, Wallet, WalletCards, type LucideIcon } from "lucide-react";
@@ -9,7 +10,7 @@ import { businessDetailsUrl } from "../lib/business";
 import { emptyTax, heads, invoiceAmounts, rupees, settle, totalTax } from "../lib/gst";
 import { reportingPeriod, todayInIndia, validMonth } from "../lib/period";
 import { securityLabels, settingsLabels, viewLabels, viewUrl, workspaceTitle, type SettingsSection, type View } from "../lib/views";
-import { BusinessForm, EntryForm, OpeningCreditForm, PasswordForm } from "./forms";
+import { BusinessForm, EntryForm, OpeningCreditDialog, PasswordForm } from "./forms";
 import { PrintReport, Shell } from "./shell";
 import { ProfilePanel } from "./profile";
 import { PhoneForm } from "./phone-form";
@@ -69,7 +70,6 @@ export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
   const purchases = registered.filter((entry) => entry.type === "PURCHASE");
   const entryType = view === "sales" ? "SALE" : view === "purchases" ? "PURCHASE" : null;
   const visibleEntries = entryType === "SALE" ? sales : purchases;
-  const showBusinessHeader = !!business && (view === "dashboard" || view === "gst");
   const entrySaved = visibleEntries.some((entry) => entry.id === query.saved);
   const href = (destination: View) => viewUrl(destination, business?.id, month, undefined, period);
   const securityHref = viewUrl("settings", business?.id, month, "security", period);
@@ -85,19 +85,28 @@ export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
     <ScreenTitle title={workspaceTitle(query)} />
     <Shell businesses={businesses} business={business} view={view} month={month} period={period} settingsSection={settingsSection} />
     <main className="container dashboard" id="main-content">
-      {view !== "settings" && <div className="heading">
-        <div>
-          <h1>{showBusinessHeader ? business.name : viewLabels[view]}</h1>
-          {showBusinessHeader && <p className="muted business-header-gstin">GSTIN {business.gstin}</p>}
-          <p className="active-month">{periodLabel}</p>
+      {view !== "settings" && <header className="workspace-header">
+        <div className="workspace-header-identity">
+          {business && <span className="workspace-header-icon"><Building2 aria-hidden /></span>}
+          <div>
+            <h1>{view === "dashboard" && business ? business.name : viewLabels[view]}</h1>
+            {business && <p>
+              {view !== "dashboard" && <strong>{business.name}</strong>}
+              <span>GSTIN {business.gstin}</span>
+            </p>}
+          </div>
         </div>
-        <PeriodFilter key={period + month + view + business?.id} businessId={business?.id}
-          view={view} month={month} initialKind={period} />
-      </div>}
-      {business && view !== "settings" && !showBusinessHeader && <div className="registration">
-        <Building2 aria-hidden />
-        <div><strong>{business.name}</strong><span>{business.gstin}</span></div>
-      </div>}
+        <div className="workspace-header-actions">
+          {view === "gst" && business && <OpeningCreditDialog key={business.id + month + period}
+            businessId={business.id} month={month} period={period} periodLabel={periodLabel} values={{
+              igst: rupees(opening.igst).replace(/[₹,]/g, ""),
+              cgst: rupees(opening.cgst).replace(/[₹,]/g, ""),
+              state: rupees(opening.state).replace(/[₹,]/g, ""),
+            }} />}
+          <PeriodFilter key={period + month + view + business?.id} businessId={business?.id}
+            view={view} month={month} initialKind={period} />
+        </div>
+      </header>}
 
       {view === "settings" ? <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
@@ -221,16 +230,6 @@ export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
               <p className="muted note">Available ITC includes eligible purchases and opening credit. Check the GST portal for your official ledger balance.
                 {period !== "monthly" && " This estimate combines the selected period using opening credit from its first month."}</p>
             </section>
-            <section className="panel">
-              <h2>Opening credit</h2>
-              <p className="muted form-intro">Enter carried-forward input tax credit for {periodLabel}.</p>
-              <OpeningCreditForm key={business.id + month + heads.map((head) => opening[head]).join("-")}
-                businessId={business.id} month={month} period={period} values={{
-                  igst: rupees(opening.igst).replace(/[₹,]/g, ""),
-                  cgst: rupees(opening.cgst).replace(/[₹,]/g, ""),
-                  state: rupees(opening.state).replace(/[₹,]/g, ""),
-                }} />
-            </section>
           </>}
         </>}
         {entryType && <div className="entry-layout">
@@ -239,7 +238,6 @@ export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
                 <h2>{entryType === "SALE" ? "Record sale" : "Record purchase"}</h2>
                 <Link className="secondary home-link" href={href("dashboard")}><House aria-hidden /> Home</Link>
               </div>
-              {entrySaved && <p className="success" role="status">Entry saved.</p>}
               <EntryForm key={business.id + month + period + view + (entrySaved ? query.saved : "")}
                 businessId={business.id} type={entryType} period={period}
                 date={today >= month + "-01" && today < end.toISOString().slice(0, 10) ? today : validMonth(month) + "-01"} />
@@ -289,6 +287,7 @@ type LedgerEntry = {
 function EntryList({ title, entries, period, reportsHref, className }: {
   title: string; entries: LedgerEntry[]; period: string; reportsHref?: string; className?: string;
 }) {
+  const showToast = useToast();
   return <section className={className ? `panel ${className}` : "panel"}>
     <div className="section-heading">
       <h2>{title}</h2>
@@ -317,7 +316,8 @@ function EntryList({ title, entries, period, reportsHref, className }: {
               <div><dt>GST rate</dt><dd>{entry.rateBps / 100}%</dd></div>
               {!isSale && <div><dt>ITC eligible</dt><dd>{entry.claimCredit ? "Yes" : "No"}</dd></div>}
               {entry.hasInvoicePdf && <div><dt>Attachment</dt><dd>
-                <a className="text-link" href={appPath(`/api/invoice-files/${entry.id}`)}>Download PDF</a>
+                <a className="text-link" href={appPath(`/api/invoice-files/${entry.id}`)}
+                  onClick={() => showToast("Invoice download requested.", "info")}>Download PDF</a>
               </dd></div>}
             </dl>
           </details>

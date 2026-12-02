@@ -1,5 +1,7 @@
 "use client";
 
+import { useFeedbackText, useToast } from "../toast";
+
 import { LoadingLabel } from "../loading-indicator";
 
 import Link from "next/link";
@@ -8,7 +10,8 @@ import { authClient } from "../../lib/auth-client";
 
 export function ResetPasswordForm({ token }: { token: string }) {
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useFeedbackText("error");
+  const showToast = useToast();
   const [saved, setSaved] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -25,7 +28,10 @@ export function ResetPasswordForm({ token }: { token: string }) {
     try {
       const result = await authClient.resetPassword({ token, newPassword });
       if (result.error) setError(result.error.message ?? "Could not update your password.");
-      else setSaved(true);
+      else {
+        setSaved(true);
+        showToast("Password saved.");
+      }
     } catch {
       setError("Unable to connect. Try again.");
     } finally {

@@ -1,5 +1,7 @@
 "use client";
 
+import { useFeedbackText, useToast } from "./toast";
+
 import { LoadingLabel } from "./loading-indicator";
 
 import { Pencil } from "lucide-react";
@@ -18,8 +20,8 @@ export function ProfilePanel({ profile }: { profile: Profile }) {
   const { commit } = useLedger();
   const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
+  const [error, setError] = useFeedbackText("error");
+  const showToast = useToast();
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -33,7 +35,7 @@ export function ProfilePanel({ profile }: { profile: Profile }) {
       else {
         commit(result.change);
         setEditing(false);
-        setSaved(true);
+        showToast("Profile updated.");
       }
     } catch {
       setError("Could not save your profile. Try again.");
@@ -47,11 +49,9 @@ export function ProfilePanel({ profile }: { profile: Profile }) {
       <h2>Profile</h2>
       {!editing && <button type="button" className="icon-button profile-button" aria-label="Edit profile"
         title="Edit profile" onClick={() => {
-          setSaved(false);
           setEditing(true);
         }}><Pencil aria-hidden /></button>}
     </div>
-    {saved && <p className="success" role="status">Profile updated.</p>}
     {editing ? <form method="post" className="stack" onSubmit={save}>
       <label>Name<input name="name" defaultValue={profile.name} autoComplete="name" maxLength={100} required /></label>
       <label>Email<input type="email" value={profile.email} placeholder="Not added" disabled /></label>

@@ -1,5 +1,7 @@
 "use client";
 
+import { useFeedbackMessage, useFeedbackText, useToast } from "./toast";
+
 import { LoadingLabel } from "./loading-indicator";
 
 import { useLedger } from "./ledger-context";
@@ -10,14 +12,15 @@ import { authClient } from "../lib/auth-client";
 export function EmailSecurity({ email, verified, returnTo }: {
   email: string; verified: boolean; returnTo: string;
 }) {
+  const showToast = useToast();
   const { commit } = useLedger();
   const [candidate, setCandidate] = useState("");
   const [destination, setDestination] = useState("");
   const [otp, setOtp] = useState("");
   const [changing, setChanging] = useState(false);
   const [pending, setPending] = useState<"submit" | "verification">();
-  const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
+  const [notice, setNotice] = useFeedbackText("info");
+  const [error, setError] = useFeedbackText("error");
 
   async function perform(action: "submit" | "verification", request: () => Promise<void>) {
     if (pending) return;
@@ -58,7 +61,10 @@ export function EmailSecurity({ email, verified, returnTo }: {
       } else {
         const { error } = await authClient.emailOtp.requestEmailChange({ newEmail });
         if (error) setError(error.message ?? "Could not request a verification code.");
-        else setDestination(newEmail);
+        else {
+          setDestination(newEmail);
+          showToast("Verification code sent.");
+        }
       }
     });
   }
@@ -108,7 +114,7 @@ export function EmailSecurity({ email, verified, returnTo }: {
 
 export function PasswordLink({ email, hasPassword }: { email: string; hasPassword: boolean }) {
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState<{ text: string; error: boolean }>();
+  const [message, setMessage] = useFeedbackMessage();
 
   async function sendLink() {
     if (pending) return;

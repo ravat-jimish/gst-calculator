@@ -1,8 +1,10 @@
 "use client";
 
+import { flashSessionToast, useFeedbackText, useToast } from "./toast";
+
 import { LoadingLabel } from "./loading-indicator";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { appPath } from "../lib/app-path";
 import { authClient } from "../lib/auth-client";
 import { normalizeIndianPhone } from "../lib/phone";
@@ -16,10 +18,12 @@ export function PhoneForm({ signup = false, sandbox = false, link = false, onPen
   onLinked?: (number: string) => void;
   onPendingChange?: (pending: boolean) => void;
 }) {
+  const showToast = useToast();
+  const phoneId = useId();
   const [phoneInput, setPhoneInput] = useState("");
   const [number, setNumber] = useState("");
   const [code, setCode] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useFeedbackText("error");
   const [pending, setPending] = useState<"send" | "resend" | "verify" | "ledger">();
   const [retryAt, setRetryAt] = useState(0);
   const [linked, setLinked] = useState(false);
@@ -41,6 +45,7 @@ export function PhoneForm({ signup = false, sandbox = false, link = false, onPen
         setNumber(phone);
         setCode("");
         setRetryAt(Date.now() + 60_000);
+        showToast(number ? "Verification code resent." : "Verification code sent.");
       }
     } catch {
       setError("Unable to connect. Try again.");
@@ -74,8 +79,10 @@ export function PhoneForm({ signup = false, sandbox = false, link = false, onPen
       if (result.error) setError(result.error.message ?? "Could not verify the code.");
       else if (link) {
         setLinked(true);
+        showToast("Phone number verified and linked.");
         onLinked?.(number);
       } else {
+        flashSessionToast("signedIn");
         window.location.assign(appPath());
         openingLedger = true;
         setPending("ledger");
@@ -93,10 +100,30 @@ export function PhoneForm({ signup = false, sandbox = false, link = false, onPen
   if (linked) return <p className="success" role="status">{number} is verified and can now be used to sign in.</p>;
 
   return <form className="stack phone-form" method="post" onSubmit={submit}>
-    <label>Mobile number
-      <input type="tel" autoComplete="tel" placeholder="+91" value={number || phoneInput}
-        onChange={(event) => setPhoneInput(event.target.value)} disabled={!!pending || !!number} maxLength={24} required />
-    </label>
+    <div className="phone-field">
+      <label htmlFor={phoneId}>Mobile number</label>
+      <div className="phone-number">
+        <span className="phone-prefix" id={phoneId + "-country"}>
+          <svg viewBox="0 0 30 20" width="24" height="16" aria-hidden="true">
+            <path fill="#FF9933" d="M0 0h30v7H0z" />
+            <path fill="#fff" d="M0 7h30v6H0z" />
+            <path fill="#138808" d="M0 13h30v7H0z" />
+            <circle cx="15" cy="10" r="2.55" fill="none" stroke="#000080" strokeWidth=".45" />
+            {Array.from({ length: 12 }, (_, index) =>
+              <path key={index} d="M12.5 10h5" stroke="#000080" strokeWidth=".22"
+                transform={`rotate(${index * 15} 15 10)`} />)}
+          </svg>
+          <span className="visually-hidden">India </span>+91
+        </span>
+        <input id={phoneId} type="tel" inputMode="numeric" autoComplete="tel-national"
+          aria-describedby={phoneId + "-country"} value={number ? number.slice(3) : phoneInput}
+          onChange={(event) => {
+            const local = event.target.value.replace(/^\s*\+91\s*/, "");
+            const normalized = normalizeIndianPhone(local);
+            setPhoneInput(normalized ? normalized.slice(3) : local);
+          }} disabled={!!pending || !!number} maxLength={24} required />
+      </div>
+    </div>
     {number && <>
       <label>Verification code
         <input key={number} type="text" inputMode="numeric" autoComplete="one-time-code"

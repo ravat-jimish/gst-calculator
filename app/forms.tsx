@@ -1,9 +1,11 @@
 "use client";
 
+import { flashSessionToast, useFeedbackMessage, useFeedbackText, useToast } from "./toast";
+
 import { homeTitle } from "../lib/seo";
 import { ScreenTitle } from "./screen-title";
 import { LoadingLabel, Spinner } from "./loading-indicator";
-import { CloudUpload, LogOut } from "lucide-react";
+import { CloudUpload, LogOut, WalletCards, X } from "lucide-react";
 import { appPath } from "../lib/app-path";
 import { authClient } from "../lib/auth-client";
 import { PhoneForm } from "./phone-form";
@@ -11,7 +13,7 @@ import { LegalAgreement } from "./legal-agreement";
 import { agreementHeaders } from "../lib/legal";
 import { LedgerLink as Link, useLedger } from "./ledger-context";
 import type { LedgerWrite } from "../lib/ledger-data";
-import { startTransition, useActionState, useState, type ChangeEvent, type FormEvent } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { addEntry, saveBusiness, saveOpeningCredit } from "./actions";
 import { businessConstitutions, type BusinessDetails } from "../lib/business";
 import { decimalToHundredths, invoiceAmounts, rupees } from "../lib/gst";
@@ -21,15 +23,21 @@ import type { PeriodKind } from "../lib/period";
 export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verification }: {
   phoneSandbox: boolean; startWithEmail: boolean; startWithReset: boolean; verification?: "success" | "error";
 }) {
+  const showToast = useToast();
   const [signup, setSignup] = useState(false);
   const [emailMode, setEmailMode] = useState(startWithEmail);
   const [forgot, setForgot] = useState(startWithReset);
   const [emailAddress, setEmailAddress] = useState("");
   const [phonePending, setPhonePending] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useFeedbackText("error");
   const [pending, setPending] = useState<"submit" | "verification" | "ledger">();
-  const [notice, setNotice] = useState(verification === "success" ? "Email verified. Sign in with your password." : "");
+  const [notice, setNotice] = useFeedbackText("info", verification === "success" ? "Email verified. Sign in with your password." : "");
   const [verificationRequired, setVerificationRequired] = useState(verification === "error");
+
+  useEffect(() => {
+    if (verification === "success") showToast("Email verified.");
+    if (verification === "error") showToast("This verification link is invalid or expired.", "error");
+  }, [showToast, verification]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -69,6 +77,7 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
         setNotice("Check your inbox for a verification link if this is a new account.");
       }
       else {
+        flashSessionToast("signedIn");
         window.location.assign(appPath());
         openingLedger = true;
         setPending("ledger");
@@ -119,7 +128,7 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
             {forgot ? "Send password reset link" : signup ? "Create account" : "Sign in"}
           </LoadingLabel>
         </button>
-        {(verificationRequired || forgot) && <button type="button" className="secondary"
+        {verificationRequired && !forgot && <button type="button" className="secondary"
           disabled={!!pending || !emailAddress.trim()} onClick={async () => {
             setPending("verification");
             setError("");
@@ -175,6 +184,7 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
 }
 
 export function SignOut() {
+  const showToast = useToast();
   const { leave } = useLedger();
   const [error, setError] = useState(false);
   const [pending, setPending] = useState(false);
@@ -191,13 +201,18 @@ export function SignOut() {
           setError(false);
           try {
             const result = await authClient.signOut();
-            if (result.error) setError(true);
+            if (result.error) {
+              setError(true);
+              showToast("Could not sign out. Try again.", "error");
+            }
             else {
+              flashSessionToast("signedOut");
               leave();
               return;
             }
           } catch {
             setError(true);
+            showToast("Could not sign out. Try again.", "error");
           }
           setPending(false);
         }}
@@ -209,12 +224,18 @@ export function SignOut() {
   );
 }
 
-function useLedgerAction(write: (form: FormData) => Promise<LedgerWrite>) {
+function useLedgerAction(write: (form: FormData) => Promise<LedgerWrite>, success: string, onSaved?: () => void) {
+  const showToast = useToast();
   const { commit, navigate } = useLedger();
   return useActionState(async (_: string, form: FormData) => {
     const result = await write(form);
-    if (typeof result === "string") return result;
+    if (typeof result === "string") {
+      showToast(result, "error");
+      return result;
+    }
     commit(result.change);
+    onSaved?.();
+    showToast(success);
     if (result.destination) navigate(result.destination);
     return "";
   }, "");
@@ -230,7 +251,7 @@ export function BusinessForm({ month, period, fromSettings = false, activeBusine
 }) {
   const [error, action, pending] = useLedgerAction(saveBusiness.bind(null, {
     month, period, fromSettings, activeBusinessId, editingId: business?.id,
-  }));
+  }), business ? "Business updated." : "Business added.");
   return (
     <form action={action} className="stack" onSubmit={(event) => {
       event.preventDefault();
@@ -283,7 +304,7 @@ export function BusinessForm({ month, period, fromSettings = false, activeBusine
 }
 
 export function PasswordForm() {
-  const [message, setMessage] = useState<{ text: string; error: boolean }>();
+  const [message, setMessage] = useFeedbackMessage();
   const [pending, setPending] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -335,21 +356,52 @@ export function PasswordForm() {
   </form>;
 }
 
-export function OpeningCreditForm({
-  businessId,
-  month,
-  period,
-  values,
-}: {
+type OpeningCreditProps = {
   businessId: string;
   month: string;
   period: PeriodKind;
   values: { igst: string; cgst: string; state: string };
-}) {
-  const [error, action, pending] = useLedgerAction(saveOpeningCredit.bind(null, businessId, month, period));
+};
+
+export function OpeningCreditDialog({ periodLabel, ...props }: OpeningCreditProps & { periodLabel: string }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [formVersion, setFormVersion] = useState(0);
+
+  return <>
+    <button type="button" className="secondary button-with-icon opening-credit-trigger" aria-haspopup="dialog"
+      onClick={() => dialog.current?.showModal()}>
+      <WalletCards aria-hidden /> Opening credit
+    </button>
+    <dialog ref={dialog} className="workspace-dialog opening-credit-dialog" aria-labelledby="opening-credit-title"
+      aria-describedby="opening-credit-period" onClose={() => setFormVersion((version) => version + 1)}>
+      <div className="workspace-dialog-heading">
+        <h2 id="opening-credit-title">Opening credit</h2>
+        <button type="button" className="icon-button" aria-label="Close opening credit"
+          onClick={() => dialog.current?.close()}><X aria-hidden /></button>
+      </div>
+      <p id="opening-credit-period" className="muted">Carried-forward input tax credit for {periodLabel}.</p>
+      <OpeningCreditForm key={formVersion} {...props} onSaved={() => dialog.current?.close()} />
+    </dialog>
+  </>;
+}
+
+function OpeningCreditForm({
+  businessId,
+  month,
+  period,
+  values,
+  onSaved,
+}: OpeningCreditProps & { onSaved: () => void }) {
+  const [error, action, pending] = useLedgerAction(saveOpeningCredit.bind(null, businessId, month, period),
+    "Opening credit saved.", onSaved);
   return (
-    <form className="stack" action={action}>
-      <div className="field-grid">
+    <form className="stack opening-credit-form" action={action} onSubmit={(event) => {
+      event.preventDefault();
+      if (pending) return;
+      const values = new FormData(event.currentTarget);
+      startTransition(() => action(values));
+    }}>
+      <div className="opening-credit-fields">
         {(
           [
             ["igst", "IGST"],
@@ -394,7 +446,8 @@ export function EntryForm({
   type: "SALE" | "PURCHASE";
   period: PeriodKind;
 }) {
-  const [error, action, pending] = useLedgerAction(addEntry.bind(null, businessId, period));
+  const [error, action, pending] = useLedgerAction(addEntry.bind(null, businessId, period), type === "SALE" ? "Sale saved." : "Purchase saved.");
+  const showToast = useToast();
   const [amount, setAmount] = useState("");
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [referenceName, setReferenceName] = useState("");
@@ -405,7 +458,7 @@ export function EntryForm({
   const [includesGst, setIncludesGst] = useState(false);
   const [claimCredit, setClaimCredit] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [scanError, setScanError] = useState("");
+  const [scanError, setScanError] = useFeedbackText("error");
   const [draft, setDraft] = useState<{ file: File; token: string; warnings: string[] }>();
 
   async function scanInvoice(event: ChangeEvent<HTMLInputElement>) {
@@ -442,6 +495,7 @@ export function EntryForm({
       setRate(custom ? "other" : extractedRate);
       setCustomRate(custom ? extractedRate : "");
       setDraft({ file, token: result.token, warnings: result.warnings ?? [] });
+      showToast("Invoice scanned. Review the extracted details.", "info");
     } catch {
       setScanError("Could not scan the invoice. Try again.");
     } finally {
@@ -484,6 +538,7 @@ export function EntryForm({
             <p><strong>{draft.file.name}</strong><span className="muted">Check the extracted values before saving.</span></p>
             <button type="button" className="secondary" disabled={scanning || pending} onClick={() => {
               setDraft(undefined);
+              showToast("PDF removed from this entry.", "info");
               setScanError("");
             }}>Remove PDF</button>
           </div>

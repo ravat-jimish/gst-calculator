@@ -1,5 +1,7 @@
 "use client";
 
+import { useToast } from "./toast";
+
 import { Building2, ChartNoAxesCombined, CircleUserRound, ClipboardList, LayoutDashboard, Menu, Printer, ReceiptIndianRupee, Settings, ShoppingBag, X } from "lucide-react";
 import Image from "next/image";
 import PublicLink from "next/link";
@@ -23,14 +25,10 @@ const icons = {
 
 type Business = { id: string; name: string; gstin: string };
 
-export function Brand({ compact = false }: { compact?: boolean }) {
-  if (compact) return <span className="brand">
-    <Image src={appPath("/gst-ledger-icon.webp")} width={34} height={34} alt="" unoptimized />
-    GST Ledger
-  </span>;
-
-  return <span className="brand-wordmark">
-    <Image src={appPath("/gst-ledger-logo.webp")} width={512} height={512} alt="GST Ledger" unoptimized />
+export function Brand() {
+  return <span className="brand">
+    <Image src={appPath("/gst-ledger-icon.webp")} width={36} height={36} alt="" unoptimized />
+    <span>GST <span className="brand-accent">Ledger</span></span>
   </span>;
 }
 
@@ -43,6 +41,7 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
   settingsSection: SettingsSection;
 }) {
   const drawer = useRef<HTMLDialogElement>(null);
+  const showToast = useToast();
   const { navigate } = useLedger();
 
   return <>
@@ -51,7 +50,7 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
         <div className="header-group">
           <button type="button" className="icon-button" aria-label="Open menu" aria-haspopup="dialog"
             onClick={() => drawer.current?.showModal()}><Menu aria-hidden /></button>
-          <Link href={viewUrl("dashboard", business?.id, month, undefined, period)} className="brand-link"><Brand compact /></Link>
+          <Link href={viewUrl("dashboard", business?.id, month, undefined, period)} className="brand-link"><Brand /></Link>
         </div>
         <div className="header-group">
           <Link className="icon-button profile-button" href={viewUrl("settings", business?.id, month, undefined, period)}
@@ -78,6 +77,7 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
             <select id="drawer-business" value={business.id} onChange={(event) => {
               navigate(viewUrl(view, event.target.value, month, settingsSection, period));
               drawer.current?.close();
+              showToast("Active business changed.", "info");
             }}>
               {businesses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
