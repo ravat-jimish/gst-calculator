@@ -4,6 +4,7 @@ import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, getAuthoritativeSessionFromCtx } from "better-auth/api";
 import { emailOTP, phoneNumber } from "better-auth/plugins";
 import { queueAuthEmail } from "./auth-email";
+import { trustedAuthOrigins } from "./auth-origins";
 import { authBasePath } from "./app-path";
 import { db } from "./db";
 import { agreementHeader, legalRevision } from "./legal";
@@ -20,6 +21,7 @@ async function recordLegalAcceptance(userId: string, method: "email_signup" | "e
 export const auth = betterAuth({
   basePath: authBasePath,
   baseURL: process.env.BETTER_AUTH_URL ? new URL(process.env.BETTER_AUTH_URL).origin : undefined,
+  trustedOrigins: trustedAuthOrigins,
   database: prismaAdapter(db, { provider: "postgresql" }),
   databaseHooks: {
     user: { create: { after: async (user, ctx) => {
