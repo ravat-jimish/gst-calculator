@@ -2,26 +2,29 @@
 
 import { useToast } from "./toast";
 
-import { Building2, ChartNoAxesCombined, CircleUserRound, ClipboardList, LayoutDashboard, Menu, Printer, ReceiptIndianRupee, Settings, ShoppingBag, X } from "lucide-react";
+import { Building2, ChartNoAxesCombined, ChevronDown, CircleUserRound, ClipboardList, FilePlus2, FileText, LayoutDashboard, Menu, Printer, ReceiptIndianRupee, Wallet, Settings, ShoppingBag, UsersRound, X } from "lucide-react";
 import Image from "next/image";
 import PublicLink from "next/link";
 import { LedgerLink as Link, useLedger } from "./ledger-context";
-import { useRef } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { PeriodKind } from "../lib/period";
-import { viewLabels, viewUrl, type SettingsSection, type View } from "../lib/views";
+import { invoiceSectionLabels, invoiceSectionUrl, viewLabels, viewUrl, type InvoiceSection, type SettingsSection, type View } from "../lib/views";
 import { SignOut } from "./forms";
 import { privacyPath, termsPath } from "../lib/legal";
 import { appPath } from "../lib/app-path";
 import { version } from "../package.json";
 
 const icons = {
-  dashboard: LayoutDashboard,
   sales: ReceiptIndianRupee,
   purchases: ShoppingBag,
   gst: ClipboardList,
   reports: ChartNoAxesCombined,
-  settings: Settings,
 };
+
+const gstViews = ["sales", "purchases", "gst", "reports"] as const;
+type DrawerSection = "gst" | "invoice";
+
+const invoiceIcons = { create: FileText, configure: Settings, customers: UsersRound };
 
 type Business = { id: string; name: string; gstin: string };
 
@@ -32,24 +35,32 @@ export function Brand() {
   </span>;
 }
 
-export function Shell({ businesses, business, view, month, period, settingsSection }: {
+export function Shell({ businesses, business, view, month, period, settingsSection, invoiceSection, onInvoiceList }: {
   businesses: Business[];
   business?: Business;
   view: View;
   month: string;
   period: PeriodKind;
   settingsSection: SettingsSection;
+  invoiceSection?: InvoiceSection;
+  onInvoiceList?: () => void;
 }) {
   const drawer = useRef<HTMLDialogElement>(null);
+  const [openSection, setOpenSection] = useState<DrawerSection>();
   const showToast = useToast();
   const { navigate } = useLedger();
+  const closeDrawer = () => drawer.current?.close();
+  const toggleSection = (section: DrawerSection) => setOpenSection((current) => current === section ? undefined : section);
 
   return <>
     <header className="topbar">
       <div className="container bar-content">
         <div className="header-group">
           <button type="button" className="icon-button" aria-label="Open menu" aria-haspopup="dialog"
-            onClick={() => drawer.current?.showModal()}><Menu aria-hidden /></button>
+            onClick={() => {
+              setOpenSection(view === "invoice" ? "invoice" : gstViews.some((destination) => destination === view) ? "gst" : undefined);
+              drawer.current?.showModal();
+            }}><Menu aria-hidden /></button>
           <Link href={viewUrl("dashboard", business?.id, month, undefined, period)} className="brand-link"><Brand /></Link>
         </div>
         <div className="header-group">
@@ -75,7 +86,8 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
           <div>
             <label htmlFor="drawer-business">Active business</label>
             <select id="drawer-business" value={business.id} onChange={(event) => {
-              navigate(viewUrl(view, event.target.value, month, settingsSection, period));
+              navigate(view === "invoice" && invoiceSection ? invoiceSectionUrl(invoiceSection, event.target.value, month, period)
+                : viewUrl(view, event.target.value, month, settingsSection, period));
               drawer.current?.close();
               showToast("Active business changed.", "info");
             }}>
@@ -87,18 +99,43 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
           <Building2 aria-hidden /> Add a business
         </Link>}
         <nav aria-label="Main navigation">
-          {(Object.keys(viewLabels) as View[]).map((destination) => {
-            const Icon = icons[destination];
-            return <Link key={destination} className="nav-link"
-              aria-current={view === destination ? "page" : undefined}
-              href={viewUrl(destination, business?.id, month, undefined, period)} onClick={() => drawer.current?.close()}>
-              <Icon aria-hidden /> {viewLabels[destination]}
-            </Link>;
-          })}
+          <Link className="nav-link" aria-current={view === "dashboard" ? "page" : undefined}
+            href={viewUrl("dashboard", business?.id, month, undefined, period)} onClick={closeDrawer}>
+            <LayoutDashboard aria-hidden /> Dashboard
+          </Link>
+          <DrawerGroup id="gst" label="GST Ledger" icon={<Wallet aria-hidden />}
+            open={openSection === "gst"} onToggle={() => toggleSection("gst")}>
+            {gstViews.map((destination) => {
+              const Icon = icons[destination];
+              return <li key={destination}>
+                <Link className="nav-link" aria-current={view === destination ? "page" : undefined}
+                  href={viewUrl(destination, business?.id, month, undefined, period)} onClick={closeDrawer}>
+                  <Icon aria-hidden /> {viewLabels[destination]}
+                </Link>
+              </li>;
+            })}
+          </DrawerGroup>
+          <DrawerGroup id="invoice" label="Invoice Builder" icon={<FilePlus2 aria-hidden />}
+            open={openSection === "invoice"} onToggle={() => toggleSection("invoice")}>
+            {(Object.keys(invoiceSectionLabels) as InvoiceSection[]).map((section) => {
+              const Icon = invoiceIcons[section];
+              return <li key={section}>
+                <Link className="nav-link" aria-current={view === "invoice" && (invoiceSection ?? "create") === section ? "page" : undefined}
+                  href={invoiceSectionUrl(section, business?.id, month, period)} onNavigate={section === "create" ? onInvoiceList : undefined} onClick={closeDrawer}>
+                  <Icon aria-hidden /> {invoiceSectionLabels[section]}
+                </Link>
+              </li>;
+            })}
+          </DrawerGroup>
+          <Link className="nav-link" aria-current={view === "settings" ? "page" : undefined}
+            href={viewUrl("settings", business?.id, month, undefined, period)} onClick={closeDrawer}>
+            <Settings aria-hidden /> Settings
+          </Link>
         </nav>
         <footer className="drawer-footer">
           <nav className="legal-links" aria-label="Legal documents">
             <PublicLink href={privacyPath} onClick={() => drawer.current?.close()}>Privacy Policy</PublicLink>
+            <span aria-hidden="true">·</span>
             <PublicLink href={termsPath} onClick={() => drawer.current?.close()}>Terms and Conditions</PublicLink>
           </nav>
           <small>Version {version}</small>
@@ -106,6 +143,18 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
       </div>
     </dialog>
   </>;
+}
+
+function DrawerGroup({ id, label, icon, open, onToggle, children }: {
+  id: DrawerSection; label: string; icon: ReactNode; open: boolean; onToggle: () => void; children: ReactNode;
+}) {
+  const listId = "drawer-" + id + "-links";
+  return <div>
+    <button type="button" className="nav-link drawer-group-toggle" aria-controls={listId} aria-expanded={open} onClick={onToggle}>
+      {icon} {label} <ChevronDown className="drawer-group-chevron" aria-hidden />
+    </button>
+    <ul className="drawer-group-links" id={listId} hidden={!open}>{children}</ul>
+  </div>;
 }
 
 export function PrintReport() {

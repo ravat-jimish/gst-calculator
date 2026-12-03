@@ -9,13 +9,16 @@ import { phoneOnlyEmailSuffix } from "../lib/phone";
 import { businessDetailsUrl } from "../lib/business";
 import { emptyTax, heads, invoiceAmounts, rupees, settle, totalTax } from "../lib/gst";
 import { reportingPeriod, todayInIndia, validMonth } from "../lib/period";
-import { securityLabels, settingsLabels, viewLabels, viewUrl, workspaceTitle, type SettingsSection, type View } from "../lib/views";
+import { invoiceSectionLabels, securityLabels, settingsLabels, viewLabels, viewUrl, workspaceTitle, type InvoiceSection, type SettingsSection, type View } from "../lib/views";
 import { BusinessForm, EntryForm, OpeningCreditDialog, PasswordForm } from "./forms";
 import { PrintReport, Shell } from "./shell";
 import { ProfilePanel } from "./profile";
 import { PhoneForm } from "./phone-form";
 import { EmailSecurity, PasswordLink } from "./email-security";
 import { ScreenTitle } from "./screen-title";
+import { useState } from "react";
+import type { InvoicePreferences } from "../lib/invoice-builder";
+import { InvoiceBuilder, type InvoiceRecord } from "./invoice-builder";
 import { PeriodFilter } from "./period-filter";
 
 const taxLabels = { igst: "IGST", cgst: "CGST", state: "SGST / UTGST" };
@@ -25,10 +28,14 @@ type SecurityItem = keyof typeof securityItems;
 const entryDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "UTC" });
 
 export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
+  const [invoiceListRevision, setInvoiceListRevision] = useState(0);
+  const [invoiceRecords, setInvoiceRecords] = useState<InvoiceRecord[]>([]);
+  const [invoicePreferencesByBusiness, setInvoicePreferencesByBusiness] = useState<Record<string, InvoicePreferences>>({});
   const query = Object.fromEntries(useSearchParams().entries());
   const ledger = useLedger();
   const user = ledger.owner;
   const view = Object.hasOwn(viewLabels, query.view ?? "") ? query.view as View : "dashboard";
+  const invoiceSection = Object.hasOwn(invoiceSectionLabels, query.invoiceSection ?? "") ? query.invoiceSection as InvoiceSection : undefined;
   const settingsSection = Object.hasOwn(settingsLabels, query.section ?? "") ? query.section as SettingsSection : "profile";
   const profile = view === "settings" && settingsSection === "profile" ? user : null;
   const credential = user.hasPassword;
@@ -89,9 +96,10 @@ export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
 
   return <>
     <ScreenTitle title={workspaceTitle(query)} />
-    <Shell businesses={businesses} business={business} view={view} month={month} period={period} settingsSection={settingsSection} />
+    <Shell businesses={businesses} business={business} view={view} month={month} period={period} settingsSection={settingsSection} invoiceSection={invoiceSection}
+      onInvoiceList={() => setInvoiceListRevision((revision) => revision + 1)} />
     <main className={view === "gst" ? "container dashboard gst-summary" : "container dashboard"} id="main-content">
-      {view !== "settings" && <header className="workspace-header">
+      {view !== "settings" && view !== "invoice" && <header className="workspace-header">
         <IndianRupee className="workspace-header-watermark" strokeWidth={1} aria-hidden="true" />
         <div className="workspace-header-identity">
           {business && <span className="workspace-header-icon"><Building2 aria-hidden /></span>}
@@ -115,7 +123,11 @@ export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
         </div>
       </header>}
 
-      {view === "settings" ? <div className="settings-layout">
+      {view === "invoice" ? <InvoiceBuilder key={`${business?.id ?? "new"}:${invoiceSection ?? ""}:${invoiceListRevision}`} businesses={businesses} activeBusinessId={business?.id} records={invoiceRecords}
+        section={invoiceSection} preferences={invoicePreferencesByBusiness}
+        onPreferencesChange={(id, preferences) => setInvoicePreferencesByBusiness((current) => ({ ...current, [id]: preferences }))}
+        onSave={(record) => setInvoiceRecords((current) => [record, ...current.filter(({ id }) => id !== record.id)])} />
+        : view === "settings" ? <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
           {(Object.keys(settingsLabels) as SettingsSection[]).map((section) => {
             const Icon = settingsIcons[section];

@@ -16,7 +16,7 @@ import { workspaceTitle } from "../lib/views";
 const getSession = cache(async () => auth.api.getSession({ headers: await headers() }));
 
 type PageProps = {
-  searchParams: Promise<{ business?: string; month?: string; period?: string; saved?: string; view?: string; section?: string; details?: string; edit?: string;
+  searchParams: Promise<{ business?: string; month?: string; period?: string; saved?: string; view?: string; section?: string; invoiceSection?: string; details?: string; edit?: string;
     security?: string; auth?: string; forgot?: string; verified?: string; error?: string }>;
 };
 
@@ -24,7 +24,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
   const [query, session] = await Promise.all([searchParams, getSession()]);
   if (session) return { title: workspaceTitle(query), description: "Your GST Ledger workspace.", robots: privateMetadata };
   if (query.auth || query.forgot || query.verified || query.error || query.view || query.business || query.section ||
-      query.details || query.edit || query.security || query.month || query.period || query.saved) {
+      query.details || query.invoiceSection || query.edit || query.security || query.month || query.period || query.saved) {
     return { title: query.forgot === "1" ? "Request a password reset | GST Ledger" : "Sign in | GST Ledger", robots: privateMetadata };
   }
   return publicMetadata("/", homeTitle, homeDescription);

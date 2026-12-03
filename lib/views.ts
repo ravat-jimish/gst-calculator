@@ -6,10 +6,22 @@ export const viewLabels = {
   purchases: "Purchases",
   gst: "GST Summary",
   reports: "Reports",
+  invoice: "Invoice Builder",
   settings: "Settings",
 };
 
 export type View = keyof typeof viewLabels;
+
+export const invoiceSectionLabels = {
+  create: "Invoices",
+  configure: "Configure Invoice",
+  customers: "Customers",
+};
+export type InvoiceSection = keyof typeof invoiceSectionLabels;
+
+export function invoiceSectionUrl(section: InvoiceSection, business?: string, month?: string, period?: PeriodKind) {
+  return viewUrl("invoice", business, month, undefined, period) + "&invoiceSection=" + section;
+}
 
 export const settingsLabels = { profile: "Profile", business: "Business", security: "Security" };
 export type SettingsSection = keyof typeof settingsLabels;
@@ -26,8 +38,11 @@ export function viewUrl(view: View, business = "", month = "", section?: Setting
 
 export const securityLabels = { email: "Email sign-in", phone: "Phone sign-in", password: "Password" };
 
-export function workspaceTitle(query: { view?: string; section?: string; security?: string; details?: string; edit?: string }) {
+export function workspaceTitle(query: { view?: string; section?: string; security?: string; details?: string; edit?: string; invoiceSection?: string }) {
   const view = Object.hasOwn(viewLabels, query.view ?? "") ? query.view as View : "dashboard";
+  if (view === "invoice" && Object.hasOwn(invoiceSectionLabels, query.invoiceSection ?? "")) {
+    return `${invoiceSectionLabels[query.invoiceSection as InvoiceSection]} | GST Ledger`;
+  }
   if (view !== "settings") return `${viewLabels[view]} | GST Ledger`;
   const section = Object.hasOwn(settingsLabels, query.section ?? "") ? query.section as SettingsSection : "profile";
   if (section === "business" && query.details) return `${query.edit === "1" ? "Edit business" : "Business details"} | GST Ledger`;
