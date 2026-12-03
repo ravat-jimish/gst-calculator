@@ -546,13 +546,15 @@ export function EntryForm({
         {scanError && <p className="error" role="alert">{scanError}</p>}
         {draft && <div>
           <div className="invoice-attachment">
-            <p><strong>{draft.file.name}</strong><span className="muted">Check the extracted values before saving.</span></p>
-            <button type="button" className="secondary" disabled={scanning || pending} onClick={() => {
+            <strong className="invoice-filename">{draft.file.name}</strong>
+            <button type="button" className="icon-button invoice-remove" aria-label="Remove PDF" title="Remove PDF"
+              disabled={scanning || pending} onClick={() => {
               setDraft(undefined);
               showToast("PDF removed from this entry.", "info");
               setScanError("");
-            }}>Remove PDF</button>
+            }}><X aria-hidden /></button>
           </div>
+          <p className="muted invoice-review-note">Check the extracted details manually before saving.</p>
           {draft.warnings.map((warning) => <p className="muted note" key={warning}>{warning}</p>)}
         </div>}
       </div>
@@ -626,7 +628,18 @@ export function EntryForm({
       </div>
       <label className="checkbox">
         <input name="includesGst" type="checkbox" checked={includesGst}
-          onChange={(event) => setIncludesGst(event.target.checked)} />
+          onChange={(event) => {
+            const checked = event.target.checked;
+            if (draft && enteredAmount !== null && enteredAmount > 0n) {
+              if (!preview) {
+                showToast("Complete the GST rate and supply type before switching the amount.", "info");
+                return;
+              }
+              const converted = checked ? preview.totalPaise : preview.taxablePaise;
+              setAmount(rupees(converted).replace(/[₹,]/g, ""));
+            }
+            setIncludesGst(checked);
+          }} />
         Invoice amount includes GST
       </label>
       {type === "PURCHASE" && (

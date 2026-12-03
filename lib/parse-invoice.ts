@@ -1,4 +1,4 @@
-import { decimalToHundredths, invoiceAmounts, totalTax } from "./gst";
+import { decimalToHundredths, invoiceAmounts, rupees, totalTax } from "./gst";
 import type { InvoiceFields } from "./invoice-draft";
 import { validDate } from "./period";
 
@@ -121,10 +121,18 @@ export function parseInvoice(text: string, type: "SALE" | "PURCHASE") {
       warnings.push("The extracted GST rate and totals do not reconcile. Check the invoice before saving.");
     }
   }
+  // A gross amount must travel with its inclusive flag as a single prefill.
+  const hasBase = base !== null && base > 0n;
+  const hasGst = (taxPaise ?? 0n) > 0n || (rate ?? 0) > 0;
+  const inclusiveAmount = total !== null && total > 0n && (hasGst || !hasBase)
+    ? gross
+    : total === null && hasBase && taxPaise !== null && taxPaise > 0n
+      ? rupees(base + taxPaise).replace(/[₹,]/g, "")
+      : undefined;
   const fields: InvoiceFields = {
     invoice, date, referenceName: type === "SALE" ? buyer : supplier,
-    amount: base !== null && base > 0n ? taxable : total !== null && total > 0n ? gross : undefined,
-    includesGst: base !== null && base > 0n ? false : total !== null && total > 0n ? true : undefined,
+    amount: inclusiveAmount ?? (hasBase ? taxable : undefined),
+    includesGst: inclusiveAmount ? true : hasBase ? false : undefined,
     rate: rate === undefined ? undefined : String(rate / 100), supply,
   };
   return {
