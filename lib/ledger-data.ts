@@ -1,4 +1,11 @@
 import type { BusinessDetails } from "./business";
+import type { InvoiceRecord } from "../app/invoice-builder";
+import type { CatalogItem } from "../app/item-actions";
+import type { DirectoryParty, TradingPartyKind } from "../app/trading-party-actions";
+import type { Receipt } from "./receivables";
+
+export const cachedItemSelect = { id: true, name: true, description: true, hsnSac: true, unit: true, basePricePaise: true, gstRateBps: true } as const;
+export const cachedPartySelect = { id: true, name: true, gstin: true, address: true } as const;
 
 export type LedgerProfile = {
   id: string;
@@ -41,11 +48,21 @@ export type LedgerSnapshot = {
   businesses: BusinessDetails[];
   entries: CachedEntry[];
   openings: CachedOpening[];
+  invoices: InvoiceRecord[];
+  items: CatalogItem[];
+  contacts: (DirectoryParty & { kind: TradingPartyKind })[];
+  receipts: Receipt[];
 };
 
 export type LedgerChange =
   | { kind: "business"; value: BusinessDetails }
-  | { kind: "entry"; value: CachedEntry }
+  | { kind: "entry"; value: CachedEntry; invoice?: InvoiceRecord; receipt?: Receipt }
+  | { kind: "invoice"; value: InvoiceRecord; receipt?: Receipt }
+  | { kind: "receipt"; value: Receipt }
+  | { kind: "item"; value: CatalogItem }
+  | { kind: "delete-item"; id: string }
+  | { kind: "contact"; directory: TradingPartyKind; value: DirectoryParty }
+  | { kind: "delete-contact"; directory: TradingPartyKind; id: string }
   | { kind: "opening"; value: CachedOpening }
   | { kind: "profile"; value: Partial<Omit<LedgerProfile, "id">> };
 

@@ -22,7 +22,45 @@ model User {
   sessions      Session[]
   accounts      Account[]
   businesses    Business[]
+  tradingParties TradingParty[]
+  items          CatalogItem[]
   legalAcceptances LegalAcceptance[]
+}
+
+model CatalogItem {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String
+  description     String   @default("")
+  hsnSac          String   @default("")
+  unit            String
+  basePricePaise  BigInt
+  gstRateBps      Int
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([userId, name])
+}
+
+enum TradingPartyKind {
+  CUSTOMER
+  SUPPLIER
+}
+
+model TradingParty {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  gstin     String   @default("")
+  address   String   @default("")
+  kind      TradingPartyKind @default(CUSTOMER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, kind, name])
+  @@map("Customer")
 }
 
 model LegalAcceptance {
@@ -95,8 +133,50 @@ model Business {
   constitution String?
   entries Entry[]
   openingCredits OpeningCredit[]
+  builtInvoices BuiltInvoice[]
+  paymentReceipts PaymentReceipt[]
 
   @@unique([ownerId, gstin])
+}
+
+model BuiltInvoice {
+  id          String @id
+  entryId     String? @unique
+  entry       Entry? @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  document    Json
+  template    String
+  status      String
+  finalNumber String?
+  totalMinor  BigInt
+  updatedAt   DateTime @updatedAt
+  allocations PaymentAllocation[]
+
+  @@unique([businessId, finalNumber])
+}
+
+model PaymentReceipt {
+  id          String @id
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  receivedOn  String
+  reference   String
+  createdAt   DateTime @default(now())
+  allocations PaymentAllocation[]
+
+  @@index([businessId, receivedOn])
+}
+
+model PaymentAllocation {
+  receiptId String
+  receipt PaymentReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  invoiceId String
+  invoice BuiltInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amountMinor BigInt
+
+  @@id([receiptId, invoiceId])
+  @@index([invoiceId])
 }
 
 model Entry {
@@ -114,6 +194,7 @@ model Entry {
   claimCredit  Boolean
   invoiceDocument Json?
   invoiceExtraction Json?
+  builtInvoice BuiltInvoice?
   createdAt    DateTime  @default(now())
 
   @@index([businessId, date])
