@@ -28,7 +28,7 @@ export const invoiceTemplates = {
 } as const;
 export type InvoiceTemplate = keyof typeof invoiceTemplates;
 
-export type InvoiceParty = { name: string; gstin: string; address: string };
+export type InvoiceParty = { name: string; gstin: string; address: string; customerId?: string; supplierId?: string };
 export type InvoiceLine = { id: number; description: string; hsn: string; quantity: string; unit: string; price: string; rate: string };
 export type InvoiceDraft = {
   type: "SALE" | "PURCHASE";

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { appPath } from "../lib/app-path";
 import type { CachedEntry, CachedOpening, LedgerChange, LedgerSnapshot } from "../lib/ledger-data";
+import type { Receipt } from "../lib/receivables";
+import type { InvoiceRecord } from "./invoice-builder";
 
 function openingKey(businessId: string, month: string) {
   return businessId + ":" + month;
@@ -16,15 +18,39 @@ function makeMaps(snapshot: LedgerSnapshot) {
     if (!businessEntries) entries.set(entry.businessId, businessEntries = new Map());
     businessEntries.set(entry.id, entry);
   }
+  const receipts = new Map<string, Map<string, Receipt>>();
+  for (const receipt of snapshot.receipts) {
+    let businessReceipts = receipts.get(receipt.businessId);
+    if (!businessReceipts) receipts.set(receipt.businessId, businessReceipts = new Map());
+    businessReceipts.set(receipt.id, receipt);
+  }
   return {
     owner: snapshot.owner,
     businesses: new Map(snapshot.businesses.map((business) => [business.id, business])),
     entries,
+    invoices: new Map(snapshot.invoices.map((invoice) => [invoice.id, invoice])),
+    items: new Map(snapshot.items.map((item) => [item.id, item])),
+    contacts: {
+      CUSTOMER: new Map(snapshot.contacts.filter(({ kind }) => kind === "CUSTOMER").map((contact) => [contact.id, contact])),
+      SUPPLIER: new Map(snapshot.contacts.filter(({ kind }) => kind === "SUPPLIER").map((contact) => [contact.id, contact])),
+    },
+    receipts,
     openings: new Map(snapshot.openings.map((opening) => [openingKey(opening.businessId, opening.month), opening])),
   };
 }
 
 type Maps = ReturnType<typeof makeMaps>;
+
+function addReceipt(receipts: Maps["receipts"], receipt?: Receipt) {
+  if (!receipt) return receipts;
+  return new Map(receipts).set(receipt.businessId, new Map(receipts.get(receipt.businessId)).set(receipt.id, receipt));
+}
+
+function putInvoice(invoices: Maps["invoices"], invoice: InvoiceRecord) {
+  const next = new Map(invoices);
+  next.delete(invoice.id);
+  return new Map([[invoice.id, invoice], ...next]);
+}
 
 function applyChange(maps: Maps, change: LedgerChange): Maps {
   switch (change.kind) {
@@ -33,7 +59,27 @@ function applyChange(maps: Maps, change: LedgerChange): Maps {
     case "entry": {
       const entry = change.value;
       const entries = new Map(maps.entries.get(entry.businessId)).set(entry.id, entry);
-      return { ...maps, entries: new Map(maps.entries).set(entry.businessId, entries) };
+      return { ...maps, entries: new Map(maps.entries).set(entry.businessId, entries),
+        invoices: change.invoice ? putInvoice(maps.invoices, change.invoice) : maps.invoices,
+        receipts: addReceipt(maps.receipts, change.receipt) };
+    }
+    case "invoice":
+      return { ...maps, invoices: putInvoice(maps.invoices, change.value), receipts: addReceipt(maps.receipts, change.receipt) };
+    case "receipt":
+      return { ...maps, receipts: addReceipt(maps.receipts, change.value) };
+    case "item":
+      return { ...maps, items: new Map(maps.items).set(change.value.id, change.value) };
+    case "delete-item": {
+      const items = new Map(maps.items);
+      items.delete(change.id);
+      return { ...maps, items };
+    }
+    case "contact":
+      return { ...maps, contacts: { ...maps.contacts, [change.directory]: new Map(maps.contacts[change.directory]).set(change.value.id, { ...change.value, kind: change.directory }) } };
+    case "delete-contact": {
+      const directory = new Map(maps.contacts[change.directory]);
+      directory.delete(change.id);
+      return { ...maps, contacts: { ...maps.contacts, [change.directory]: directory } };
     }
     case "opening": {
       const opening = change.value;

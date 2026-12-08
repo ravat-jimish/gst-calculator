@@ -13,13 +13,14 @@ import { PhoneForm } from "./phone-form";
 import { LegalAgreement } from "./legal-agreement";
 import { agreementHeaders } from "../lib/legal";
 import { LedgerLink as Link, useLedger } from "./ledger-context";
-import type { LedgerWrite } from "../lib/ledger-data";
+import type { CachedEntry, LedgerWrite } from "../lib/ledger-data";
 import { startTransition, useActionState, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { addEntry, saveBusiness, saveOpeningCredit } from "./actions";
+import { saveEntry, saveBusiness, saveOpeningCredit } from "./actions";
 import { businessConstitutions, type BusinessDetails } from "../lib/business";
 import { decimalToHundredths, invoiceAmounts, rupees } from "../lib/gst";
 import { invoiceRateOptions, maxInvoiceBytes, type InvoiceFields } from "../lib/invoice-draft";
-import type { PeriodKind } from "../lib/period";
+import { todayInIndia, type PeriodKind } from "../lib/period";
+import { InitialPaymentFields } from "./initial-payment-fields";
 
 export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verification }: {
   phoneSandbox: boolean; startWithEmail: boolean; startWithReset: boolean; verification?: "success" | "error";
@@ -451,26 +452,37 @@ export function EntryForm({
   date,
   type,
   period,
+  entry,
+  savedPartyId,
 }: {
   businessId: string;
   date: string;
   type: "SALE" | "PURCHASE";
   period: PeriodKind;
+  entry?: CachedEntry;
+  savedPartyId?: string;
 }) {
-  const [error, action, pending] = useLedgerAction(addEntry.bind(null, businessId, period), type === "SALE" ? "Sale saved." : "Purchase saved.");
+  const [error, action, pending] = useLedgerAction(saveEntry.bind(null, businessId, period, entry?.id),
+    entry ? "Invoice updated." : type === "SALE" ? "Sale saved." : "Purchase saved.");
   const showToast = useToast();
-  const [amount, setAmount] = useState("");
-  const [invoiceNumber, setInvoiceNumber] = useState("");
-  const [referenceName, setReferenceName] = useState("");
-  const [invoiceDate, setInvoiceDate] = useState(date);
-  const [rate, setRate] = useState("");
-  const [customRate, setCustomRate] = useState("");
-  const [supply, setSupply] = useState("intra");
-  const [includesGst, setIncludesGst] = useState(false);
-  const [claimCredit, setClaimCredit] = useState(false);
+  const storedRate = entry ? String(entry.rateBps / 100) : "";
+  const [amount, setAmount] = useState(() => entry ? rupees(entry.inclusivePaise ?? entry.taxablePaise).replace(/[₹,]/g, "") : "");
+  const [invoiceNumber, setInvoiceNumber] = useState(entry?.invoice ?? "");
+  const [referenceName, setReferenceName] = useState(entry?.referenceName ?? "");
+  const [invoiceDate, setInvoiceDate] = useState(entry?.date.toISOString().slice(0, 10) ?? date);
+  const [rate, setRate] = useState(entry && !invoiceRateOptions.includes(storedRate) ? "other" : storedRate);
+  const [customRate, setCustomRate] = useState(storedRate);
+  const [supply, setSupply] = useState(entry?.interstate ? "inter" : "intra");
+  const [includesGst, setIncludesGst] = useState(entry?.inclusivePaise != null);
+  const [claimCredit, setClaimCredit] = useState(entry?.claimCredit ?? false);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useFeedbackText("error");
   const [draft, setDraft] = useState<{ file: File; token: string; warnings: string[] }>();
+  const supplier = type === "PURCHASE";
+  const directoryKind = supplier ? "SUPPLIER" : "CUSTOMER";
+  const contacts = useLedger().contacts[directoryKind];
+  const [partyId, setPartyId] = useState(savedPartyId && contacts.has(savedPartyId) ? savedPartyId : "");
+  const [initialPayment, setInitialPayment] = useState({ status: "unpaid", amount: "", date: todayInIndia() });
 
   async function scanInvoice(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -532,13 +544,14 @@ export function EntryForm({
       startTransition(() => action(data));
     }}>
       <input type="hidden" name="type" value={type} />
+      {entry?.hasInvoicePdf && <a className="text-link" href={appPath(`/api/invoice-files/${entry.id}`)}>Download current PDF</a>}
       <div className="invoice-upload">
         <label className="invoice-upload-control">
           <input type="file" accept=".pdf,application/pdf" onChange={scanInvoice} disabled={scanning || pending}
-            aria-label={draft ? "Replace invoice PDF" : "Upload invoice PDF"} />
+            aria-label={draft || entry?.hasInvoicePdf ? "Replace invoice PDF" : "Upload invoice PDF"} />
           <span className="invoice-upload-icon">{scanning ? <Spinner /> : <CloudUpload aria-hidden />}</span>
           <span>
-            <strong>{scanning ? "Reading invoice…" : draft ? "Replace invoice PDF" : "Upload invoice PDF"}</strong>
+            <strong>{scanning ? "Reading invoice…" : draft || entry?.hasInvoicePdf ? "Replace invoice PDF" : "Upload invoice PDF"}</strong>
             <small>Up to 10 MB</small>
           </span>
         </label>
@@ -563,10 +576,18 @@ export function EntryForm({
           Invoice number
           <input name="invoice" value={invoiceNumber} onChange={(event) => setInvoiceNumber(event.target.value)} required maxLength={100} />
         </label>
-        <label>
+        <label>{supplier ? "Saved supplier" : "Saved customer"}
+          <select name={supplier ? "supplierId" : "customerId"} value={partyId} onChange={(event) => setPartyId(event.target.value)}>
+              <option value="">Enter a reference name</option>
+            {[...contacts.values()].sort((a, b) => a.name.localeCompare(b.name)).map((contact) => <option key={contact.id} value={contact.id}>
+              {contact.name}{contact.gstin ? ` · ${contact.gstin}` : ""}
+            </option>)}
+          </select>
+        </label>
+        {!partyId && <label>
           <span>{type === "SALE" ? "Customer or reference name" : "Supplier or reference name"} <span className="muted optional">(optional)</span></span>
           <input name="referenceName" value={referenceName} onChange={(event) => setReferenceName(event.target.value)} maxLength={100} />
-        </label>
+        </label>}
         <label>
           Invoice date
           <input name="date" type="date" value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} required />
@@ -630,7 +651,7 @@ export function EntryForm({
         <input name="includesGst" type="checkbox" checked={includesGst}
           onChange={(event) => {
             const checked = event.target.checked;
-            if (draft && enteredAmount !== null && enteredAmount > 0n) {
+            if ((draft || entry) && enteredAmount !== null && enteredAmount > 0n) {
               if (!preview) {
                 showToast("Complete the GST rate and supply type before switching the amount.", "info");
                 return;
@@ -648,6 +669,7 @@ export function EntryForm({
           Include as eligible input tax credit
         </label>
       )}
+      {!entry && <InitialPaymentFields value={initialPayment} onChange={setInitialPayment} purchase={type === "PURCHASE"} />}
       {preview && (
         <div className="calculation" aria-live="polite">
           <span>Taxable value <strong>{rupees(preview.taxablePaise)}</strong></span>
@@ -675,7 +697,7 @@ export function EntryForm({
           {error}
         </p>
       )}
-      <button disabled={pending || scanning}><LoadingLabel pending={pending} label={draft ? "Saving entry and PDF…" : "Saving entry…"}>Save entry</LoadingLabel></button>
+      <button disabled={pending || scanning}><LoadingLabel pending={pending} label={draft ? "Saving entry and PDF…" : "Saving entry…"}>{entry ? "Save changes" : "Save entry"}</LoadingLabel></button>
     </form>
   );
 }

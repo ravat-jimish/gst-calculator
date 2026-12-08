@@ -9,16 +9,21 @@ import { phoneOnlyEmailSuffix } from "../lib/phone";
 import { businessDetailsUrl } from "../lib/business";
 import { emptyTax, heads, invoiceAmounts, rupees, settle, totalTax } from "../lib/gst";
 import { reportingPeriod, todayInIndia, validMonth } from "../lib/period";
-import { invoiceSectionLabels, securityLabels, settingsLabels, viewLabels, viewUrl, workspaceTitle, type InvoiceSection, type SettingsSection, type View } from "../lib/views";
+import { gstInvoiceEditUrl, invoiceSectionLabels, securityLabels, settingsLabels, viewLabels, viewUrl, workspaceTitle, type InvoiceSection, type SettingsSection, type View } from "../lib/views";
 import { BusinessForm, EntryForm, OpeningCreditDialog, PasswordForm } from "./forms";
 import { PrintReport, Shell } from "./shell";
 import { ProfilePanel } from "./profile";
 import { PhoneForm } from "./phone-form";
 import { EmailSecurity, PasswordLink } from "./email-security";
 import { ScreenTitle } from "./screen-title";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { InvoicePreferences } from "../lib/invoice-builder";
-import { InvoiceBuilder, type InvoiceRecord } from "./invoice-builder";
+import { InvoiceBuilder } from "./invoice-builder";
+import { buildReceivables } from "../lib/receivables";
+import { TradingDirectory } from "./trading-directory";
+import { Payments } from "./payments";
+import { BusinessDashboard } from "./business-dashboard";
+import { Items } from "./items";
 import { PeriodFilter } from "./period-filter";
 
 const taxLabels = { igst: "IGST", cgst: "CGST", state: "SGST / UTGST" };
@@ -29,18 +34,23 @@ const entryDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZo
 
 export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
   const [invoiceListRevision, setInvoiceListRevision] = useState(0);
-  const [invoiceRecords, setInvoiceRecords] = useState<InvoiceRecord[]>([]);
   const [invoicePreferencesByBusiness, setInvoicePreferencesByBusiness] = useState<Record<string, InvoicePreferences>>({});
   const query = Object.fromEntries(useSearchParams().entries());
   const ledger = useLedger();
+  const invoiceRecords = useMemo(() => [...ledger.invoices.values()], [ledger.invoices]);
   const user = ledger.owner;
   const view = Object.hasOwn(viewLabels, query.view ?? "") ? query.view as View : "dashboard";
+  const paymentsView = view === "payments" || view === "payment-history";
   const invoiceSection = Object.hasOwn(invoiceSectionLabels, query.invoiceSection ?? "") ? query.invoiceSection as InvoiceSection : undefined;
   const settingsSection = Object.hasOwn(settingsLabels, query.section ?? "") ? query.section as SettingsSection : "profile";
   const profile = view === "settings" && settingsSection === "profile" ? user : null;
   const credential = user.hasPassword;
   const businesses = [...ledger.businesses.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const business = ledger.businesses.get(query.business) ?? businesses[0];
+  const businessId = business?.id;
+  const businessReceipts = businessId ? ledger.receipts.get(businessId) : undefined;
+  const receivables = useMemo(() => buildReceivables(invoiceRecords, businessReceipts?.values() ?? [], businessId),
+    [invoiceRecords, businessReceipts, businessId]);
   const businessSection = view === "settings" && settingsSection === "business";
   const detailId = query.details ?? "";
   const detail = businessSection && detailId ? ledger.businesses.get(detailId) : null;
@@ -82,6 +92,9 @@ export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
   const sales = registered.filter((entry) => entry.type === "SALE");
   const purchases = registered.filter((entry) => entry.type === "PURCHASE");
   const entryType = view === "sales" ? "SALE" : view === "purchases" ? "PURCHASE" : null;
+  const editCandidate = entryType && query.editEntry ? businessEntries?.get(query.editEntry) : undefined;
+  const editingEntry = editCandidate?.type === entryType ? editCandidate : undefined;
+  const editingParty = editingEntry ? invoiceRecords.find((record) => record.ledgerSource?.entryId === editingEntry.id)?.draft.client : undefined;
   const visibleEntries = entryType === "SALE" ? sales : purchases;
   const entrySaved = visibleEntries.some((entry) => entry.id === query.saved);
   const href = (destination: View) => viewUrl(destination, business?.id, month, undefined, period);
@@ -99,7 +112,7 @@ export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
     <Shell businesses={businesses} business={business} view={view} month={month} period={period} settingsSection={settingsSection} invoiceSection={invoiceSection}
       onInvoiceList={() => setInvoiceListRevision((revision) => revision + 1)} />
     <main className={view === "gst" ? "container dashboard gst-summary" : "container dashboard"} id="main-content">
-      {view !== "settings" && view !== "invoice" && <header className="workspace-header">
+      {view !== "settings" && view !== "invoice" && view !== "items" && !paymentsView && <header className="workspace-header">
         <IndianRupee className="workspace-header-watermark" strokeWidth={1} aria-hidden="true" />
         <div className="workspace-header-identity">
           {business && <span className="workspace-header-icon"><Building2 aria-hidden /></span>}
@@ -123,10 +136,16 @@ export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
         </div>
       </header>}
 
-      {view === "invoice" ? <InvoiceBuilder key={`${business?.id ?? "new"}:${invoiceSection ?? ""}:${invoiceListRevision}`} businesses={businesses} activeBusinessId={business?.id} records={invoiceRecords}
+      {view === "items" ? <Items /> : paymentsView ? <Payments key={`${business?.id}:${query.invoiceType ?? ""}:${query.openOnly ?? ""}:${query.recordPayment ?? ""}`} business={business} invoiceRecords={invoiceRecords} data={receivables}
+        initialType={query.invoiceType} openOnly={query.openOnly === "1"} recordPayment={query.recordPayment}
+        history={view === "payment-history"} navigationHref={viewUrl(view === "payments" ? "payment-history" : "payments", business?.id, month, undefined, period)} />
+        : view === "invoice" && (invoiceSection === "customers" || invoiceSection === "suppliers")
+          ? <TradingDirectory key={invoiceSection} kind={invoiceSection === "suppliers" ? "SUPPLIER" : "CUSTOMER"} />
+        : view === "invoice" ? <InvoiceBuilder key={`${business?.id ?? "new"}:${invoiceSection ?? ""}:${invoiceListRevision}:${query.startInvoice ?? ""}`} businesses={businesses} activeBusinessId={business?.id} records={invoiceRecords}
+        startInvoice={query.startInvoice}
         section={invoiceSection} preferences={invoicePreferencesByBusiness}
         onPreferencesChange={(id, preferences) => setInvoicePreferencesByBusiness((current) => ({ ...current, [id]: preferences }))}
-        onSave={(record) => setInvoiceRecords((current) => [record, ...current.filter(({ id }) => id !== record.id)])} />
+        onSave={(record, receipt) => ledger.commit({ kind: "invoice", value: record, receipt })} />
         : view === "settings" ? <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
           {(Object.keys(settingsLabels) as SettingsSection[]).map((section) => {
@@ -214,25 +233,16 @@ export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
         <h2>Add your first business</h2>
         <BusinessForm month={month} period={period} />
       </section> : <>
-        {(view === "dashboard" || view === "gst") && <>
+        {view === "dashboard" && <BusinessDashboard key={business.id} businessId={business.id} month={month} period={period}
+          start={start.toISOString().slice(0, 10)} end={end.toISOString().slice(0, 10)}
+          gstPayable={totalTax(payable)} unusedItc={totalTax(remaining)} records={invoiceRecords} data={receivables} />}
+        {view === "gst" && <>
           <div className="metrics">
             <Metric title="Est. GST payable" amount={totalTax(payable)} icon={Wallet} accent />
             <Metric title="Est. unused ITC" amount={totalTax(remaining)} icon={WalletCards} />
             <Metric title="Sales GST" amount={totalTax(output)} icon={ReceiptIndianRupee} />
             <Metric title="Purchase ITC" amount={totalTax(input)} icon={ShoppingBag} />
           </div>
-          {view === "dashboard" ? <>
-            <div className="quick-actions">
-              <Link className="action-card action-sale" href={href("sales") + "#record-entry"}>
-                <ReceiptIndianRupee aria-hidden /><strong>Record sale</strong>
-              </Link>
-              <Link className="action-card action-purchase" href={href("purchases") + "#record-entry"}>
-                <ShoppingBag aria-hidden /><strong>Record purchase</strong>
-              </Link>
-            </div>
-            <EntryList title="Recent activity" entries={registered.slice(0, 5)} period={periodLabel}
-              reportsHref={href("reports")} className="recent-activity" />
-          </> : <>
             <section className="panel gst-tax-breakdown">
               <div className="section-heading">
                 <h2>Tax breakdown</h2>
@@ -270,19 +280,22 @@ export function LedgerWorkspace({ phoneSandbox }: { phoneSandbox: boolean }) {
               <p className="muted note">Available ITC includes eligible purchases and opening credit. Check the GST portal for your official ledger balance.
                 {period !== "monthly" && " This estimate combines the selected period using opening credit from its first month."}</p>
             </section>
-          </>}
         </>}
         {entryType && <div className="entry-layout">
             <section id="record-entry" className="panel">
               <div className="section-heading">
-                <h2>{entryType === "SALE" ? "Record sale" : "Record purchase"}</h2>
-                <Link className="secondary home-link" href={href("dashboard")}><House aria-hidden /> Home</Link>
+                <h2>{editingEntry ? "Edit invoice" : entryType === "SALE" ? "Record sale" : "Record purchase"}</h2>
+                {editingEntry
+                  ? <Link className="secondary home-link" href={href(view)}>Cancel edit</Link>
+                  : <Link className="secondary home-link" href={href("dashboard")}><House aria-hidden /> Home</Link>}
               </div>
-              <EntryForm key={business.id + month + period + view + (entrySaved ? query.saved : "")}
+              <EntryForm key={`${business.id}:${month}:${period}:${view}:${editingEntry ? `edit:${editingEntry.id}` : `new:${entrySaved ? query.saved : ""}`}`}
                 businessId={business.id} type={entryType} period={period}
+                entry={editingEntry} savedPartyId={editingParty?.customerId ?? editingParty?.supplierId}
                 date={today >= month + "-01" && today < end.toISOString().slice(0, 10) ? today : validMonth(month) + "-01"} />
             </section>
-            <EntryList title={entryType === "SALE" ? "Sales invoices" : "Purchase invoices"} entries={visibleEntries} period={periodLabel} />
+            <EntryList title={entryType === "SALE" ? "Sales invoices" : "Purchase invoices"} entries={visibleEntries} period={periodLabel}
+              editingId={editingEntry?.id} editHref={(entry) => gstInvoiceEditUrl(entry.type, business.id, month, entry.id, period)} />
           </div>}
         {view === "reports" && <>
           <section className="panel">
@@ -324,8 +337,10 @@ type LedgerEntry = {
   taxablePaise: bigint; gstPaise: bigint; totalPaise: bigint; rateBps: number; claimCredit: boolean;
 };
 
-function EntryList({ title, entries, period, reportsHref, className }: {
+function EntryList({ title, entries, period, reportsHref, className, editHref, editingId }: {
   title: string; entries: LedgerEntry[]; period: string; reportsHref?: string; className?: string;
+  editHref?: (entry: LedgerEntry) => string;
+  editingId?: string;
 }) {
   const showToast = useToast();
   return <section className={className ? `panel ${className}` : "panel"}>
@@ -361,6 +376,10 @@ function EntryList({ title, entries, period, reportsHref, className }: {
               </dd></div>}
             </dl>
           </details>
+          {editHref && (editingId ? <button type="button" className="entry-edit-link home-link secondary" disabled>
+            <Pencil aria-hidden /> {editingId === entry.id ? "Editing" : "Edit"}
+          </button> : <Link className="entry-edit-link home-link secondary" href={editHref(entry)}
+            aria-label={`Edit ${entry.invoice}`}><Pencil aria-hidden /> Edit</Link>)}
         </li>;
       })}
     </ul>}

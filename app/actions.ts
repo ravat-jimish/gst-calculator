@@ -8,6 +8,9 @@ import { auth } from "../lib/auth";
 import { businessConstitutions, businessDetailsUrl } from "../lib/business";
 import { db } from "../lib/db";
 import { decimalToHundredths, invoiceAmounts } from "../lib/gst";
+import { createInitialReceipt, initialPaymentDetails } from "../lib/initial-payment";
+import type { InvoiceDraft } from "../lib/invoice-builder";
+import { cachedReceiptSelect, invoicePaymentEditError, toCachedReceipt } from "../lib/receivables";
 import { cachedBusinessSelect, cachedEntrySelect, cachedOpeningSelect, toCachedEntry, type LedgerWrite } from "../lib/ledger-data";
 import { maxInvoiceBytes } from "../lib/invoice-draft";
 import { uploadInvoicePdf } from "../lib/invoice-storage";
@@ -94,7 +97,7 @@ export async function saveBusiness(
   return { change: { kind: "business", value: business }, destination };
 }
 
-export async function addEntry(businessId: string, period: PeriodKind, form: FormData): Promise<LedgerWrite> {
+export async function saveEntry(businessId: string, period: PeriodKind, editId: string | undefined, form: FormData): Promise<LedgerWrite> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirectWithinApp("/");
   const business = await db.business.findUnique({
@@ -104,7 +107,6 @@ export async function addEntry(businessId: string, period: PeriodKind, form: For
 
   const invoice = String(form.get("invoice") ?? "").trim();
   const referenceName = String(form.get("referenceName") ?? "").trim();
-  if (referenceName.length > 100) return "Keep the reference name to 100 characters or fewer.";
   const date = validDate(String(form.get("date") ?? ""));
   const type = form.get("type");
   const supply = form.get("supply");
@@ -126,40 +128,108 @@ export async function addEntry(businessId: string, period: PeriodKind, form: For
   }
   const rateBps = Number(rate);
   const interstate = supply === "inter";
-  const { taxablePaise } = invoiceAmounts(amount, rateBps, interstate, includesGst);
+  const { taxablePaise, totalPaise } = invoiceAmounts(amount, rateBps, interstate, includesGst);
+  if (editId && !await db.entry.findUnique({ where: { id: editId, businessId: business.id, type }, select: { id: true } })) {
+    return "This GST invoice is unavailable.";
+  }
+  const paymentInput = {
+    status: editId ? "unpaid" : String(form.get("paymentStatus") ?? "unpaid"),
+    amount: String(form.get("paymentAmount") ?? ""),
+    date: String(form.get("paymentDate") ?? ""),
+  };
+  const paymentValidation = initialPaymentDetails(paymentInput, totalPaise);
+  if (typeof paymentValidation === "string") return paymentValidation;
+  const supplier = type === "PURCHASE";
+  const partyId = String(form.get(supplier ? "supplierId" : "customerId") ?? "");
+  const contact = partyId ? await db.tradingParty.findUnique({
+    where: { id: partyId, userId: session.user.id, kind: supplier ? "SUPPLIER" : "CUSTOMER" },
+  }) : null;
+  if (partyId && !contact) return `The selected ${supplier ? "supplier" : "customer"} is unavailable.`;
+  if (referenceName.length > 100) return "Keep the reference name to 100 characters or fewer.";
+  const client = contact ? {
+    name: contact.name, gstin: contact.gstin, address: contact.address,
+    ...(supplier ? { supplierId: contact.id } : { customerId: contact.id }),
+  }
+    : { name: referenceName, gstin: "", address: "" };
   const data: Prisma.EntryUncheckedCreateInput = {
-    businessId: business.id, invoice, referenceName: referenceName || null, date, type,
+    businessId: business.id, invoice, referenceName: client.name || null, date, type,
     taxablePaise, inclusivePaise: includesGst ? amount : null, rateBps, interstate,
     claimCredit: type === "PURCHASE" && form.get("credit") === "on",
   };
   const pdf = form.get("invoicePdf");
   const token = form.get("invoiceDraft");
-  let entry;
-  if (pdf || token) {
-    if (!(pdf instanceof File) || pdf.size > maxInvoiceBytes || typeof token !== "string" || !await isInvoicePdf(pdf)) {
-      return "Select and scan the invoice PDF again.";
-    }
-    const bytes = new Uint8Array(await pdf.arrayBuffer());
-    const draft = verifyInvoiceDraft(token, session.user.id, business.id, bytes);
-    if (!draft) return "The PDF draft expired or changed. Scan it again before saving.";
-    try {
-      entry = await db.entry.findUnique({ where: { id: draft.id, businessId: business.id }, select: cachedEntrySelect });
-      if (!entry) {
-        const invoiceDocument = await uploadInvoicePdf(draft.id, pdf, bytes);
-        const invoiceExtraction = JSON.parse(JSON.stringify(draft.extraction)) as Prisma.InputJsonValue;
-        entry = await db.entry.upsert({
-          where: { id: draft.id },
-          create: { id: draft.id, ...data, invoiceDocument, invoiceExtraction },
-          update: {}, select: cachedEntrySelect,
-        });
+  let uploadId: string | undefined;
+  let attachment: Pick<Prisma.EntryUncheckedCreateInput, "invoiceDocument" | "invoiceExtraction"> = {};
+  try {
+    if (pdf || token) {
+      if (!(pdf instanceof File) || pdf.size > maxInvoiceBytes || typeof token !== "string" || !await isInvoicePdf(pdf)) {
+        return "Select and scan the invoice PDF again.";
       }
-    } catch {
-      return "Could not save the PDF and entry. Your draft is still here. Try saving again.";
+      const bytes = new Uint8Array(await pdf.arrayBuffer());
+      const draft = verifyInvoiceDraft(token, session.user.id, business.id, bytes);
+      if (!draft) return "The PDF draft expired or changed. Scan it again before saving.";
+      uploadId = draft.id;
+      const existing = !editId && await db.entry.findUnique({ where: { id: draft.id, businessId: business.id }, select: { id: true } });
+      if (!existing) attachment = {
+        invoiceDocument: await uploadInvoicePdf(draft.id, pdf, bytes),
+        invoiceExtraction: JSON.parse(JSON.stringify(draft.extraction)) as Prisma.InputJsonValue,
+      };
     }
-  } else {
-    entry = await db.entry.create({ data, select: cachedEntrySelect });
+
+    const result = await db.$transaction(async (tx) => {
+      const sourceId = editId ?? uploadId;
+      const existing = sourceId ? await tx.builtInvoice.findUnique({
+        where: { entryId: sourceId, businessId: business.id },
+        include: { allocations: { select: { amountMinor: true } } },
+      }) : null;
+      const previous = existing?.document as InvoiceDraft | undefined;
+      const linkedClient = editId && !contact && previous && previous.client.name === referenceName ? previous.client : client;
+      if (editId && previous && existing) {
+        const paid = existing.allocations.reduce((sum, line) => sum + line.amountMinor, 0n);
+        const issue = invoicePaymentEditError(existing.id, previous, { ...previous, type, client: linkedClient }, paid, totalPaise);
+        if (issue) return issue;
+      }
+      const entry = editId ? await tx.entry.update({
+        where: { id: editId, businessId: business.id, type }, data: { ...data, ...attachment }, select: cachedEntrySelect,
+      }) : uploadId ? await tx.entry.upsert({
+        where: { id: uploadId, businessId: business.id }, create: { ...data, ...attachment, id: uploadId }, update: {}, select: cachedEntrySelect,
+      }) : await tx.entry.create({ data, select: cachedEntrySelect });
+      if (existing && !editId) {
+        const receipt = await tx.paymentReceipt.findUnique({ where: { id: `initial:${existing.id}` }, select: cachedReceiptSelect });
+        return { entry, linked: existing, receipt: receipt ? toCachedReceipt(receipt) : undefined };
+      }
+      const total = invoiceAmounts(entry.inclusivePaise ?? entry.taxablePaise, entry.rateBps,
+        entry.interstate, entry.inclusivePaise !== null).totalPaise;
+      const payment = initialPaymentDetails(paymentInput, total);
+      if (typeof payment === "string") throw new Error(payment);
+      const savedName = entry.referenceName ?? "";
+      const document: InvoiceDraft = {
+        type: entry.type, number: entry.invoice, date: entry.date.toISOString().slice(0, 10), interstate: entry.interstate,
+        client: linkedClient.name === savedName && entry.type === type ? linkedClient : { name: savedName, gstin: "", address: "" },
+        business: { name: business.name, gstin: business.gstin, address: business.address ?? "" },
+        placeOfSupply: "", reverseCharge: false, lines: [],
+      };
+      const linked = existing ? await tx.builtInvoice.update({ where: { id: existing.id }, data: { document, totalMinor: total } })
+        : await tx.builtInvoice.create({ data: {
+        id: `ledger:${entry.id}`, entryId: entry.id, businessId: business.id, document,
+        template: "modern", status: "saved", totalMinor: total,
+      } });
+      const receipt = await createInitialReceipt(tx, business.id, linked.id, payment);
+      return { entry, linked, receipt };
+    }, { isolationLevel: "Serializable" });
+    if (typeof result === "string") return result;
+    const { entry, linked, receipt } = result;
+    return {
+      change: { kind: "entry", value: toCachedEntry(entry), receipt, invoice: {
+        id: linked.id, businessId: linked.businessId, draft: linked.document as InvoiceDraft, template: "modern", status: "saved",
+        ledgerSource: { entryId: entry.id, hasPdf: entry.invoiceDocument != null, total: linked.totalMinor },
+      } },
+      destination: viewUrl(entry.type === "SALE" ? "sales" : "purchases", business.id, entry.date.toISOString().slice(0, 7), undefined, period) + `&saved=${entry.id}`,
+    };
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") return "The invoice or its payments changed while saving. Try again.";
+    return "Could not save the invoice and payment. Your form is still here. Try saving again.";
   }
-  return { change: { kind: "entry", value: toCachedEntry(entry) }, destination: viewUrl(entry.type === "SALE" ? "sales" : "purchases", business.id, entry.date.toISOString().slice(0, 7), undefined, period) + `&saved=${entry.id}` };
 }
 
 export async function saveOpeningCredit(
