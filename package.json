@@ -1,7 +1,7 @@
 {
   "name": "gst-calculator",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "scripts": {
     "predev": "prisma generate",
     "dev": "next dev",
