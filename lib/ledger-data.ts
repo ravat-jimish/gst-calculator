@@ -1,10 +1,13 @@
+import type { InvoicePreferences } from "./invoice-builder";
 import type { BusinessDetails } from "./business";
 import type { InvoiceRecord } from "../app/invoice-builder";
 import type { CatalogItem } from "../app/item-actions";
 import type { DirectoryParty, TradingPartyKind } from "../app/trading-party-actions";
 import type { Receipt } from "./receivables";
+import type { Movement } from "./inventory";
 
-export const cachedItemSelect = { id: true, name: true, description: true, hsnSac: true, unit: true, basePricePaise: true, gstRateBps: true } as const;
+export const cachedItemSelect = { id: true, name: true, description: true, hsnSac: true, unit: true, basePricePaise: true, gstRateBps: true,
+  sku: true, barcode: true, barcodeFormat: true, trackInventory: true, purchasePricePaise: true, sellingPricePaise: true, targetMarginBps: true } as const;
 export const cachedPartySelect = { id: true, name: true, gstin: true, address: true } as const;
 
 export type LedgerProfile = {
@@ -46,18 +49,24 @@ export type LedgerSnapshot = {
   owner: LedgerProfile;
   expiresAt: number;
   businesses: BusinessDetails[];
+  invoicePreferences: Record<string, InvoicePreferences>;
   entries: CachedEntry[];
   openings: CachedOpening[];
   invoices: InvoiceRecord[];
   items: CatalogItem[];
   contacts: (DirectoryParty & { kind: TradingPartyKind })[];
   receipts: Receipt[];
+  stockMovements: Movement[];
+  stockLevels: { businessId: string; itemId: string; reorderAtMilli: bigint }[];
 };
 
 export type LedgerChange =
+  | { kind: "invoice-preferences"; businessId: string; value: InvoicePreferences }
   | { kind: "business"; value: BusinessDetails }
-  | { kind: "entry"; value: CachedEntry; invoice?: InvoiceRecord; receipt?: Receipt }
-  | { kind: "invoice"; value: InvoiceRecord; receipt?: Receipt }
+  | { kind: "entry"; value: CachedEntry; invoice?: InvoiceRecord; receipt?: Receipt; movements?: Movement[] }
+  | { kind: "invoice"; value: InvoiceRecord; receipt?: Receipt; movements?: Movement[] }
+  | { kind: "stock"; movements: Movement[]; level?: { businessId: string; itemId: string; reorderAtMilli: bigint } }
+  | { kind: "discard-draft"; id: string }
   | { kind: "receipt"; value: Receipt }
   | { kind: "item"; value: CatalogItem }
   | { kind: "delete-item"; id: string }

@@ -3,6 +3,7 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import { auth } from "../lib/auth";
 import { db } from "../lib/db";
+import { readInvoicePreferences } from "../lib/invoice-preferences";
 import { cachedBusinessSelect, cachedEntrySelect, cachedItemSelect, cachedOpeningSelect, cachedPartySelect, toCachedEntry } from "../lib/ledger-data";
 import { cachedReceiptSelect, toCachedReceipt } from "../lib/receivables";
 import { phoneSandboxEnabled } from "../lib/minimoth";
@@ -46,7 +47,7 @@ export default async function Home({ searchParams }: PageProps) {
   </main>;
 
   const ownerId = session.user.id;
-  const [profile, credential, businesses, entries, openings, invoices, items, contacts, receipts] = await Promise.all([
+  const [profile, credential, businesses, entries, openings, invoices, items, contacts, receipts, stockMovements, stockLevels] = await Promise.all([
     db.user.findUnique({
       where: { id: ownerId },
       select: {
@@ -57,7 +58,7 @@ export default async function Home({ searchParams }: PageProps) {
     db.account.findFirst({
       where: { userId: ownerId, providerId: "credential", password: { not: null } }, select: { id: true },
     }),
-    db.business.findMany({ where: { ownerId }, select: cachedBusinessSelect }),
+    db.business.findMany({ where: { ownerId }, select: { ...cachedBusinessSelect, invoicePreferences: true } }),
     db.entry.findMany({ where: { business: { ownerId } }, select: cachedEntrySelect }),
     db.openingCredit.findMany({ where: { business: { ownerId } }, select: cachedOpeningSelect }),
     db.builtInvoice.findMany({ where: { business: { ownerId } }, orderBy: { updatedAt: "desc" },
@@ -66,12 +67,16 @@ export default async function Home({ searchParams }: PageProps) {
     db.catalogItem.findMany({ where: { userId: ownerId }, select: cachedItemSelect }),
     db.tradingParty.findMany({ where: { userId: ownerId }, select: { ...cachedPartySelect, kind: true } }),
     db.paymentReceipt.findMany({ where: { business: { ownerId } }, select: cachedReceiptSelect }),
+    db.stockMovement.findMany({ where: { business: { ownerId } } }),
+    db.stockLevel.findMany({ where: { business: { ownerId } }, select: { businessId: true, itemId: true, reorderAtMilli: true } }),
   ]);
   if (!profile) return null;
 
   return <LedgerProvider key={ownerId} snapshot={{
     owner: { ...profile, hasPassword: !!credential }, expiresAt: new Date(session.session.expiresAt).getTime(),
-    businesses, entries: entries.map(toCachedEntry), openings, items, contacts, receipts: receipts.map(toCachedReceipt),
+    businesses: businesses.map(({ invoicePreferences: _, ...business }) => business),
+    invoicePreferences: Object.fromEntries(businesses.map(({ id, invoicePreferences }) => [id, readInvoicePreferences(invoicePreferences)])),
+    entries: entries.map(toCachedEntry), openings, items, contacts, receipts: receipts.map(toCachedReceipt), stockMovements, stockLevels,
     invoices: invoices.map(({ document, entry, totalMinor, ...invoice }) => ({
       ...invoice, draft: document,
       ledgerSource: entry ? { entryId: entry.id, hasPdf: entry.invoiceDocument != null, total: totalMinor } : undefined,

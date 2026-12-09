@@ -11,12 +11,14 @@ import { decimalToHundredths, invoiceAmounts } from "../lib/gst";
 import { createInitialReceipt, initialPaymentDetails } from "../lib/initial-payment";
 import type { InvoiceDraft } from "../lib/invoice-builder";
 import { cachedReceiptSelect, invoicePaymentEditError, toCachedReceipt } from "../lib/receivables";
+import { parseStockLines } from "../lib/inventory";
+import { InventoryError, postInvoiceStock } from "../lib/inventory-posting";
 import { cachedBusinessSelect, cachedEntrySelect, cachedOpeningSelect, toCachedEntry, type LedgerWrite } from "../lib/ledger-data";
 import { maxInvoiceBytes } from "../lib/invoice-draft";
 import { uploadInvoicePdf } from "../lib/invoice-storage";
 import { isInvoicePdf, verifyInvoiceDraft } from "../lib/invoice-token";
 import { reportingPeriod, validDate, type PeriodKind } from "../lib/period";
-import { viewUrl } from "../lib/views";
+import { invoiceSectionUrl, viewUrl } from "../lib/views";
 
 function redirectWithinApp(path: string): never {
   // An absolute URL works for both enhanced actions and ordinary form submissions.
@@ -127,6 +129,8 @@ export async function saveEntry(businessId: string, period: PeriodKind, editId: 
     return "Check the invoice details. Use a positive amount and a GST rate from 0 to 100%.";
   }
   const rateBps = Number(rate);
+  const inventoryLines = parseStockLines(String(form.get("inventoryLines") ?? ""));
+  if (!inventoryLines) return "Check the item quantities, prices, and GST rates.";
   const interstate = supply === "inter";
   const { taxablePaise, totalPaise } = invoiceAmounts(amount, rateBps, interstate, includesGst);
   if (editId && !await db.entry.findUnique({ where: { id: editId, businessId: business.id, type }, select: { id: true } })) {
@@ -158,6 +162,8 @@ export async function saveEntry(businessId: string, period: PeriodKind, editId: 
   };
   const pdf = form.get("invoicePdf");
   const token = form.get("invoiceDraft");
+  const requestId = String(form.get("requestId") ?? "");
+  if (!editId && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId)) return "Reopen the invoice form and try again.";
   let uploadId: string | undefined;
   let attachment: Pick<Prisma.EntryUncheckedCreateInput, "invoiceDocument" | "invoiceExtraction"> = {};
   try {
@@ -177,12 +183,20 @@ export async function saveEntry(businessId: string, period: PeriodKind, editId: 
     }
 
     const result = await db.$transaction(async (tx) => {
-      const sourceId = editId ?? uploadId;
+      const sourceId = editId ?? uploadId ?? requestId;
       const existing = sourceId ? await tx.builtInvoice.findUnique({
         where: { entryId: sourceId, businessId: business.id },
         include: { allocations: { select: { amountMinor: true } } },
       }) : null;
       const previous = existing?.document as InvoiceDraft | undefined;
+      const ids = [...new Set(inventoryLines.flatMap((line) => line.catalogItemId ? [line.catalogItemId] : []))];
+      if (ids.length) {
+        const own = await tx.catalogItem.findMany({ where: { id: { in: ids }, userId: session.user.id }, select: { id: true, unit: true } });
+        if (inventoryLines.some((line) => line.catalogItemId && !own.some((item) => item.id === line.catalogItemId && item.unit === line.unit)
+          && !previous?.lines.some((old) => old.id === line.id && old.catalogItemId === line.catalogItemId && old.unit === line.unit))) {
+          return "Choose items from your Item Master.";
+        }
+      }
       const linkedClient = editId && !contact && previous && previous.client.name === referenceName ? previous.client : client;
       if (editId && previous && existing) {
         const paid = existing.allocations.reduce((sum, line) => sum + line.amountMinor, 0n);
@@ -191,12 +205,13 @@ export async function saveEntry(businessId: string, period: PeriodKind, editId: 
       }
       const entry = editId ? await tx.entry.update({
         where: { id: editId, businessId: business.id, type }, data: { ...data, ...attachment }, select: cachedEntrySelect,
-      }) : uploadId ? await tx.entry.upsert({
-        where: { id: uploadId, businessId: business.id }, create: { ...data, ...attachment, id: uploadId }, update: {}, select: cachedEntrySelect,
-      }) : await tx.entry.create({ data, select: cachedEntrySelect });
+      }) : await tx.entry.upsert({
+        where: { id: sourceId, businessId: business.id }, create: { ...data, ...attachment, id: sourceId }, update: {}, select: cachedEntrySelect,
+      });
       if (existing && !editId) {
         const receipt = await tx.paymentReceipt.findUnique({ where: { id: `initial:${existing.id}` }, select: cachedReceiptSelect });
-        return { entry, linked: existing, receipt: receipt ? toCachedReceipt(receipt) : undefined };
+        const movements = await tx.stockMovement.findMany({ where: { businessId: business.id, invoiceId: existing.id } });
+        return { entry, linked: existing, receipt: receipt ? toCachedReceipt(receipt) : undefined, movements };
       }
       const total = invoiceAmounts(entry.inclusivePaise ?? entry.taxablePaise, entry.rateBps,
         entry.interstate, entry.inclusivePaise !== null).totalPaise;
@@ -207,26 +222,31 @@ export async function saveEntry(businessId: string, period: PeriodKind, editId: 
         type: entry.type, number: entry.invoice, date: entry.date.toISOString().slice(0, 10), interstate: entry.interstate,
         client: linkedClient.name === savedName && entry.type === type ? linkedClient : { name: savedName, gstin: "", address: "" },
         business: { name: business.name, gstin: business.gstin, address: business.address ?? "" },
-        placeOfSupply: "", reverseCharge: false, lines: [],
+        placeOfSupply: "", reverseCharge: false, lines: inventoryLines,
+        trackStock: form.get("inventoryTrack") === "on",
+        stockDate: String(form.get("inventoryDate") ?? ""),
+        allowNegativeStock: form.get("inventoryAllowNegative") === "on",
       };
       const linked = existing ? await tx.builtInvoice.update({ where: { id: existing.id }, data: { document, totalMinor: total } })
         : await tx.builtInvoice.create({ data: {
         id: `ledger:${entry.id}`, entryId: entry.id, businessId: business.id, document,
         template: "modern", status: "saved", totalMinor: total,
       } });
+      const movements = document.trackStock || previous?.trackStock ? await postInvoiceStock(tx, business, linked.id, document) : undefined;
       const receipt = await createInitialReceipt(tx, business.id, linked.id, payment);
-      return { entry, linked, receipt };
+      return { entry, linked, receipt, movements };
     }, { isolationLevel: "Serializable" });
     if (typeof result === "string") return result;
-    const { entry, linked, receipt } = result;
+    const { entry, linked, receipt, movements } = result;
     return {
-      change: { kind: "entry", value: toCachedEntry(entry), receipt, invoice: {
+      change: { kind: "entry", value: toCachedEntry(entry), receipt, movements, invoice: {
         id: linked.id, businessId: linked.businessId, draft: linked.document as InvoiceDraft, template: "modern", status: "saved",
         ledgerSource: { entryId: entry.id, hasPdf: entry.invoiceDocument != null, total: linked.totalMinor },
       } },
-      destination: viewUrl(entry.type === "SALE" ? "sales" : "purchases", business.id, entry.date.toISOString().slice(0, 7), undefined, period) + `&saved=${entry.id}`,
+      destination: invoiceSectionUrl("create", business.id, entry.date.toISOString().slice(0, 7), period),
     };
   } catch (error) {
+    if (error instanceof InventoryError) return error.message;
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") return "The invoice or its payments changed while saving. Try again.";
     return "Could not save the invoice and payment. Your form is still here. Try saving again.";
   }

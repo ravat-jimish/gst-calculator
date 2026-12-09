@@ -8,7 +8,7 @@ export const viewLabels = {
   reports: "Reports",
   invoice: "Invoice Builder",
   payments: "Payments",
-  items: "Items",
+  items: "Inventory",
   "payment-history": "Payment history",
   settings: "Settings",
 };
@@ -37,10 +37,6 @@ export function viewUrl(view: View, business = "", month = "", section?: Setting
   if (period !== "monthly") params.set("period", period);
   if (view === "settings" && section) params.set("section", section);
   return `/?${params}`;
-}
-
-export function gstInvoiceEditUrl(type: "SALE" | "PURCHASE", business: string, month: string, entryId: string, period?: PeriodKind) {
-  return viewUrl(type === "SALE" ? "sales" : "purchases", business, month, undefined, period) + `&editEntry=${encodeURIComponent(entryId)}#record-entry`;
 }
 
 

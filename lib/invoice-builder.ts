@@ -29,7 +29,7 @@ export const invoiceTemplates = {
 export type InvoiceTemplate = keyof typeof invoiceTemplates;
 
 export type InvoiceParty = { name: string; gstin: string; address: string; customerId?: string; supplierId?: string };
-export type InvoiceLine = { id: number; description: string; hsn: string; quantity: string; unit: string; price: string; rate: string };
+export type InvoiceLine = { id: number; description: string; hsn: string; quantity: string; unit: string; price: string; rate: string; catalogItemId?: string; stockQuantity?: string };
 export type InvoiceDraft = {
   type: "SALE" | "PURCHASE";
   number: string;
@@ -39,6 +39,11 @@ export type InvoiceDraft = {
   interstate: boolean;
   placeOfSupply: string;
   reverseCharge: boolean;
+  postedToGst?: boolean;
+  claimCredit?: boolean;
+  trackStock?: boolean;
+  stockDate?: string;
+  allowNegativeStock?: boolean;
   notes?: string;
   format?: InvoiceFormat;
   lines: InvoiceLine[];
@@ -97,18 +102,23 @@ export type InvoiceFormat = {
   delivery: "download" | "share";
   customAccent?: string;
 };
-export type InvoicePreferences = InvoiceFormat & {
-  template: InvoiceTemplate;
+export type InvoiceNumbering = {
   prefix: string;
   suffix: string;
   startsAt: number;
   nextNumber: number;
   autoIncrement: boolean;
+};
+export type InvoicePreferences = InvoiceFormat & {
+  template: InvoiceTemplate;
+  salesNumbering: InvoiceNumbering;
+  purchaseNumbering: InvoiceNumbering;
   notes: string;
 };
+const defaultNumbering: InvoiceNumbering = { prefix: "", suffix: "", startsAt: 1, nextNumber: 1, autoIncrement: false };
 export const invoiceDefaults: InvoicePreferences = {
   currency: "INR", grouping: "indian", paper: "a4", delivery: "download", template: "modern",
-  prefix: "", suffix: "", startsAt: 1, nextNumber: 1, autoIncrement: false, notes: "",
+  salesNumbering: { ...defaultNumbering }, purchaseNumbering: { ...defaultNumbering }, notes: "",
 };
 
 export function formatInvoiceAmount(paise: bigint, format: InvoiceFormat = invoiceDefaults, withCurrency = true) {
@@ -122,7 +132,11 @@ export function formatInvoiceAmount(paise: bigint, format: InvoiceFormat = invoi
   return amount;
 }
 
-export function configuredInvoiceNumber(preferences: InvoicePreferences, type: InvoiceDraft["type"], index = preferences.nextNumber) {
+export function invoiceNumberingKey(type: InvoiceDraft["type"]) {
+  return type === "SALE" ? "salesNumbering" : "purchaseNumbering";
+}
+
+export function configuredInvoiceNumber(preferences: InvoiceNumbering, type: InvoiceDraft["type"], index = preferences.nextNumber) {
   return (preferences.prefix || (type === "SALE" ? "S-" : "P-")) + index + preferences.suffix;
 }
 

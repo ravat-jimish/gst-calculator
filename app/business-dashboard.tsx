@@ -64,8 +64,8 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
 
   return <>
     <nav className="business-dashboard-actions" aria-label="Quick actions">
-      <LedgerLink className="home-link dashboard-primary-action" href={url("sales") + "#record-entry"}><ReceiptIndianRupee aria-hidden /> Record sale</LedgerLink>
-      <LedgerLink className="home-link secondary" href={url("purchases") + "#record-entry"}><ShoppingBag aria-hidden /> Record purchase</LedgerLink>
+      <LedgerLink className="home-link dashboard-primary-action" href={invoiceUrl + "&startInvoice=new&invoiceType=SALE"}><ReceiptIndianRupee aria-hidden /> Record sale</LedgerLink>
+      <LedgerLink className="home-link secondary" href={invoiceUrl + "&startInvoice=new&invoiceType=PURCHASE"}><ShoppingBag aria-hidden /> Record purchase</LedgerLink>
       <LedgerLink className="home-link secondary" href={invoiceUrl + "&startInvoice=new"}><FilePlus2 aria-hidden /> Create invoice</LedgerLink>
       <LedgerLink className="home-link secondary" href={paymentsUrl + "&recordPayment=1"}><Wallet aria-hidden /> Record payment</LedgerLink>
     </nav>

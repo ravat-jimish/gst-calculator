@@ -25,6 +25,24 @@ function invoiceDate(value?: string) {
   if (validDate(iso)) return iso;
 }
 
+function suggestedItems(columns: string[][]): NonNullable<InvoiceFields["suggestedItems"]> {
+  const start = columns.findIndex((row) => row.length >= 5 && /^(description|item description)$/i.test(row[0])
+    && /^hsn/i.test(row[1]) && /^qty|^quantity/i.test(row[2]) && /unit price|rate/i.test(row[3]) && /^gst/i.test(row[4]));
+  if (start < 0) return [];
+  const suggestions: NonNullable<InvoiceFields["suggestedItems"]> = [];
+  for (const row of columns.slice(start + 1, start + 13)) {
+    if (row.length < 5) break;
+    const [description, hsn, quantityCell, priceCell, rateCell] = row;
+    const quantity = quantityCell.match(/^(\d{1,9}(?:\.\d{1,3})?)(?:\s+[A-Za-z]+)?$/)?.[1];
+    const price = priceCell.replace(/^(?:INR|₹)\s*/i, "").replaceAll(",", "");
+    const rate = rateCell.match(/^(\d{1,3}(?:\.\d{1,2})?)\s*%$/)?.[1];
+    if (!description || description.length > 180 || /^total|^subtotal/i.test(description) || !/^\d{4,8}$/.test(hsn)
+      || !quantity || Number(quantity) <= 0 || decimalToHundredths(price) === null || !rate || Number(rate) > 100) break;
+    suggestions.push({ description, hsn, quantity, price, rate });
+  }
+  return suggestions;
+}
+
 export function parseInvoice(text: string, type: "SALE" | "PURCHASE") {
   text = text.normalize("NFKC").replace(/[‐‑‒–−]/g, "-");
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
@@ -134,6 +152,7 @@ export function parseInvoice(text: string, type: "SALE" | "PURCHASE") {
     amount: inclusiveAmount ?? (hasBase ? taxable : undefined),
     includesGst: inclusiveAmount ? true : hasBase ? false : undefined,
     rate: rate === undefined ? undefined : String(rate / 100), supply,
+    suggestedItems: suggestedItems(columns),
   };
   return {
     fields, warnings,

@@ -6,6 +6,7 @@ import { appPath } from "../lib/app-path";
 import type { CachedEntry, CachedOpening, LedgerChange, LedgerSnapshot } from "../lib/ledger-data";
 import type { Receipt } from "../lib/receivables";
 import type { InvoiceRecord } from "./invoice-builder";
+import type { Movement } from "../lib/inventory";
 
 function openingKey(businessId: string, month: string) {
   return businessId + ":" + month;
@@ -26,10 +27,13 @@ function makeMaps(snapshot: LedgerSnapshot) {
   }
   return {
     owner: snapshot.owner,
+    invoicePreferences: snapshot.invoicePreferences,
     businesses: new Map(snapshot.businesses.map((business) => [business.id, business])),
     entries,
     invoices: new Map(snapshot.invoices.map((invoice) => [invoice.id, invoice])),
     items: new Map(snapshot.items.map((item) => [item.id, item])),
+    stockMovements: new Map(snapshot.stockMovements.map((row) => [row.id, row])),
+    stockLevels: new Map(snapshot.stockLevels.map((row) => [`${row.businessId}:${row.itemId}`, row])),
     contacts: {
       CUSTOMER: new Map(snapshot.contacts.filter(({ kind }) => kind === "CUSTOMER").map((contact) => [contact.id, contact])),
       SUPPLIER: new Map(snapshot.contacts.filter(({ kind }) => kind === "SUPPLIER").map((contact) => [contact.id, contact])),
@@ -40,6 +44,13 @@ function makeMaps(snapshot: LedgerSnapshot) {
 }
 
 type Maps = ReturnType<typeof makeMaps>;
+
+function addMovements(current: Maps["stockMovements"], movements?: Movement[]) {
+  if (!movements?.length) return current;
+  const next = new Map(current);
+  for (const row of movements) next.set(row.id, row);
+  return next;
+}
 
 function addReceipt(receipts: Maps["receipts"], receipt?: Receipt) {
   if (!receipt) return receipts;
@@ -54,6 +65,8 @@ function putInvoice(invoices: Maps["invoices"], invoice: InvoiceRecord) {
 
 function applyChange(maps: Maps, change: LedgerChange): Maps {
   switch (change.kind) {
+    case "invoice-preferences":
+      return { ...maps, invoicePreferences: { ...maps.invoicePreferences, [change.businessId]: change.value } };
     case "business":
       return { ...maps, businesses: new Map(maps.businesses).set(change.value.id, change.value) };
     case "entry": {
@@ -61,10 +74,20 @@ function applyChange(maps: Maps, change: LedgerChange): Maps {
       const entries = new Map(maps.entries.get(entry.businessId)).set(entry.id, entry);
       return { ...maps, entries: new Map(maps.entries).set(entry.businessId, entries),
         invoices: change.invoice ? putInvoice(maps.invoices, change.invoice) : maps.invoices,
-        receipts: addReceipt(maps.receipts, change.receipt) };
+        receipts: addReceipt(maps.receipts, change.receipt), stockMovements: addMovements(maps.stockMovements, change.movements) };
     }
     case "invoice":
-      return { ...maps, invoices: putInvoice(maps.invoices, change.value), receipts: addReceipt(maps.receipts, change.receipt) };
+      return { ...maps, invoices: putInvoice(maps.invoices, change.value), receipts: addReceipt(maps.receipts, change.receipt),
+        stockMovements: addMovements(maps.stockMovements, change.movements) };
+    case "stock":
+      return { ...maps, stockMovements: addMovements(maps.stockMovements, change.movements),
+        stockLevels: change.level ? new Map(maps.stockLevels).set(`${change.level.businessId}:${change.level.itemId}`, change.level) : maps.stockLevels };
+    case "discard-draft": {
+      if (maps.invoices.get(change.id)?.status !== "draft") return maps;
+      const invoices = new Map(maps.invoices);
+      invoices.delete(change.id);
+      return { ...maps, invoices };
+    }
     case "receipt":
       return { ...maps, receipts: addReceipt(maps.receipts, change.value) };
     case "item":
