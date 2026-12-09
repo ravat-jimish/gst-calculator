@@ -1,13 +1,11 @@
-import type { InvoicePreferences } from "./invoice-builder";
+import type { InvoicePreferences } from "@/features/invoices/domain/invoice";
 import type { BusinessDetails } from "./business";
-import type { InvoiceRecord } from "../app/invoice-builder";
-import type { CatalogItem } from "../app/item-actions";
-import type { DirectoryParty, TradingPartyKind } from "../app/trading-party-actions";
-import type { Receipt } from "./receivables";
-import type { Movement } from "./inventory";
+import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
+import type { CatalogItem } from "@/features/inventory/items/item-data";
+import type { DirectoryParty, TradingPartyKind } from "@/features/contacts/trading-party-actions";
+import type { Receipt } from "@/features/payments/receivables";
+import type { Movement } from "@/features/inventory/stock/stock-calculations";
 
-export const cachedItemSelect = { id: true, name: true, description: true, hsnSac: true, unit: true, basePricePaise: true, gstRateBps: true,
-  sku: true, barcode: true, barcodeFormat: true, trackInventory: true, purchasePricePaise: true, sellingPricePaise: true, targetMarginBps: true } as const;
 export const cachedPartySelect = { id: true, name: true, gstin: true, address: true } as const;
 
 export type LedgerProfile = {

@@ -1,6 +1,6 @@
 import { auth } from "../../../../lib/auth";
 import { db } from "../../../../lib/db";
-import { invoiceDownloadUrl } from "../../../../lib/invoice-storage";
+import { invoiceDownloadUrl } from "@/features/invoices/server/invoice-storage";
 
 export async function GET(request: Request, { params }: { params: Promise<{ entryId: string }> }) {
   const session = await auth.api.getSession({ headers: request.headers });

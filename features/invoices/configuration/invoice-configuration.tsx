@@ -1,0 +1,172 @@
+"use client";
+
+import { ArrowLeft, ChevronRight, FileOutput, Hash, LayoutTemplate, NotebookPen, Wallet } from "lucide-react";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { configuredInvoiceNumber, formatInvoiceAmount, invoiceAccent, invoiceCurrencies, invoiceTemplates, type InvoiceCurrency, type InvoiceNumbering, type InvoicePreferences, type InvoiceTemplate } from "@/features/invoices/domain/invoice";
+import { saveInvoicePreferences } from "./invoice-preference-actions";
+import { useToast } from "@/app/toast";
+
+const groups = {
+  numbering: { title: "Invoice numbering", icon: Hash },
+  currency: { title: "Currency & amounts", icon: Wallet },
+  template: { title: "PDF template", icon: LayoutTemplate },
+  notes: { title: "Invoice notes", icon: NotebookPen },
+  delivery: { title: "PDF & delivery", icon: FileOutput },
+} as const;
+type Group = keyof typeof groups;
+
+export function InvoiceConfiguration({ businessId, businessName, preferences, onSave }: {
+  businessId: string; businessName: string; preferences: InvoicePreferences; onSave: (value: InvoicePreferences) => void;
+}) {
+  const [group, setGroup] = useState<Group>();
+  const selectedGroup = group ?? "numbering";
+  const [values, setValues] = useState(preferences);
+  const [numberingKey, setNumberingKey] = useState<"salesNumbering" | "purchaseNumbering">("salesNumbering");
+  const [numberingResets, setNumberingResets] = useState({ salesNumbering: false, purchaseNumbering: false });
+  const resetNumbering = numberingResets[numberingKey];
+  const numberingType = numberingKey === "salesNumbering" ? "SALE" : "PURCHASE";
+  const numbering = values[numberingKey];
+  const nextNumber = resetNumbering || numbering.nextNumber === preferences[numberingKey].startsAt ? numbering.startsAt : numbering.nextNumber;
+  const [saving, setSaving] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const toast = useToast();
+
+  function update<K extends keyof InvoicePreferences>(key: K, value: InvoicePreferences[K]) {
+    setValues((current) => ({ ...current, [key]: value }));
+  }
+
+  function updateNumbering<K extends keyof InvoiceNumbering>(key: K, value: InvoiceNumbering[K]) {
+    setValues((current) => ({ ...current, [numberingKey]: { ...current[numberingKey], [key]: value } }));
+  }
+
+  function select(next: Group) {
+    if (group === next) return;
+    setValues(preferences);
+    setPreview(false);
+    setNumberingResets({ salesNumbering: false, purchaseNumbering: false });
+    setGroup(next);
+  }
+
+  const summaries: Record<Group, string> = {
+    numbering: "Sales and purchase sequences",
+    currency: preferences.currency + " · " + formatInvoiceAmount(12345678n, preferences, false),
+    template: invoiceTemplates[preferences.template].label,
+    notes: preferences.notes ? "Default note set" : "No default note",
+    delivery: (preferences.paper === "a4" ? "A4" : "Letter") + " · " + (preferences.delivery === "share" ? "Share PDF" : "Download PDF"),
+  };
+
+  let controls: ReactNode;
+  switch (selectedGroup) {
+    case "numbering":
+      controls = <>
+        <div className="builder-party-actions" role="group" aria-label="Invoice numbering type">
+          <button type="button" className={numberingKey === "salesNumbering" ? undefined : "secondary"}
+            aria-pressed={numberingKey === "salesNumbering"} onClick={() => setNumberingKey("salesNumbering")}>Sales invoices</button>
+          <button type="button" className={numberingKey === "purchaseNumbering" ? undefined : "secondary"}
+            aria-pressed={numberingKey === "purchaseNumbering"} onClick={() => setNumberingKey("purchaseNumbering")}>Purchase invoices</button>
+        </div>
+        <div className="invoice-config-number-fields">
+          <label>Prefix<input value={numbering.prefix} onChange={(e) => updateNumbering("prefix", e.target.value)} /></label>
+          <label>Suffix<input value={numbering.suffix} onChange={(e) => updateNumbering("suffix", e.target.value)} /></label>
+          <label>Start at<input type="number" required min="1" max="999999" step="1" value={numbering.startsAt || ""} onChange={(e) => updateNumbering("startsAt", e.target.valueAsNumber || 0)} /></label>
+        </div>
+        <div className="builder-row invoice-config-next">
+          <p>Next number <strong>{configuredInvoiceNumber(numbering, numberingType, nextNumber)}</strong></p>
+          <button type="button" className="secondary" onClick={() => setNumberingResets((current) => ({ ...current, [numberingKey]: true }))}>Reset to start</button>
+        </div>
+        <label className="checkbox"><input type="checkbox" role="switch" checked={numbering.autoIncrement} onChange={(e) => updateNumbering("autoIncrement", e.target.checked)} />Auto-increment on save</label>
+        <p className="muted note">This sequence applies to new {numberingType === "SALE" ? "sales" : "purchase"} invoices created for this business.</p>
+      </>;
+      break;
+    case "currency":
+      controls = <>
+        <label>Default currency<select value={values.currency} onChange={(e) => update("currency", e.target.value as InvoiceCurrency)}>
+          {Object.entries(invoiceCurrencies).map(([key, label]) => <option key={key} value={key}>{key} · {label}</option>)}
+        </select></label>
+        <label>Number format<select value={values.grouping} onChange={(e) => update("grouping", e.target.value === "indian" ? "indian" : "international")}>
+          <option value="indian">Indian · 1,23,456.78</option><option value="international">International · 123,456.78</option>
+        </select></label>
+        <p className="muted note">Amounts are entered in the selected currency.</p>
+      </>;
+      break;
+    case "template":
+      controls = <>
+        <label>Default PDF template<select value={values.template} onChange={(e) => update("template", e.target.value as InvoiceTemplate)}>
+          {Object.entries(invoiceTemplates).filter(([key]) => key !== "custom" || values.customAccent || values.template === "custom")
+            .map(([key, template]) => <option key={key} value={key}>{template.label}</option>)}
+        </select></label>
+        <div className="builder-party-actions">
+          <button type="button" className="secondary" onClick={() => { setValues({ ...values, template: "custom", customAccent: values.customAccent ?? "#344664" }); setPreview(true); }}>Customize</button>
+          <button type="button" className="secondary" onClick={() => setPreview(!preview)}>{preview ? "Hide preview" : "View template"}</button>
+        </div>
+        {values.template === "custom" && <label>Accent colour<select value={values.customAccent ?? "#344664"} onChange={(e) => update("customAccent", e.target.value)}>
+          <option value="#344664">Slate</option><option value="#234eb5">Blue</option><option value="#146959">Green</option><option value="#713952">Plum</option>
+        </select></label>}
+        {preview && <div className={`panel invoice-preview invoice-config-preview template-${values.template}`} style={{ "--invoice-accent": invoiceAccent(values.template, values) } as CSSProperties}>
+          <header className="invoice-preview-header"><strong>{businessName}</strong><div className="invoice-preview-meta"><h2>Tax invoice</h2></div></header>
+          <div className="builder-row"><span>Example item</span><strong>{formatInvoiceAmount(118000n, values)}</strong></div>
+        </div>}
+      </>;
+      break;
+    case "notes":
+      controls = <label>Default note<textarea rows={3} maxLength={500} value={values.notes} onChange={(e) => update("notes", e.target.value)} /></label>;
+      break;
+    case "delivery":
+      controls = <>
+        <label>PDF paper size<select value={values.paper} onChange={(e) => update("paper", e.target.value === "letter" ? "letter" : "a4")}>
+          <option value="a4">A4 PDF</option><option value="letter">Letter PDF</option>
+        </select></label>
+        <label>Delivery method<select value={values.delivery} onChange={(e) => update("delivery", e.target.value === "share" ? "share" : "download")}>
+          <option value="download">Download PDF</option><option value="share">Share PDF from this device</option>
+        </select></label>
+      </>;
+  }
+
+  return <div className="invoice-config" data-section-open={Boolean(group)}>
+    <header className="builder-heading invoice-config-heading"><h1>Configure Invoice</h1><p>{businessName}</p></header>
+    <div className="invoice-config-layout">
+      <nav className="panel invoice-config-nav" aria-label="Invoice configuration">
+        <ul className="invoice-config-list">
+          {(Object.keys(groups) as Group[]).map((key) => {
+            const { title, icon: Icon } = groups[key];
+            return <li key={key}><button type="button" className="security-row invoice-config-row" aria-controls="invoice-config-detail"
+              disabled={saving} aria-current={key === selectedGroup ? "true" : undefined} onClick={() => select(key)}>
+              <span className="action-icon"><Icon aria-hidden /></span>
+              <span className="invoice-config-label"><strong>{title}</strong><small title={summaries[key]}>{summaries[key]}</small></span>
+              <ChevronRight aria-hidden className="invoice-config-chevron" />
+            </button></li>;
+          })}
+        </ul>
+      </nav>
+    <form id="invoice-config-detail" aria-labelledby="invoice-config-section-title" className="panel stack invoice-config-form" onSubmit={async (event) => {
+      event.preventDefault();
+      if (saving) return;
+      setSaving(true);
+      try {
+        const saveGroup = selectedGroup === "numbering" ? numberingKey : selectedGroup;
+        const result = await saveInvoicePreferences(businessId, saveGroup, values, resetNumbering);
+        if (typeof result === "string") return toast(result, "error");
+        onSave(result);
+        const otherNumbering = numberingKey === "salesNumbering" ? "purchaseNumbering" : "salesNumbering";
+        setValues(selectedGroup === "numbering" && values[otherNumbering] !== preferences[otherNumbering]
+          ? { ...result, [otherNumbering]: values[otherNumbering] } : result);
+        setNumberingResets((current) => ({ ...current, [numberingKey]: false }));
+        toast("Invoice settings saved.");
+        if (selectedGroup !== "numbering" && !window.matchMedia("(min-width: 64rem)").matches) setGroup(undefined);
+      } catch {
+        toast("Could not save invoice settings. Try again.", "error");
+      } finally {
+        setSaving(false);
+      }
+    }}>
+      <div className="builder-heading invoice-config-detail-heading">
+        <h2 id="invoice-config-section-title">{groups[selectedGroup].title}</h2>
+        <button type="button" className="secondary button-with-icon invoice-config-back"
+          onClick={() => setGroup(undefined)}><ArrowLeft aria-hidden /> Back</button>
+      </div>
+      <fieldset disabled={saving} style={{ display: "contents" }}>{controls}</fieldset>
+      <div className="builder-footer"><button type="submit" disabled={saving}>{saving ? "Saving…" : selectedGroup === "numbering" ? (numberingType === "SALE" ? "Save sales numbering" : "Save purchase numbering") : "Save settings"}</button></div>
+    </form>
+    </div>
+  </div>;
+}

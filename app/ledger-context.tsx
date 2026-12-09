@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { readWorkspaceSelection, writeWorkspaceSelection, type WorkspaceSelection } from "@/features/workspace/workspace-selection";
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { appPath } from "../lib/app-path";
 import type { CachedEntry, CachedOpening, LedgerChange, LedgerSnapshot } from "../lib/ledger-data";
-import type { Receipt } from "../lib/receivables";
-import type { InvoiceRecord } from "./invoice-builder";
-import type { Movement } from "../lib/inventory";
+import type { Receipt } from "@/features/payments/receivables";
+import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
+import type { Movement } from "@/features/inventory/stock/stock-calculations";
 
 function openingKey(businessId: string, month: string) {
   return businessId + ":" + month;
@@ -115,6 +117,8 @@ function applyChange(maps: Maps, change: LedgerChange): Maps {
 
 type LedgerStore = Maps & {
   commit: (change: LedgerChange) => void;
+  workspaceSelection: WorkspaceSelection | null;
+  rememberWorkspace: (selection: WorkspaceSelection) => void;
   navigate: (href: string) => void;
   leave: () => void;
   opening: (businessId: string, month: string) => CachedOpening | undefined;
@@ -123,8 +127,11 @@ type LedgerStore = Maps & {
 const LedgerContext = createContext<LedgerStore | null>(null);
 
 export function LedgerProvider({ snapshot, children }: { snapshot: LedgerSnapshot; children: ReactNode }) {
+  const router = useRouter();
+  const [workspaceSelection, setWorkspaceSelection] = useState<WorkspaceSelection | null>(null);
   const [maps, setMaps] = useState(() => makeMaps(snapshot));
   const channel = useRef<BroadcastChannel | null>(null);
+  useEffect(() => setWorkspaceSelection(readWorkspaceSelection(snapshot.owner.id)), [snapshot.owner.id]);
   useEffect(() => {
     if (typeof BroadcastChannel !== "undefined") {
       const updates = new BroadcastChannel("gst-ledger-session");
@@ -145,6 +152,10 @@ export function LedgerProvider({ snapshot, children }: { snapshot: LedgerSnapsho
   const navigate = (href: string) => {
     const path = href.replace(/^\/(?=[?#])/, "");
     const next = new URL(appPath(path), window.location.origin);
+    if (next.pathname !== window.location.pathname) {
+      router.push(href.startsWith("/") ? href : "/" + href);
+      return;
+    }
     if (next.href !== window.location.href) window.history.pushState(null, "", next);
     requestAnimationFrame(() => {
       if (next.hash) document.getElementById(next.hash.slice(1))?.scrollIntoView();
@@ -155,6 +166,11 @@ export function LedgerProvider({ snapshot, children }: { snapshot: LedgerSnapsho
   return <LedgerContext.Provider value={{
     ...maps,
     commit: (change) => setMaps((current) => applyChange(current, change)),
+    workspaceSelection,
+    rememberWorkspace: (selection) => {
+      setWorkspaceSelection(selection);
+      writeWorkspaceSelection(snapshot.owner.id, selection);
+    },
     navigate,
     leave: () => {
       channel.current?.postMessage({ type: "signed-out", owner: snapshot.owner.id });

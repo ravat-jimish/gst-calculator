@@ -4,6 +4,7 @@ import { appPath } from "../lib/app-path";
 import { LedgerBackdrop } from "./ledger-backdrop";
 import { ToastProvider } from "./toast";
 import "./style.css";
+import "@/features/inventory/barcodes/barcode.css";
 
 export const metadata: Metadata = {
   title: "GST Ledger",

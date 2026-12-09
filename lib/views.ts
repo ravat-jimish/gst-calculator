@@ -13,6 +13,8 @@ export const viewLabels = {
   settings: "Settings",
 };
 
+export const inventoryPath = "/inventory";
+
 export type View = keyof typeof viewLabels;
 
 export const invoiceSectionLabels = {
@@ -31,6 +33,7 @@ export const settingsLabels = { profile: "Profile", business: "Business", securi
 export type SettingsSection = keyof typeof settingsLabels;
 
 export function viewUrl(view: View, business = "", month = "", section?: SettingsSection, period: PeriodKind = "monthly") {
+  if (view === "items") return inventoryPath;
   const params = new URLSearchParams({ view });
   if (business) params.set("business", business);
   if (month) params.set("month", month);

@@ -1,11 +1,11 @@
 "use client";
 
 import { ArrowDownLeft, ArrowUpRight, ChartNoAxesCombined, ChevronRight, Clock3, FilePlus2, Layers, ReceiptIndianRupee, ShoppingBag, TriangleAlert, Wallet } from "lucide-react";
-import { formatInvoiceAmount, invoiceDefaults, invoiceDisplayDate, type InvoiceCurrency } from "../lib/invoice-builder";
+import { formatInvoiceAmount, invoiceDefaults, invoiceDisplayDate, type InvoiceCurrency } from "@/features/invoices/domain/invoice";
 import type { PeriodKind } from "../lib/period";
-import type { Receivables } from "../lib/receivables";
+import type { Receivables } from "@/features/payments/receivables";
 import { invoiceSectionUrl, viewUrl } from "../lib/views";
-import type { InvoiceRecord } from "./invoice-builder";
+import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
 import { LedgerLink } from "./ledger-context";
 
 type Amounts = Map<InvoiceCurrency, bigint>;

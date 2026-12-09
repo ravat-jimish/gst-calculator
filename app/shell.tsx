@@ -50,7 +50,7 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
     return () => desktop.removeEventListener("change", closeOnDesktop);
   }, []);
   const showToast = useToast();
-  const { navigate } = useLedger();
+  const { navigate, rememberWorkspace } = useLedger();
   const closeDrawer = () => drawer.current?.close();
 
   const navigation = (surface: "sidebar" | "drawer") => (
@@ -65,7 +65,8 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
           <div>
             <label htmlFor={`${surface}-business`}>Active business</label>
             <select id={`${surface}-business`} value={business.id} onChange={(event) => {
-              navigate(view === "invoice" && invoiceSection ? invoiceSectionUrl(invoiceSection, event.target.value, month, period)
+              if (view === "items") rememberWorkspace({ businessId: event.target.value, month, period });
+              else navigate(view === "invoice" && invoiceSection ? invoiceSectionUrl(invoiceSection, event.target.value, month, period)
                 : viewUrl(view, event.target.value, month, settingsSection, period));
               drawer.current?.close();
               showToast("Active business changed.", "info");
