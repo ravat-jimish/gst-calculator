@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { appPath } from "../lib/app-path";
 import { paletteVariables } from "../lib/palette";
 import { LedgerBackdrop } from "./ledger-backdrop";
+import { AppleLaunchImages } from "@/features/pwa/apple-launch-images";
 import { InstallProvider } from "@/features/pwa/install";
 import { ToastProvider } from "./toast";
 import "./theme.css";
@@ -31,6 +32,9 @@ export default function Layout({ children }: { children: ReactNode }) {
     <head>
       {/* Keep the install manifest in the head when route metadata is streamed. */}
       <link rel="manifest" href={appPath("/manifest.webmanifest")} />
+      <meta name="apple-mobile-web-app-capable" content="yes" />
+      <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+      <AppleLaunchImages />
     </head>
     <body>
       <LedgerBackdrop />
