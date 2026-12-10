@@ -1,5 +1,6 @@
 "use client";
 
+import { InstallAction } from "@/features/pwa/install";
 import { useToast } from "./toast";
 
 import { Building2, ChartNoAxesCombined, ChevronDown, CircleUserRound, FilePlus2, FileText, LayoutDashboard, Menu, Package, Printer, ReceiptIndianRupee, ShieldCheck, Wallet, Settings, UsersRound, X } from "lucide-react";
@@ -26,7 +27,8 @@ export function Brand() {
   </span>;
 }
 
-export function Shell({ businesses, business, view, month, period, settingsSection, invoiceSection, onInvoiceList }: {
+export function Shell({ userName, businesses, business, view, month, period, settingsSection, invoiceSection, onInvoiceList }: {
+  userName: string;
   businesses: Business[];
   business?: Business;
   view: View;
@@ -36,6 +38,8 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
   invoiceSection?: InvoiceSection;
   onInvoiceList?: () => void;
 }) {
+  const displayName = userName.trim();
+  const profileLabel = displayName ? `Profile for ${displayName}` : "Profile";
   const customersActive = view === "invoice" && invoiceSection === "customers";
   const suppliersActive = view === "invoice" && invoiceSection === "suppliers";
   const invoiceActive = view === "invoice" && !customersActive && !suppliersActive;
@@ -128,11 +132,18 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
           </Link>
         </nav>
         <footer className="drawer-footer">
-          <nav className="drawer-legal-links" aria-label="Legal documents">
-            <PublicLink href={privacyPath} onClick={closeDrawer}><ShieldCheck aria-hidden /> Privacy Policy</PublicLink>
-            <PublicLink href={termsPath} onClick={closeDrawer}><FileText aria-hidden /> Terms and Conditions</PublicLink>
-          </nav>
-          <small className="drawer-version">Version {version}</small>
+          <div className="drawer-legal-row">
+            <nav className="drawer-legal-links" aria-label="Legal documents">
+              <PublicLink href={privacyPath} onClick={closeDrawer}>
+                <ShieldCheck aria-hidden /><span className="action-tooltip">Privacy Policy</span>
+              </PublicLink>
+              <span className="drawer-legal-divider" aria-hidden="true" />
+              <PublicLink href={termsPath} onClick={closeDrawer}>
+                <FileText aria-hidden /><span className="action-tooltip">Terms and Conditions</span>
+              </PublicLink>
+            </nav>
+            <small className="drawer-version" title={`Version ${version}`}>{`v${version}`}</small>
+          </div>
         </footer>
       </div>
   );
@@ -149,8 +160,12 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
           <Link href={viewUrl("dashboard", business?.id, month, undefined, period)} className="brand-link"><Brand /></Link>
         </div>
         <div className="header-group">
+          <InstallAction iconOnly />
           <Link className="icon-button profile-button" href={viewUrl("settings", business?.id, month, undefined, period)}
-            aria-label="Profile" title="Profile"><CircleUserRound aria-hidden /></Link>
+            aria-label={profileLabel} title={profileLabel}>
+            <CircleUserRound aria-hidden />
+            {displayName && <span className="header-profile-name">{displayName}</span>}
+          </Link>
           <SignOut />
         </div>
       </div>

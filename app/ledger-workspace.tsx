@@ -26,7 +26,7 @@ import { InventoryReports } from "@/features/reports/inventory/inventory-reports
 import { PeriodFilter } from "./period-filter";
 
 
-export function LedgerWorkspace({ phoneSandbox, invoiceBusinessId }: { phoneSandbox: boolean; invoiceBusinessId?: string }) {
+export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: { userName: string; phoneSandbox: boolean; invoiceBusinessId?: string }) {
   const [invoiceListRevision, setInvoiceListRevision] = useState(0);
   const params = useSearchParams();
   const { path: currentPath, route } = readWorkspacePath(usePathname());
@@ -123,7 +123,7 @@ export function LedgerWorkspace({ phoneSandbox, invoiceBusinessId }: { phoneSand
 
   return <>
     <ScreenTitle title={workspaceTitle(query)} />
-    <Shell businesses={businesses} business={business} view={view} month={month} period={period} settingsSection={settingsSection} invoiceSection={invoiceSection}
+    <Shell userName={userName} businesses={businesses} business={business} view={view} month={month} period={period} settingsSection={settingsSection} invoiceSection={invoiceSection}
       onInvoiceList={() => setInvoiceListRevision((revision) => revision + 1)} />
     <main className={view === "gst" ? "container dashboard gst-summary" : view === "reports" ? "container dashboard reports-workspace" : "container dashboard"} id="main-content">
       {view !== "settings" && view !== "invoice" && view !== "items" && !paymentsView && <header className={view === "dashboard" || financialView ? "workspace-header dashboard-heading" : "workspace-header"}>

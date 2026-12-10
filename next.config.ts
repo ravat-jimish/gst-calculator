@@ -6,7 +6,13 @@ const config: NextConfig = {
   basePath: appBasePath,
   devIndicators: false,
   async headers() {
-    return [{ source: "/api/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] }];
+    return [
+      { source: "/api/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+      { source: "/pwa-worker.js", headers: [
+        { key: "Service-Worker-Allowed", value: appBasePath },
+        { key: "Cache-Control", value: "no-cache" },
+      ] },
+    ];
   },
   experimental: {
     serverActions: {

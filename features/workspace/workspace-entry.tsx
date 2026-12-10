@@ -46,7 +46,7 @@ export async function WorkspaceEntry({ searchParams, signedInPath, invoiceId, em
     select: { businessId: true },
   }) : undefined;
   if (invoiceId && !invoice) notFound();
-  return <LedgerWorkspace phoneSandbox={phoneSandboxEnabled()} invoiceBusinessId={invoice?.businessId} />;
+  return <LedgerWorkspace userName={session.user.name} phoneSandbox={phoneSandboxEnabled()} invoiceBusinessId={invoice?.businessId} />;
 }
 
 export async function WorkspaceLayout({ children }: { children: ReactNode }) {
