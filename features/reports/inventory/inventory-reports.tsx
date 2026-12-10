@@ -61,7 +61,7 @@ export function InventoryReports({ businessId, start, end, receivables }: {
 
   return <section className="panel stack inventory-report">
     <h2>Inventory and margins</h2>
-    <div className="invoice-entry-fields">
+    <div className="invoice-entry-fields report-filters" role="group" aria-label="Inventory report filters">
       <label>Invoice type<select value={view} onChange={(event) => { setView(event.target.value); setParty(""); }}>
         <option value="all">Sales and purchases</option><option value="SALE">Sales</option><option value="PURCHASE">Purchases</option>
       </select></label>
@@ -73,27 +73,43 @@ export function InventoryReports({ businessId, start, end, receivables }: {
         <option value="">All parties</option>{partyNames.map((name) => <option key={name}>{name}</option>)}
       </select></label>
     </div>
-    <p className="muted">INR lines before GST. Current stock value covers all movements through today.</p>
-    <dl className="item-catalog-details">
+    <p className="muted report-scope">INR lines before GST. Current stock value covers all movements through today.</p>
+    <dl className="report-figures">
       <div><dt>Item sales</dt><dd>{rupees(revenue)}</dd></div>
       <div><dt>Item purchases</dt><dd>{rupees(purchasesTotal)}</dd></div>
       <div><dt>Cost of goods sold</dt><dd>{knownCost ? rupees(cost) : "Incomplete cost data"}</dd></div>
-      <div><dt>Gross profit</dt><dd>{knownCost ? revenue >= cost ? rupees(revenue - cost) : `−${rupees(cost - revenue)}` : "—"}</dd></div>
-      <div><dt>Gross margin</dt><dd>{margin === null ? "—" : `${(margin / 100).toFixed(2)}%`}</dd></div>
+      <div className="report-figure-emphasis"><dt>Gross profit</dt><dd>{knownCost ? revenue >= cost ? rupees(revenue - cost) : `−${rupees(cost - revenue)}` : "—"}</dd></div>
+      <div className="report-figure-emphasis"><dt>Gross margin</dt><dd>{margin === null ? "—" : `${(margin / 100).toFixed(2)}%`}</dd></div>
       <div><dt>Current stock value</dt><dd>{knownValuation ? rupees(stockValue) : "Incomplete cost data"}</dd></div>
       {!itemId && view !== "all" && <>
         <div><dt>{view === "SALE" ? "Payments received on listed invoices" : "Payments made on listed invoices"}</dt><dd>{rupees(paid)}</dd></div>
         <div><dt>{view === "SALE" ? "Outstanding to receive" : "Outstanding to pay"}</dt><dd>{rupees(outstanding)}</dd></div>
       </>}
     </dl>
-    {rows.length ? <div className="inventory-report-scroll" role="region" aria-label="Item price history" tabIndex={0}>
-      <table className="invoice-table">
-        <thead><tr><th>Date</th><th>Invoice</th><th>Item</th><th>Customer or supplier</th><th>Quantity</th><th>Unit price</th><th>Line amount</th></tr></thead>
-        <tbody>{rows.map(({ record, line, quantity, price, amount }) => <tr key={`${record.id}:${line.id}`}>
-          <td>{record.draft.date}</td><th scope="row">{record.draft.number}</th><td>{line.description}</td>
-          <td>{record.draft.client.name || "—"}</td><td>{quantityText(quantity)} {line.unit}</td><td>{rupees(price)}</td><td>{rupees(amount)}</td>
-        </tr>)}</tbody>
-      </table>
-    </div> : <p className="muted">No invoice items match the selected period and filters.</p>}
+    {rows.length ? <section className="report-price-history" aria-labelledby="report-price-history-title">
+      <h3 id="report-price-history-title">Item price history</h3>
+      <ul className="invoice-records report-price-cards">
+        {rows.map(({ record, line, quantity, price, amount }) => <li className="report-price-card" key={`${record.id}:${line.id}`}>
+          <div className="report-price-heading">
+            <div><h4>{line.description || record.draft.number}</h4><p>{record.draft.client.name || "—"}</p></div>
+            <strong>{rupees(amount)}</strong>
+          </div>
+          <p className="report-price-reference">{record.draft.number} · <time dateTime={record.draft.date}>{record.draft.date}</time></p>
+          <dl>
+            <div><dt>Quantity</dt><dd>{quantityText(quantity)} {line.unit}</dd></div>
+            <div><dt>Unit price</dt><dd>{rupees(price)}</dd></div>
+          </dl>
+        </li>)}
+      </ul>
+      <div className="inventory-report-scroll" role="region" aria-labelledby="report-price-history-title" tabIndex={0}>
+        <table className="invoice-table report-price-table">
+          <thead><tr><th scope="col">Date</th><th scope="col">Invoice</th><th scope="col">Item</th><th scope="col">Customer or supplier</th><th scope="col">Quantity</th><th scope="col">Unit price</th><th scope="col">Line amount</th></tr></thead>
+          <tbody>{rows.map(({ record, line, quantity, price, amount }) => <tr key={`${record.id}:${line.id}`}>
+            <td>{record.draft.date}</td><th scope="row">{record.draft.number}</th><td>{line.description}</td>
+            <td>{record.draft.client.name || "—"}</td><td>{quantityText(quantity)} {line.unit}</td><td>{rupees(price)}</td><td>{rupees(amount)}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </section> : <p className="muted" role="status">No invoice items match the selected period and filters.</p>}
   </section>;
 }

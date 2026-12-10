@@ -25,8 +25,12 @@ export function MovementTable({ businessId, movements, query, movementFilters }:
     return [item?.name, item?.sku, item?.hsnSac, row.reason, invoice?.draft.number]
       .some((value) => value?.toLowerCase().includes(query)) || !query;
   }).sort((a, b) => a.sequence > b.sequence ? -1 : 1);
-  return <section className="panel stack">
-      <h2>Stock movements{businessId ? ` for ${businesses.get(businessId)?.name}` : ""}</h2>
+  const businessName = businessId ? businesses.get(businessId)?.name : undefined;
+  return <section className="inventory-movements stack">
+      <header className="builder-heading">
+        <h2>Stock movements</h2>
+        {businessName && <p>{businessName}</p>}
+      </header>
       {visibleMovements.length ? <div className="invoice-table-scroll inventory-movement-scroll" role="region" aria-label="Stock movements" tabIndex={0}>
         <table className="invoice-table inventory-movement-table">
           <thead><tr>
@@ -45,6 +49,6 @@ export function MovementTable({ businessId, movements, query, movementFilters }:
             </tr>;
           })}</tbody>
         </table>
-      </div> : <p className="muted" role="status">{invalidDateRange ? "Choose an end date on or after the start date." : query || filtersActive ? "No movements match your search or filters." : "No stock movements for this business."}</p>}
+      </div> : <p className="panel muted" role="status">{invalidDateRange ? "Choose an end date on or after the start date." : query || filtersActive ? "No movements match your search or filters." : "No stock movements for this business."}</p>}
     </section>;
 }

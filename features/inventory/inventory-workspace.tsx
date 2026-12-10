@@ -1,6 +1,6 @@
 "use client";
 
-import { ListFilter, Plus } from "lucide-react";
+import { ListFilter, Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { invoiceDisplayDate, invoiceUnits } from "@/features/invoices/domain/invoice";
 import type { CatalogItem } from "@/features/inventory/items/item-data";
@@ -38,8 +38,12 @@ export function InventoryWorkspace({ businessId }: { businessId?: string }) {
   return <>
     <header className="builder-heading item-catalog-heading">
       <h1>Inventory</h1>
-      {tab !== "barcodes" && items.size > 0 && <input className="item-catalog-search" type="search" aria-label={tab === "movements" ? "Search movements" : "Search items"}
-        placeholder={tab === "movements" ? "Search by item or reference" : "Search by name, SKU, or HSN/SAC"} value={search} onChange={(event) => setSearches({ ...searches, [tab]: event.target.value })} />}
+      {tab !== "barcodes" && items.size > 0 && <label className="invoice-index-search item-catalog-search">
+        <span className="visually-hidden">{tab === "movements" ? "Search movements" : "Search items"}</span>
+        <Search aria-hidden />
+        <input type="search"
+        placeholder={tab === "movements" ? "Search by item or reference" : "Search by name, SKU, or HSN/SAC"} value={search} onChange={(event) => setSearches({ ...searches, [tab]: event.target.value })} />
+      </label>}
       {tab !== "barcodes" && <div className="payment-heading-actions inventory-heading-actions">
         <button type="button" className="icon-button secondary" aria-label="Inventory filters" aria-expanded={filtersOpen}
           aria-controls="inventory-filters" onClick={() => setFiltersOpen(!filtersOpen)}><ListFilter aria-hidden /></button>
@@ -49,9 +53,9 @@ export function InventoryWorkspace({ businessId }: { businessId?: string }) {
       </div>}
     </header>
     <div className="invoice-list-actions inventory-tabs" role="group" aria-label="Inventory view">
-      <button type="button" className={tab === "items" ? undefined : "secondary"} aria-pressed={tab === "items"} onClick={() => setTab("items")}>Items</button>
-      <button type="button" className={tab === "movements" ? undefined : "secondary"} aria-pressed={tab === "movements"} onClick={() => setTab("movements")}>Movements</button>
-      <button type="button" className={tab === "barcodes" ? undefined : "secondary"} aria-pressed={tab === "barcodes"} onClick={() => setTab("barcodes")}>Barcodes</button>
+      <button type="button" className="secondary" aria-pressed={tab === "items"} onClick={() => setTab("items")}>Items</button>
+      <button type="button" className="secondary" aria-pressed={tab === "movements"} onClick={() => setTab("movements")}>Movements</button>
+      <button type="button" className="secondary" aria-pressed={tab === "barcodes"} onClick={() => setTab("barcodes")}>Barcodes</button>
     </div>
     {tab === "barcodes" ? <BarcodeDesigner /> : <>
     <div className="payment-filter-chips" aria-label={tab === "items" ? "Current item filters" : "Current movement filters"}>

@@ -119,15 +119,17 @@ export function LedgerWorkspace({ phoneSandbox, invoiceBusinessId }: { phoneSand
   const entryType = view === "sales" ? "SALE" : view === "purchases" ? "PURCHASE" : null;
   const visibleEntries = entryType === "SALE" ? sales : purchases;
 
+  const financialView = view === "gst" || view === "reports";
+
   return <>
     <ScreenTitle title={workspaceTitle(query)} />
     <Shell businesses={businesses} business={business} view={view} month={month} period={period} settingsSection={settingsSection} invoiceSection={invoiceSection}
       onInvoiceList={() => setInvoiceListRevision((revision) => revision + 1)} />
-    <main className={view === "gst" ? "container dashboard gst-summary" : "container dashboard"} id="main-content">
-      {view !== "settings" && view !== "invoice" && view !== "items" && !paymentsView && <header className="workspace-header">
-        <IndianRupee className="workspace-header-watermark" strokeWidth={1} aria-hidden="true" />
+    <main className={view === "gst" ? "container dashboard gst-summary" : view === "reports" ? "container dashboard reports-workspace" : "container dashboard"} id="main-content">
+      {view !== "settings" && view !== "invoice" && view !== "items" && !paymentsView && <header className={view === "dashboard" || financialView ? "workspace-header dashboard-heading" : "workspace-header"}>
+        {view !== "dashboard" && !financialView && <IndianRupee className="workspace-header-watermark" strokeWidth={1} aria-hidden="true" />}
         <div className="workspace-header-identity">
-          {business && <span className="workspace-header-icon"><Building2 aria-hidden /></span>}
+          {business && view !== "dashboard" && !financialView && <span className="workspace-header-icon"><Building2 aria-hidden /></span>}
           <div>
             <h1>{view === "dashboard" && business ? business.name : viewLabels[view]}</h1>
             {business && <p>
@@ -181,7 +183,7 @@ export function LedgerWorkspace({ phoneSandbox, invoiceBusinessId }: { phoneSand
               editHref={(entry) => entry.invoiceRecordId ? invoiceDetailUrl(entry.invoiceRecordId, true) : undefined} />
           </>}
         {view === "reports" && <>
-          <section className="panel">
+          <section className="panel period-report">
             <div className="section-heading">
               <h2>Period report</h2>
               <PrintReport />
@@ -194,12 +196,12 @@ export function LedgerWorkspace({ phoneSandbox, invoiceBusinessId }: { phoneSand
                     <div><dt>Entries</dt><dd>{items.length}</dd></div>
                     <div><dt>Taxable value</dt><dd>{rupees(items.reduce((sum, item) => sum + item.taxablePaise, 0n))}</dd></div>
                     <div><dt>GST</dt><dd>{rupees(items.reduce((sum, item) => sum + item.gstPaise, 0n))}</dd></div>
-                    <div><dt>Invoice total</dt><dd>{rupees(items.reduce((sum, item) => sum + item.totalPaise, 0n))}</dd></div>
+                    <div className="period-report-total"><dt>Invoice total</dt><dd>{rupees(items.reduce((sum, item) => sum + item.totalPaise, 0n))}</dd></div>
                   </dl>
                 </section>)}
             </div>
           </section>
-          <EntryList title="Period entries" entries={registered} period={periodLabel} />
+          <EntryList title="Period entries" entries={registered} period={periodLabel} className="report-entries" />
           <InventoryReports key={business.id} businessId={business.id} start={start.toISOString().slice(0, 10)}
             end={end.toISOString().slice(0, 10)} receivables={receivables} />
         </>}

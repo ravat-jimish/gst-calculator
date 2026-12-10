@@ -1,0 +1,65 @@
+/* Target balance: 60% neutral workspace, 25% Forest structure,
+   10% Jade actions, 5% Gold accents. Swatches live in lib/palette.ts. */
+:root {
+  color-scheme: light;
+  --background: var(--palette-ivory);
+  --surface: var(--palette-white);
+  --surface-subtle: var(--palette-background);
+  --ink: var(--palette-carbon);
+  --heading: var(--palette-forest);
+  --muted: var(--palette-secondary-ink);
+  --border: var(--palette-border);
+  --control-border: var(--palette-muted);
+  --primary: color-mix(in srgb, var(--palette-jade), var(--palette-forest) 12%);
+  --neutral-highlight: var(--palette-ivory);
+  --selected-surface: var(--palette-sage);
+  --action: var(--palette-jade);
+  --action-hover: color-mix(in srgb, var(--palette-jade), var(--palette-forest) 35%);
+  --on-action: var(--palette-white);
+  --focus: var(--primary);
+  --green: var(--palette-success-ink);
+  --green-light: color-mix(in srgb, var(--palette-success) 10%, var(--surface));
+  --warning: var(--palette-warning-ink);
+  --warning-light: color-mix(in srgb, var(--palette-warning) 14%, var(--surface));
+  --danger: var(--palette-danger-ink);
+  --danger-light: color-mix(in srgb, var(--palette-danger) 10%, var(--surface));
+  --info: var(--palette-information-ink);
+  --info-light: color-mix(in srgb, var(--palette-information) 12%, var(--surface));
+  --gold-light: color-mix(in srgb, var(--palette-gold) 24%, var(--surface));
+  --sidebar: var(--palette-forest);
+  --sidebar-panel: color-mix(in srgb, var(--palette-forest), var(--palette-jade) 30%);
+  --sidebar-ink: var(--palette-ivory);
+  --sidebar-muted: var(--palette-sage);
+  --sidebar-accent: var(--palette-gold);
+  --sidebar-border: color-mix(in srgb, var(--sidebar-ink) 24%, var(--sidebar));
+  --overlay: color-mix(in srgb, var(--palette-black) 48%, transparent);
+  --shadow: color-mix(in srgb, var(--palette-forest) 20%, transparent);
+  --paper: var(--palette-white);
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: var(--palette-dark-background);
+    --surface: var(--palette-dark-surface);
+    --surface-subtle: var(--palette-dark-subtle);
+    --ink: var(--palette-sage);
+    --heading: var(--palette-ivory);
+    --muted: var(--palette-dark-muted);
+    --border: var(--palette-dark-border);
+    --control-border: var(--palette-dark-control-border);
+    --primary: var(--palette-dark-jade);
+    --neutral-highlight: var(--palette-dark-subtle);
+    --selected-surface: var(--palette-dark-sage);
+    --action: var(--primary);
+    --action-hover: var(--palette-dark-action-hover);
+    --on-action: var(--palette-forest);
+    --focus: var(--primary);
+    --green: var(--palette-dark-success);
+    --warning: var(--palette-dark-warning);
+    --danger: var(--palette-dark-danger);
+    --info: var(--palette-dark-information);
+    --gold-light: color-mix(in srgb, var(--palette-gold) 13%, var(--surface));
+    --shadow: color-mix(in srgb, var(--palette-black) 55%, transparent);
+  }
+}

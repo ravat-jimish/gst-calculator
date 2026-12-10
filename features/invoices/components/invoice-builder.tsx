@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Building2, CalendarDays, CloudUpload, Dice5, Download, Eye, FileText, Package, Pencil, Plus, Trash2, UserRound, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, CalendarDays, ChevronDown, CloudUpload, Dice5, Download, Eye, FileText, Package, Pencil, Plus, Search, Share2, Trash2, UserRound, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { businessDetailsUrl, type BusinessDetails } from "@/lib/business";
 import { calculateInvoice, configuredInvoiceNumber, invoiceNumberingKey, formatInvoiceAmount, invoiceAccent, invoiceDefaults, invoiceDecimal, invoiceDisplayDate, invoiceParties, invoiceQuantity, invoiceSupplyRegions, invoiceTemplates, invoiceTotalRows, invoiceUnits, type InvoiceDraft, type InvoiceFormat, type InvoicePreferences, type InvoiceLine, type InvoiceParty, type InvoiceTemplate } from "@/features/invoices/domain/invoice";
@@ -43,6 +43,7 @@ type InvoiceWorkspaceProps = {
 export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, section, startInvoice, initialEditing, initialDraftsOnly, initialType, period, preferences, onPreferencesChange }: InvoiceWorkspaceProps) {
   const [draftsOnly, setDraftsOnly] = useState(initialDraftsOnly);
   const [itemsPending, setItemsPending] = useState(false);
+  const [search, setSearch] = useState("");
   const [listBusinessId, setListBusinessId] = useState(activeBusinessId);
   const listLedger = useBusinessLedger(section === "configure" ? undefined : listBusinessId);
   const active = startInvoice === "new" && activeBusinessId ? "new" :
@@ -56,8 +57,10 @@ export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, 
   const [discardPending, setDiscardPending] = useState(false);
   const [discardError, setDiscardError] = useState("");
   const toast = useToast();
+  const query = search.trim().toLowerCase();
   const visible = records.filter((record) => record.businessId === listBusinessId &&
-    (!draftsOnly || record.status === "draft") && (!itemsPending || (record.ledgerSource && !record.draft.lines.some((line) => line.catalogItemId))));
+    (!draftsOnly || record.status === "draft") && (!itemsPending || (record.ledgerSource && !record.draft.lines.some((line) => line.catalogItemId))) &&
+    (!query || [record.draft.number, record.draft.client.name].some((value) => value.toLowerCase().includes(query))));
   const back = () => ledger.navigate("/invoices");
   const open = (record: "new" | InvoiceRecord, edit = false) => {
     if (record === "new" && listBusinessId && listBusinessId !== activeBusinessId) {
@@ -107,19 +110,19 @@ export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, 
   }
 
   if (active === "new" && !method) return <>
-    <header className="builder-heading"><h1>New Invoice</h1>
+    <header className="builder-heading invoice-flow-heading"><h1>New invoice</h1>
       <button type="button" className="secondary home-link" onClick={back}><ArrowLeft aria-hidden /> Invoices</button>
     </header>
-    <section className="panel stack">
+    <section className="panel stack invoice-method-picker">
       <div className="invoice-entry-types" role="group" aria-label="Invoice type">
-        <button type="button" className={invoiceType === "SALE" ? "" : "secondary"} aria-pressed={invoiceType === "SALE"} onClick={() => setInvoiceType("SALE")}>Sales</button>
-        <button type="button" className={invoiceType === "PURCHASE" ? "" : "secondary"} aria-pressed={invoiceType === "PURCHASE"} onClick={() => setInvoiceType("PURCHASE")}>Purchase</button>
+        <button type="button" className="secondary" aria-pressed={invoiceType === "SALE"} onClick={() => setInvoiceType("SALE")}>Sales</button>
+        <button type="button" className="secondary" aria-pressed={invoiceType === "PURCHASE"} onClick={() => setInvoiceType("PURCHASE")}>Purchase</button>
       </div>
-      <h2>How do you want to record this invoice?</h2>
+      <h2>Recording method</h2>
       <div className="invoice-entry-methods">
-        <button type="button" className="secondary" onClick={() => setMethod("create")}><Package aria-hidden /><strong>Create invoice</strong><small>Add products, quantities and prices</small></button>
-        <button type="button" className="secondary" onClick={() => setMethod("quick")}><FileText aria-hidden /><strong>Quick entry</strong><small>Record invoice amount and GST only</small></button>
-        <button type="button" className="secondary" onClick={() => setMethod("upload")}><CloudUpload aria-hidden /><strong>Upload invoice</strong><small>Record an existing PDF or image</small></button>
+        <button type="button" className="secondary" onClick={() => setMethod("create")}><span className="invoice-method-icon"><Package aria-hidden /></span><strong>Create invoice</strong><small>Add items, quantities and prices</small></button>
+        <button type="button" className="secondary" onClick={() => setMethod("quick")}><span className="invoice-method-icon"><FileText aria-hidden /></span><strong>Quick entry</strong><small>Record invoice amount and GST only</small></button>
+        <button type="button" className="secondary" onClick={() => setMethod("upload")}><span className="invoice-method-icon"><CloudUpload aria-hidden /></span><strong>Upload invoice</strong><small>Record an existing PDF or image</small></button>
       </div>
     </section>
   </>;
@@ -131,20 +134,20 @@ export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, 
     const businessId = imported?.businessId ?? listBusinessId;
     const entry = imported?.ledgerSource && businessId ? ledger.entries.get(businessId)?.get(imported.ledgerSource.entryId) : undefined;
     return <>
-      <header className="builder-heading">
+      <header className="builder-heading invoice-flow-heading">
         <div>
           <h1>{imported ? `Edit ${heading.toLowerCase()}` : heading}</h1>
           {!imported && <p>{method === "quick" ? "Quick entry" : "Upload invoice"}</p>}
         </div>
         <button type="button" className="secondary home-link" onClick={imported ? back : () => setMethod(undefined)}><ArrowLeft aria-hidden /> Back</button>
       </header>
-      <section className="panel">
+      <section className="invoice-entry-workspace" aria-label={imported ? "Edit invoice" : method === "quick" ? "Quick entry" : "Upload invoice"}>
         {businessId && (!imported || entry) ? <EntryForm businessId={businessId} period={period} date={todayInIndia()}
           type={type} entry={entry} invoiceDetails={imported?.draft}
           savedPartyId={imported?.draft.client.customerId ?? imported?.draft.client.supplierId}
           mode={imported ? "edit" : method === "quick" ? "quick" : "upload"}
           onCancel={imported ? back : () => setMethod(undefined)} /> :
-          <p role="alert">The invoice or its business is unavailable.</p>}
+          <p className="panel" role="alert">The invoice or its business is unavailable.</p>}
       </section>
     </>;
   }
@@ -159,59 +162,77 @@ export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, 
       ledger.navigate(record.status === "draft" ? "/invoices/drafts" : "/invoices");
     }} />;
 
-  if (active?.status === "saved") return <>
-    <header className="builder-heading">
-      <h1>{active.draft.number}</h1>
-      <div className="invoice-list-actions">
-        <button className="secondary button-with-icon" onClick={back}><ArrowLeft aria-hidden /> Invoices</button>
-        <button type="button" className="icon-button" aria-label="Edit invoice" onClick={() => open(active, true)}><Pencil aria-hidden /></button>
+  if (active?.status === "saved") return <div className="saved-invoice">
+    <header className="builder-heading invoice-flow-heading saved-invoice-heading">
+      <div>
+        <h1>{active.draft.number}</h1>
+        <p>{active.draft.type === "SALE" ? "Sales invoice" : "Purchase invoice"} · <time dateTime={active.draft.date}>{invoiceDisplayDate(active.draft.date)}</time></p>
+      </div>
+      <div className="invoice-list-actions saved-invoice-actions">
+        <button type="button" className="secondary button-with-icon" onClick={back}><ArrowLeft aria-hidden /> Invoices</button>
+        <button type="button" className="secondary button-with-icon" onClick={() => open(active, true)}><Pencil aria-hidden /> Edit invoice</button>
         {active.ledgerSource && <button type="button" className="secondary" onClick={() => open(active, true)}>
           {active.draft.lines.length ? "Edit items" : "Add items"}
         </button>}
+        <SavedInvoiceExport record={active} />
       </div>
     </header>
-    <SavedInvoiceContent record={active} />
-  </>;
+    <SavedInvoiceContent record={active} showExport={false} />
+  </div>;
 
   return <>
-    <header className="builder-heading invoices-heading">
+    <header className="builder-heading invoice-index-heading">
       <h1>Invoices</h1>
-      <div className="invoice-list-actions">
+      <div className="invoice-index-tools">
+        {listBusinessId && <label className="invoice-index-search">
+          <span className="visually-hidden">Search invoices</span>
+          <Search aria-hidden />
+          <input type="search" placeholder="Invoice number or party" value={search} onChange={(event) => setSearch(event.target.value)} />
+        </label>}
+        <button type="button" className="button-with-icon" disabled={!listBusinessId} onClick={() => open("new")}>
+          <Plus aria-hidden /> Create invoice
+        </button>
+      </div>
+    </header>
+    <div className="invoice-index-filters">
+      <div className="invoice-index-filter-group" role="group" aria-label="Invoice filters">
+        <button type="button" className="secondary invoice-drafts-filter" aria-pressed={!draftsOnly && !itemsPending}
+          onClick={() => { setDraftsOnly(false); setItemsPending(false); }}>All</button>
         <button type="button" className="secondary invoice-drafts-filter" aria-pressed={draftsOnly}
           onClick={() => { setDraftsOnly(!draftsOnly); setItemsPending(false); }}>Drafts</button>
         <button type="button" className="secondary invoice-drafts-filter" aria-pressed={itemsPending}
           onClick={() => { setItemsPending(!itemsPending); setDraftsOnly(false); }}>Items pending</button>
-        <button type="button" className="button-with-icon" disabled={!listBusinessId} onClick={() => open("new")}>
-          <Plus aria-hidden /> Create
-        </button>
       </div>
-    </header>
-    {businesses.length > 1 && <label className="invoice-list-business">
-      <span className="visually-hidden">Invoice business</span>
-      <select value={listBusinessId} onChange={(event) => setListBusinessId(event.target.value)}>
-        {businesses.map((business) => <option key={business.id} value={business.id}>{business.name}</option>)}
-      </select>
-    </label>}
-    {listLedger.status === "loading" ? <p role="status">Loading invoices…</p>
+      {businesses.length > 1 && <label className="invoice-list-business">
+        <span className="visually-hidden">Invoice business</span>
+        <select value={listBusinessId} onChange={(event) => { setListBusinessId(event.target.value); setSearch(""); }}>
+          {businesses.map((business) => <option key={business.id} value={business.id}>{business.name}</option>)}
+        </select>
+      </label>}
+    </div>
+    {listLedger.status === "loading" ? <p className="panel invoice-index-state muted" role="status">Loading invoices…</p>
     : listLedger.status === "error" ? <p role="alert">Could not load invoices. <button type="button" onClick={listLedger.retry}>Retry</button></p>
     : !listBusinessId ? <section className="panel stack">
       <p>Add a business registration to create an invoice.</p>
       <LedgerLink className="text-link" href={viewUrl("settings", "", "", "business")}>Add a business</LedgerLink>
     </section> : visible.length ? <>
-    <ul className="invoice-records invoice-mobile-records">
+    <ul className="invoice-records invoice-mobile-records" aria-label="Invoices">
       {visible.map((record) => <li key={record.id} className="panel invoice-record">
-        <span className="workspace-header-icon"><FileText aria-hidden /></span>
         <div className="invoice-record-details">
           <h2>{record.draft.number || "Untitled invoice"}</h2>
-          <p>{record.status === "draft" && <span className="invoice-draft-badge">Draft</span>}
-            <span>{record.draft.client.name || (record.draft.type === "SALE" ? "No customer added" : "No supplier added")}</span>
-          </p>
+          <p>{record.draft.client.name || (record.draft.type === "SALE" ? "No customer added" : "No supplier added")}</p>
         </div>
-        <div className="invoice-record-actions"><strong>{recordTotal(record)}</strong>{recordActions(record)}</div>
+        <strong className="invoice-record-total">{recordTotal(record)}</strong>
+        <p className="invoice-record-meta">
+          <span>{record.draft.type === "SALE" ? "Sale" : "Purchase"}</span>
+          {validDate(record.draft.date) && <time dateTime={record.draft.date}>{invoiceDisplayDate(record.draft.date)}</time>}
+          {record.status === "draft" && <span className="invoice-draft-badge">Draft</span>}
+        </p>
+        <div className="invoice-record-actions">{recordActions(record)}</div>
       </li>)}
     </ul>
-    <div className="invoice-table-scroll" role="region" aria-label="Invoice list" tabIndex={0}>
-      <table className="invoice-table">
+    <div className="invoice-table-scroll invoice-index-table-wrap" role="region" aria-label="Invoice list" tabIndex={0}>
+      <table className="invoice-table invoice-index-table">
         <thead><tr>
           <th scope="col">Invoice number</th><th scope="col">Type</th><th scope="col">Date</th>
           <th scope="col">Customer or supplier</th><th scope="col">Status</th><th scope="col">Total</th><th scope="col">Actions</th>
@@ -227,7 +248,9 @@ export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, 
         </tr>)}</tbody>
       </table>
     </div>
-    </> : <p className="panel muted">{draftsOnly ? "No invoice drafts for this business." : itemsPending ? "No invoices are waiting for items." : "No invoices for this business yet."}</p>}
+    </> : query ? <div className="panel invoice-index-state"><p>No invoices match your search.</p>
+      <button type="button" className="text-button" onClick={() => setSearch("")}>Clear search</button></div>
+    : <p className="panel invoice-index-state muted">{draftsOnly ? "No invoice drafts for this business." : itemsPending ? "No invoices are waiting for items." : "No invoices for this business yet."}</p>}
     <dialog ref={discardDialog} className="workspace-dialog builder-party-dialog" aria-labelledby="discard-invoice-title"
       onClose={() => setDraftToDiscard(undefined)} onCancel={(event) => { if (discardPending) event.preventDefault(); }}>
       <div className="stack">
@@ -271,8 +294,10 @@ export function DownloadInvoice({ draft, template }: { draft: InvoiceDraft; temp
     }
   }
 
+  const share = draft.format?.delivery === "share";
+  const Icon = share ? Share2 : Download;
   return <button type="button" className="button-with-icon" onClick={() => void download()} disabled={downloading}>
-    {!downloading && <Download aria-hidden />}<LoadingLabel pending={downloading} label="Preparing PDF…">{draft.format?.delivery === "share" ? "Share PDF" : "Download PDF"}</LoadingLabel>
+    {!downloading && <Icon aria-hidden />}<LoadingLabel pending={downloading} label="Preparing PDF…">{share ? "Share PDF" : "Download PDF"}</LoadingLabel>
   </button>;
 }
 
@@ -382,7 +407,7 @@ function InvoiceEditor({ businesses, activeBusinessId, initial, initialType, pre
   }
 
   return <div className="invoice-editor">
-    <header className="builder-heading invoices-heading">
+    <header className="builder-heading invoice-flow-heading">
       <h1>{initial ? "Edit" : "Create"} {draft.type === "SALE" ? "sales invoice" : "purchase invoice"}</h1>
       <button type="button" className="secondary button-with-icon" onClick={onBack}><ArrowLeft aria-hidden /> {initial ? "Invoices" : "Back"}</button>
     </header>
@@ -396,13 +421,6 @@ function InvoiceEditor({ businesses, activeBusinessId, initial, initialType, pre
       event.preventDefault();
       advance();
     }}>
-      <div className="builder-footer invoice-step-actions">
-        <button type="button" className="secondary button-with-icon" disabled={step === 0} onClick={() => goTo(step - 1)}>
-          <ArrowLeft aria-hidden /> Previous
-        </button>
-        {!editingSaved && <button type="button" className="secondary" disabled={saveDisabled} onClick={() => save("draft")}>Save draft</button>}
-        <button type="submit" className="button-with-icon">Next <ArrowRight aria-hidden /></button>
-      </div>
       {step === 0 && <section className="panel stack" aria-label="Invoice information">
         <div className="builder-fields">
           <div className="builder-inline-field">
@@ -527,52 +545,65 @@ function InvoiceEditor({ businesses, activeBusinessId, initial, initialType, pre
           Allow negative stock if there is a shortage
         </label>}
       </section>}
+      <div className="builder-footer invoice-step-actions">
+        <button type="button" className="secondary button-with-icon" disabled={step === 0} onClick={() => goTo(step - 1)}>
+          <ArrowLeft aria-hidden /> Previous
+        </button>
+        {!editingSaved && <button type="button" className="secondary" disabled={saveDisabled} onClick={() => save("draft")}>Save draft</button>}
+        <button type="submit" className="button-with-icon">Next <ArrowRight aria-hidden /></button>
+      </div>
     </form>}
 
     {business && step === 3 && <>
-      {!editingSaved && <section className="panel">
-        <InitialPaymentFields value={initialPayment} onChange={setInitialPayment} purchase={draft.type === "PURCHASE"} />
-      </section>}
-      <div className="builder-footer invoice-step-actions">
-        <button type="button" className="secondary button-with-icon" onClick={() => goTo(2)}><ArrowLeft aria-hidden /> Previous</button>
-        {!editingSaved && <button type="button" className="secondary" disabled={saveDisabled} onClick={() => save("draft")}>Save draft</button>}
-        <button type="button" disabled={saveDisabled} onClick={() => save("saved")}>
-          <LoadingLabel pending={savingInvoice} label="Saving…">{editingSaved ? "Save changes" : "Save & post invoice"}</LoadingLabel>
-        </button>
-      </div>
-      <section className="panel stack invoice-posting-impact">
-        {draft.type === "PURCHASE" && !draft.reverseCharge && (!editingSaved || draft.postedToGst) && (draft.format?.currency ?? "INR") === "INR" && <label className="checkbox">
-          <input type="checkbox" checked={Boolean(draft.claimCredit)} onChange={(event) => update("claimCredit", event.target.checked)} />
-          Include as eligible input tax credit
-        </label>}
-        <h2>Posting impact</h2>
-        <ul>
-          {(!editingSaved || draft.postedToGst) &&
-            <li>{(draft.format?.currency ?? "INR") === "INR" ? "Updates GST Ledger" : "GST Ledger posting requires an INR invoice"}</li>}
-          <li>{editingSaved ? "Updates the invoice balance in Payments" :
-            `${draft.type === "SALE" ? "To receive" : "To pay"} ${formatInvoiceAmount(outstanding, draft.format)}`}</li>
-          {draft.trackStock && stockLines.filter((line) => invoiceQuantity(line.stockQuantity ?? line.quantity) > 0n).map((line) =>
-            <li key={line.id}>{draft.type === "PURCHASE" ? "+" : "−"}{line.stockQuantity ?? line.quantity} {line.unit} · {line.description}</li>)}
-          {tracksItems && !draft.trackStock && <li>No stock movement will be recorded.</li>}
-        </ul>
-      </section>
-      <details className="panel invoice-template-options">
-        <summary>Template · {invoiceTemplates[template].label}</summary>
-        <div className="builder-templates">
-          {(Object.keys(invoiceTemplates) as InvoiceTemplate[]).filter((key) => key !== "custom" || draft.format?.customAccent || template === "custom").map((key) => {
-            const option = invoiceTemplates[key];
-            return <label key={key} className="builder-template" style={{ "--invoice-accent": invoiceAccent(key, draft.format) } as CSSProperties}>
-              <span className={`builder-template-preview template-${key}`} aria-hidden><i /><i /><i /><i /></span>
-              <span className="builder-template-label"><input type="radio" name="invoice-template" checked={template === key}
-                onChange={() => setTemplate(key)} />{option.label}</span>
-              <span className="muted">{option.description}</span>
-            </label>;
-          })}
+      <div className="invoice-review-layout">
+        <div className="invoice-review-controls">
+          {!editingSaved && <section className="panel invoice-preview-payment">
+            <InitialPaymentFields value={initialPayment} onChange={setInitialPayment} purchase={draft.type === "PURCHASE"} />
+          </section>}
+          <section className="panel stack invoice-posting-impact">
+            {draft.type === "PURCHASE" && !draft.reverseCharge && (!editingSaved || draft.postedToGst) && (draft.format?.currency ?? "INR") === "INR" && <label className="checkbox">
+              <input type="checkbox" checked={Boolean(draft.claimCredit)} onChange={(event) => update("claimCredit", event.target.checked)} />
+              Include as eligible input tax credit
+            </label>}
+            <h2>Posting impact</h2>
+            <ul>
+              {(!editingSaved || draft.postedToGst) &&
+                <li>{(draft.format?.currency ?? "INR") === "INR" ? "Updates GST Ledger" : "GST Ledger posting requires an INR invoice"}</li>}
+              <li>{editingSaved ? "Updates the invoice balance in Payments" :
+                `${draft.type === "SALE" ? "To receive" : "To pay"} ${formatInvoiceAmount(outstanding, draft.format)}`}</li>
+              {draft.trackStock && stockLines.filter((line) => invoiceQuantity(line.stockQuantity ?? line.quantity) > 0n).map((line) =>
+                <li key={line.id}>{draft.type === "PURCHASE" ? "+" : "−"}{line.stockQuantity ?? line.quantity} {line.unit} · {line.description}</li>)}
+              {tracksItems && !draft.trackStock && <li>No stock movement will be recorded.</li>}
+            </ul>
+          </section>
+          <details className="panel invoice-template-options">
+            <summary><span>Template · {invoiceTemplates[template].label}</span><ChevronDown className="dropdown-chevron" aria-hidden /></summary>
+            <div className="builder-templates">
+              {(Object.keys(invoiceTemplates) as InvoiceTemplate[]).filter((key) => key !== "custom" || draft.format?.customAccent || template === "custom").map((key) => {
+                const option = invoiceTemplates[key];
+                return <label key={key} className="builder-template" style={{ "--invoice-accent": invoiceAccent(key, draft.format) } as CSSProperties}>
+                  <span className={`builder-template-preview template-${key}`} aria-hidden><i /><i /><i /><i /></span>
+                  <span className="builder-template-label"><input type="radio" name="invoice-template" checked={template === key}
+                    onChange={() => setTemplate(key)} />{option.label}</span>
+                  <span className="muted">{option.description}</span>
+                </label>;
+              })}
+            </div>
+          </details>
+          <label className="panel">Invoice note<textarea rows={2} maxLength={500} value={draft.notes} onChange={(event) => update("notes", event.target.value)} /></label>
         </div>
-      </details>
-      <label className="panel">Invoice note<textarea rows={2} maxLength={500} value={draft.notes} onChange={(event) => update("notes", event.target.value)} /></label>
-      <InvoicePreview draft={draft} totals={totals} template={template} />
-      <div className="builder-footer"><DownloadInvoice draft={draft} template={template} /></div>
+        <div className="builder-footer invoice-step-actions">
+          <button type="button" className="secondary button-with-icon" onClick={() => goTo(2)}><ArrowLeft aria-hidden /> Previous</button>
+          {!editingSaved && <button type="button" className="secondary" disabled={saveDisabled} onClick={() => save("draft")}>Save draft</button>}
+          <button type="button" disabled={saveDisabled} onClick={() => save("saved")}>
+            <LoadingLabel pending={savingInvoice} label="Saving…">{editingSaved ? "Save changes" : "Save & post invoice"}</LoadingLabel>
+          </button>
+        </div>
+        <div className="invoice-review-paper">
+          <InvoicePreview draft={draft} totals={totals} template={template} />
+          <div className="builder-footer"><DownloadInvoice draft={draft} template={template} /></div>
+        </div>
+      </div>
     </>}
   </div>;
 }
@@ -865,31 +896,42 @@ function InvoiceTotals({ totals, reverseCharge, format }: { totals: ReturnType<t
     <div key={label}><dt>{label}</dt><dd>{formatInvoiceAmount(value, format)}</dd></div>)}</dl>;
 }
 
-export function SavedInvoiceContent({ record }: { record: InvoiceRecord }) {
+function SavedInvoiceExport({ record }: { record: InvoiceRecord }) {
   const { draft, template, ledgerSource } = record;
-  if (ledgerSource) return <section className="panel stack">
-    <h3>{draft.type === "SALE" ? "GST sale" : "GST purchase"}</h3>
-    <dl className="builder-business-details">
-      <div><dt>Invoice date</dt><dd>{invoiceDisplayDate(draft.date)}</dd></div>
-      <div><dt>{draft.type === "SALE" ? "Customer" : "Supplier"}</dt><dd>{draft.client.name || "Unspecified party"}</dd></div>
-      <div><dt>Total</dt><dd>{formatInvoiceAmount(ledgerSource.total, draft.format)}</dd></div>
-    </dl>
-    {draft.lines.length > 0 && <ul className="invoice-records" aria-label="Recorded items">
-      {draft.lines.map((line) => <li key={line.id}><strong>{line.description}</strong> · {line.quantity} {line.unit} · {formatInvoiceAmount(invoiceDecimal(line.price) ?? 0n, draft.format)} per unit</li>)}
-    </ul>}
-    {ledgerSource.hasPdf && <a className="home-link secondary" href={appPath(`/api/invoice-files/${ledgerSource.entryId}`)}>Download original PDF</a>}
-  </section>;
-  return <>
-    <InvoicePreview draft={draft} totals={calculateInvoice(draft)} template={template} />
-    <div className="builder-footer"><DownloadInvoice draft={draft} template={template} /></div>
-  </>;
+  if (ledgerSource) return ledgerSource.hasPdf
+    ? <a className="home-link secondary" href={appPath(`/api/invoice-files/${ledgerSource.entryId}`)}><Download aria-hidden /> Download original PDF</a>
+    : null;
+  return <DownloadInvoice draft={draft} template={template} />;
+}
+
+export function SavedInvoiceContent({ record, showExport = true }: { record: InvoiceRecord; showExport?: boolean }) {
+  const { draft, template, ledgerSource } = record;
+  return <div className="saved-invoice-content">
+    {ledgerSource ? <section className="panel saved-invoice-summary">
+      <h3>{draft.type === "SALE" ? "GST sale" : "GST purchase"}</h3>
+      <dl>
+        <div><dt>Invoice date</dt><dd><time dateTime={draft.date}>{invoiceDisplayDate(draft.date)}</time></dd></div>
+        <div><dt>{draft.type === "SALE" ? "Customer" : "Supplier"}</dt><dd>{draft.client.name || "Unspecified party"}</dd></div>
+        <div className="saved-invoice-total"><dt>Invoice total</dt><dd>{formatInvoiceAmount(ledgerSource.total, draft.format)}</dd></div>
+      </dl>
+      {draft.lines.length > 0 && <div className="saved-invoice-items">
+        <h4>Recorded items</h4>
+        <ul className="invoice-records">{draft.lines.map((line) => <li key={line.id}>
+          <strong>{line.description}</strong>
+          <span>{line.quantity} {line.unit} · {formatInvoiceAmount(invoiceDecimal(line.price) ?? 0n, draft.format)} per unit</span>
+        </li>)}</ul>
+      </div>}
+    </section> : <InvoicePreview draft={draft} totals={calculateInvoice(draft)} template={template} />}
+    {showExport && (!ledgerSource || ledgerSource.hasPdf) &&
+      <div className="saved-invoice-export"><SavedInvoiceExport record={record} /></div>}
+  </div>;
 }
 
 function InvoicePreview({ draft, totals, template }: {
   draft: InvoiceDraft; totals: ReturnType<typeof calculateInvoice>; template: InvoiceTemplate;
 }) {
   const { supplier, recipient } = invoiceParties(draft);
-  return <article className={`panel invoice-preview template-${template}`} style={{ "--invoice-accent": invoiceAccent(template, draft.format) } as CSSProperties}>
+  return <article className={`panel invoice-preview invoice-document template-${template}`} style={{ "--invoice-accent": invoiceAccent(template, draft.format) } as CSSProperties}>
     <header className="invoice-preview-header">
       <PreviewParty label="Supplier" party={supplier} />
       <div className="invoice-preview-meta">
@@ -905,7 +947,22 @@ function InvoicePreview({ draft, totals, template }: {
         <div><dt>Reverse charge</dt><dd>{draft.reverseCharge ? "Yes" : "No"}</dd></div>
       </dl>
     </div>
-    <div className="invoice-table-scroll" role="region" tabIndex={0} aria-label="Invoice line items">
+    <ul className="invoice-records invoice-document-lines" aria-label="Invoice line items">
+      {totals.lines.map((line) => <li key={line.id}>
+        <div className="invoice-document-line-heading">
+          <strong>{line.description}</strong>
+          <strong>{formatInvoiceAmount(line.totalPaise, draft.format)}</strong>
+        </div>
+        <dl>
+          <div><dt>HSN/SAC</dt><dd>{line.hsn || "–"}</dd></div>
+          <div><dt>Qty / unit</dt><dd>{line.quantity} {line.unit}</dd></div>
+          <div><dt>Unit price</dt><dd>{formatInvoiceAmount(invoiceDecimal(line.price) ?? 0n, draft.format)}</dd></div>
+          <div><dt>GST</dt><dd>{line.rate}%</dd></div>
+          <div><dt>Taxable</dt><dd>{formatInvoiceAmount(line.taxablePaise, draft.format)}</dd></div>
+        </dl>
+      </li>)}
+    </ul>
+    <div className="invoice-document-table" role="region" tabIndex={0} aria-label="Invoice line items">
       <table className="builder-table">
         <thead><tr>{["Description", "HSN/SAC", "Qty / unit", "Unit price", "GST", "Taxable", "Total"].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
         <tbody>{totals.lines.map((line) => <tr key={line.id}>
@@ -915,7 +972,7 @@ function InvoicePreview({ draft, totals, template }: {
       </table>
     </div>
     <InvoiceTotals totals={totals} reverseCharge={draft.reverseCharge} format={draft.format} />
-    {draft.notes?.trim() && <p className="invoice-address">{draft.notes.trim()}</p>}
+    {draft.notes?.trim() && <section className="invoice-document-notes"><h3>Notes</h3><p className="invoice-address">{draft.notes.trim()}</p></section>}
   </article>;
 }
 

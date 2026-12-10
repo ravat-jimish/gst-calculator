@@ -1,5 +1,7 @@
 "use client";
 
+import { palette } from "@/lib/palette";
+
 import { Canvas, FabricObject, FabricText, FixedLayout, Group, LayoutManager, Rect } from "fabric";
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { barcodeEncoding } from "./barcode-encoding";
@@ -22,12 +24,12 @@ function createObject(object: LabelObject, encoding: Props["encoding"], code: st
   const { width, height, color, size, kind } = object;
   const isBarcode = kind === "barcode";
   const background = new Rect({
-    ...origin, width, height, strokeWidth: 0, fill: isBarcode ? "#fff" : "transparent",
+    ...origin, width, height, strokeWidth: 0, fill: isBarcode ? palette.white : "transparent",
   });
   const group = new Group([background], {
     ...origin, left: 0, top: 0, layoutManager: new LayoutManager(new FixedLayout()),
     clipPath: new Rect({ width, height, originX: "center", originY: "center", strokeWidth: 0 }),
-    borderColor: "#234eb5", cornerColor: "#fff", cornerStrokeColor: "#234eb5",
+    borderColor: palette.jade, cornerColor: palette.white, cornerStrokeColor: palette.jade,
     cornerStyle: "rect", transparentCorners: false, cornerSize: 7, touchCornerSize: 22,
     lockRotation: true, lockScalingFlip: true,
   });
@@ -40,7 +42,7 @@ function createObject(object: LabelObject, encoding: Props["encoding"], code: st
     const barHeight = Math.max(0, height - (showCode ? size + 1 : 0));
     group.add(...encoding.bars.map((bar) => new Rect({
       ...origin, left: bar.x * width / encoding.modules, width: bar.width * width / encoding.modules,
-      height: barHeight, fill: "#000", strokeWidth: 0,
+      height: barHeight, fill: palette.black, strokeWidth: 0,
     })));
   }
   const text = isBarcode ? (encoding ? (showCode ? code : "") : "Enter a valid barcode") : object.text;
@@ -50,7 +52,7 @@ function createObject(object: LabelObject, encoding: Props["encoding"], code: st
       ...origin, fontFamily: "sans-serif", fontSize, left: isBarcode ? width / 2 : 0,
       originX: isBarcode ? "center" : "left",
       top: isBarcode ? (encoding ? height - fontSize - 0.5 : (height - fontSize) / 2) : 0,
-      fill: isBarcode ? (encoding ? "#000" : "#52617a") : color,
+      fill: isBarcode ? (encoding ? palette.black : palette.secondaryInk) : color,
     }));
   }
   return group.set({ left: object.x, top: object.y });
@@ -96,7 +98,7 @@ export function BarcodeCanvas({ width, height, objects, encoding, code, showCode
     element.setAttribute("aria-label", "Editable barcode label canvas");
     mount.append(element);
     container.append(mount);
-    const instance = new Canvas(element, { backgroundColor: "#fff", selection: false, preserveObjectStacking: true,
+    const instance = new Canvas(element, { backgroundColor: palette.white, selection: false, preserveObjectStacking: true,
       uniformScaling: true, uniScaleKey: null, allowTouchScrolling: false });
     canvas.current = instance;
     const observer = new ResizeObserver(([entry]) => resize(instance, entry.contentRect.width));

@@ -2,11 +2,11 @@ import { publicMetadata } from "../../lib/seo";
 import { LegalContact, LegalPage } from "../legal-page";
 
 export const metadata = publicMetadata("/privacy-policy", "Privacy Policy",
-  "Learn how GST Ledger handles account details, GST registrations, invoices, and uploaded PDFs.");
+  "Learn how ArthDesk handles account details, GST registrations, invoices, and uploaded PDFs.");
 
 export default function PrivacyPolicy() {
-  return <LegalPage title="Privacy Policy">
-    <p>This policy explains how GST Ledger handles information when you sign in, manage GST registrations, and record invoices.</p>
+  return <LegalPage title="Privacy Policy" currentPath="/privacy-policy">
+    <p>This policy explains how ArthDesk handles information when you sign in, manage GST registrations, and record invoices.</p>
     <section><h2>Information we handle</h2>
       <ul>
         <li>Account details you provide, such as your name, email address, mobile number, and optional profile details. We store password hashes and authentication records.</li>
@@ -20,7 +20,7 @@ export default function PrivacyPolicy() {
       <p>We use this information to authenticate you, deliver verification and recovery messages, maintain your ledger, calculate GST estimates, and provide reports. We use an authentication cookie to keep you signed in.</p>
     </section>
     <section><h2>Service providers</h2>
-      <p>MiniMoth processes phone numbers for verification by WhatsApp or SMS. Resend processes email addresses and authentication messages. GST Ledger extracts invoice text on the app server. When you save an attached PDF, the app stores it as an authenticated Cloudinary asset. Downloads require access to the related entry.</p>
+      <p>MiniMoth processes phone numbers for verification by WhatsApp or SMS. Resend processes email addresses and authentication messages. ArthDesk extracts invoice text on the app server. When you save an attached PDF, the app stores it as an authenticated Cloudinary asset. Downloads require access to the related entry.</p>
     </section>
     <section><h2>Retention and your choices</h2>
       <p>We keep account and ledger information to operate the service and where needed for legal obligations or dispute resolution. You can update eligible profile and business information in Settings. To ask about access, correction, deletion, withdrawal of consent where applicable, or to raise a privacy concern, contact the operator. Some information may need to be retained where required by law.</p>

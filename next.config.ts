@@ -4,6 +4,7 @@ import { trustedAuthOrigins } from "./lib/auth-origins";
 
 const config: NextConfig = {
   basePath: appBasePath,
+  devIndicators: false,
   async headers() {
     return [{ source: "/api/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] }];
   },

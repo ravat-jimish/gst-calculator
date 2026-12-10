@@ -1,6 +1,8 @@
 "use client";
 
-import { Paintbrush } from "lucide-react";
+import { palette } from "@/lib/palette";
+
+import { Download, Paintbrush, Search } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
 import { barcodeEncoding, barcodeFormats, type BarcodeFormat } from "./barcode-encoding";
 import { BarcodeCanvas, type LabelObject } from "./barcode-canvas";
@@ -8,7 +10,7 @@ import { saveItemBarcode } from "./barcode-actions";
 import { useLedger } from "@/app/ledger-context";
 import { useToast } from "@/app/toast";
 
-const barcode: LabelObject = { id: "barcode", kind: "barcode", text: "", x: 2, y: 8, width: 46, height: 16, color: "#000000", size: 2.8 };
+const barcode: LabelObject = { id: "barcode", kind: "barcode", text: "", x: 2, y: 8, width: 46, height: 16, color: palette.black, size: 2.8 };
 const title: LabelObject = { ...barcode, id: "title", kind: "text", text: "Item name", y: 2, height: 5, size: 3 };
 const initialPrint = { width: 50, height: 30, paperWidth: 210, paperHeight: 297, margin: 5, gap: 2, copies: 1 };
 const formats = { CODE128: "Code 128 (internal)", EAN13: "EAN-13", UPC: "UPC-A" };
@@ -164,7 +166,7 @@ export function BarcodeDesigner() {
   }
 
   const renderArtwork = () => <>
-    <rect width={width} height={height} fill="#ffffff" />
+    <rect width={width} height={height} fill={palette.white} />
     {[...objects.filter(({ kind }) => kind === "border"), ...objects.filter(({ kind }) => kind !== "border")].map((object) => {
       const isBarcode = object.kind === "barcode";
       const text = isBarcode ? (showCode && encoding ? normalizedCode : "") : object.text;
@@ -173,23 +175,24 @@ export function BarcodeDesigner() {
         {object.kind === "border" && <rect x={0.2} y={0.2} width={Math.max(0, object.width - 0.4)}
           height={Math.max(0, object.height - 0.4)} stroke={object.color} strokeWidth={0.4} fill="none" />}
         {isBarcode && encoding && <>
-          <rect width="100%" height="100%" fill="#ffffff" />
+          <rect width="100%" height="100%" fill={palette.white} />
           {encoding.bars.map((bar) => <rect key={bar.x} x={bar.x * object.width / encoding.modules}
-            width={bar.width * object.width / encoding.modules} height={Math.max(0, object.height - (showCode ? object.size + 1 : 0))} fill="#000000" />)}
+            width={bar.width * object.width / encoding.modules} height={Math.max(0, object.height - (showCode ? object.size + 1 : 0))} fill={palette.black} />)}
         </>}
         {object.kind !== "border" && text && <text x={isBarcode ? object.width / 2 : 0} y={isBarcode ? object.height - 0.4 : object.size}
-          textAnchor={isBarcode ? "middle" : "start"} fontFamily="sans-serif" fontSize={object.size} fill={isBarcode ? "#000000" : object.color}>{text}</text>}
+          textAnchor={isBarcode ? "middle" : "start"} fontFamily="sans-serif" fontSize={object.size} fill={isBarcode ? palette.black : object.color}>{text}</text>}
       </svg>;
     })}
   </>;
 
   return <div className="barcode-workspace">
-    <div className="barcode-settings">
-    <section className="panel stack">
+    <section className="panel stack barcode-manage-panel">
       <h2>Manage barcodes</h2>
       <div className="barcode-manage-fields">
         <div className="barcode-item-search">
-          <label>Item
+          <label className="invoice-index-search">
+            <span className="visually-hidden">Search inventory items</span>
+            <Search aria-hidden />
             <input type="text" role="combobox" aria-autocomplete="list" aria-expanded={itemOptionsOpen}
               aria-controls={itemOptionsId} aria-activedescendant={itemOptionsOpen && suggestedItems[activeItemIndex] ? `${itemOptionsId}-${activeItemIndex}` : undefined}
               autoComplete="off" placeholder="Search by name, SKU, or barcode" value={query} disabled={!!pending}
@@ -237,64 +240,34 @@ export function BarcodeDesigner() {
           <label htmlFor="barcode-value">Barcode</label>
           <div className="barcode-entry-row">
             <input id="barcode-value" value={code} maxLength={48} disabled={!!pending} onChange={(event) => setCode(event.target.value)} inputMode={expectedDigits ? "numeric" : "text"}
-          aria-invalid={!!barcodeError} aria-describedby={barcodeError ? "barcode-input-error" : undefined} />
+              aria-invalid={!!barcodeError} aria-describedby={barcodeError ? "barcode-input-error" : undefined} />
             {format === "CODE128" && <button type="button" className="secondary" disabled={!!pending} onClick={() => {
-          setCode("I-" + crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase());
-        }}>Generate</button>}
+              setCode("I-" + crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase());
+            }}>Generate</button>}
           </div>
         </div>
       </div>
       <div className="builder-party-actions">
         <button type="button" disabled={!itemId || !encoding || !!pending} onClick={() => void save()}>{pending === "save" ? "Saving…" : "Save barcode"}</button>
       </div>
-      {barcodeError && <p id="barcode-input-error" role="status">{barcodeError}</p>}
+      {barcodeError && <p id="barcode-input-error" className="error barcode-feedback" role="status">{barcodeError}</p>}
       {format !== "CODE128" && !barcodeError && !code.trim() && <p className="muted">Use all {expectedDigits} digits printed on the product.</p>}
     </section>
-
-    <section className="panel stack">
-      <h2>Print settings</h2>
-      <div className="builder-party-actions">
-        <button type="button" className={paperPreset === "a4" ? undefined : "secondary"} aria-pressed={paperPreset === "a4"}
-          onClick={() => { setPaperPreset("a4"); setPreviewPage(0); setPrint({ ...print, paperWidth: 210, paperHeight: 297, margin: 5 }); }}>A4</button>
-        <button type="button" className={paperPreset === "letter" ? undefined : "secondary"} aria-pressed={paperPreset === "letter"}
-          onClick={() => { setPaperPreset("letter"); setPreviewPage(0); setPrint({ ...print, paperWidth: 215.9, paperHeight: 279.4, margin: 5 }); }}>Letter</button>
-        <button type="button" className={paperPreset === "single" ? undefined : "secondary"} aria-pressed={paperPreset === "single"}
-          onClick={() => { setPaperPreset("single"); setPreviewPage(0); setPrint({ ...print, paperWidth: width, paperHeight: height, margin: 0, gap: 0 }); }}>One label per page</button>
-      </div>
-      <div className="barcode-fields">
-        {([["width", "Label width (mm)"], ["height", "Label height (mm)"], ["paperWidth", "Paper width (mm)"], ["paperHeight", "Paper height (mm)"],
-          ["margin", "Page margin (mm)"], ["gap", "Label gap (mm)"], ["copies", "Copies"]] as const).map(([key, label]) =>
-          <NumberField key={key} label={label} value={print[key]} min={key === "copies" ? 1 : key === "margin" || key === "gap" ? 0 : 5}
-            step={key === "copies" ? 1 : 0.1} onChange={(value) => {
-              setPreviewPage(0);
-              const single = paperPreset === "single";
-              if (key === "paperWidth" || key === "paperHeight" || key === "margin" || key === "gap") setPaperPreset("custom");
-              setPrint({ ...print, [key]: value, ...(single && key === "width" ? { paperWidth: value } : {}),
-                ...(single && key === "height" ? { paperHeight: value } : {}) });
-            }} />)}
-      </div>
-      {capacity > 0 && <p className="muted">{validCopies ? `Pages: ${pageCount}. ` : ""}Print at 100% scale.</p>}
-      {issue && <p className="muted" role="status">{issue}</p>}
-      <div><button type="button" disabled={!!issue || !!pending} onClick={() => void download()}>
-        {pending === "print" ? "Preparing PDF…" : "Download PDF"}
-      </button></div>
-    </section>
-    </div>
 
     <section className="panel stack barcode-design-panel">
       <h2>Label designer</h2>
       <div className="barcode-preview-actions">
-        <div className="builder-party-actions" role="group" aria-label="Preview mode">
-          <button type="button" className={preview === "single" ? undefined : "secondary"} aria-pressed={preview === "single"}
+        <div className="barcode-segmented" role="group" aria-label="Preview mode">
+          <button type="button" className="secondary" aria-pressed={preview === "single"}
             onClick={() => setPreview("single")}>Single label</button>
-          <button type="button" className={preview === "sheet" ? undefined : "secondary"} aria-pressed={preview === "sheet"}
+          <button type="button" className="secondary" aria-pressed={preview === "sheet"}
             onClick={() => setPreview("sheet")}>Print preview</button>
         </div>
-        <button type="button" className={paintOpen && preview === "single" ? "icon-button" : "icon-button secondary"}
+        <button type="button" className="icon-button secondary"
           aria-pressed={paintOpen && preview === "single"} aria-label="Paint tools" title="Paint tools"
           onClick={() => { setPreview("single"); setPaintOpen(preview === "sheet" || !paintOpen); }}><Paintbrush aria-hidden /></button>
       </div>
-      {paintOpen && preview === "single" && <div className="builder-party-actions">
+      {paintOpen && preview === "single" && <div className="builder-party-actions barcode-paint-tools">
         <button type="button" className="secondary" disabled={objects.length >= 20} onClick={() => addObject("text")}>Add text</button>
         <button type="button" className="secondary" disabled={objects.length >= 20} onClick={() => addObject("border")}>Add border</button>
         <button type="button" className="secondary" disabled={objects.length >= 20 || !itemId}
@@ -303,30 +276,32 @@ export function BarcodeDesigner() {
       <div className="barcode-editor">
         {width >= 5 && height >= 5 && width <= 500 && height <= 500 &&
           <div hidden><svg ref={canvas} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">{renderArtwork()}</svg></div>}
-        {preview === "single" && <div className="barcode-preview">
+        {preview === "single" && <div className="barcode-preview barcode-label-stage">
           {width >= 5 && height >= 5 && width <= 500 && height <= 500 &&
             <BarcodeCanvas width={width} height={height} objects={objects} encoding={encoding} code={normalizedCode}
               selectedId={selectedId} showCode={showCode} onSelect={setSelectedId} onChange={updateObject} />}
         </div>}
-        {preview === "sheet" && <div className="stack">
-          <div className="barcode-preview">
+        {preview === "sheet" && <div className="stack barcode-print-preview">
+          <div className="barcode-preview barcode-paper-stage">
             {pageCount && !issue ? <svg className="barcode-artwork barcode-sheet" viewBox={`0 0 ${paperWidth} ${paperHeight}`}
+              style={{ width: `min(100%, ${Math.min(384, 400 * paperWidth / paperHeight)}px)` }}
               role="img" aria-label={`Print preview, page ${page + 1} of ${pageCount}`}>
               <defs><svg id={artworkId} width={width} height={height} viewBox={`0 0 ${width} ${height}`}>{renderArtwork()}</svg></defs>
-              <rect width={paperWidth} height={paperHeight} fill="#ffffff" />
+              <rect width={paperWidth} height={paperHeight} fill={palette.white} />
               {Array.from({ length: Math.min(capacity, copies - page * capacity) }, (_, index) => {
                 const { x, y } = labelPosition(index);
                 return <use href={`#${artworkId}`} key={index} x={x} y={y} width={width} height={height} />;
               })}
             </svg> : <p className="muted">{issue}</p>}
           </div>
-          {pageCount > 1 && !issue && <div className="builder-party-actions">
+          {!!pageCount && !issue && <p className="barcode-sheet-caption">{paperWidth} × {paperHeight} mm</p>}
+          {pageCount > 1 && !issue && <div className="barcode-pagination" aria-label="Print preview pages">
             <button type="button" className="secondary" disabled={page === 0} onClick={() => setPreviewPage(page - 1)}>Previous</button>
-            <span>Page {page + 1} of {pageCount}</span>
+            <span aria-live="polite">Page {page + 1} of {pageCount}</span>
             <button type="button" className="secondary" disabled={page + 1 >= pageCount} onClick={() => setPreviewPage(page + 1)}>Next</button>
           </div>}
         </div>}
-        {preview === "single" && <div className="stack">
+        {preview === "single" && <div className="stack barcode-object-controls">
           <label>Selected object<select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
             <option value="">Select an object</option>
             {objects.map((object, index) => <option value={object.id} key={object.id}>
@@ -353,6 +328,34 @@ export function BarcodeDesigner() {
           </>}
         </div>}
       </div>
+    </section>
+    <section className="panel stack barcode-print-panel">
+      <h2>Print settings</h2>
+      <div className="barcode-segmented" role="group" aria-label="Paper size">
+        <button type="button" className="secondary" aria-pressed={paperPreset === "a4"}
+          onClick={() => { setPaperPreset("a4"); setPreviewPage(0); setPrint({ ...print, paperWidth: 210, paperHeight: 297, margin: 5 }); }}>A4</button>
+        <button type="button" className="secondary" aria-pressed={paperPreset === "letter"}
+          onClick={() => { setPaperPreset("letter"); setPreviewPage(0); setPrint({ ...print, paperWidth: 215.9, paperHeight: 279.4, margin: 5 }); }}>Letter</button>
+        <button type="button" className="secondary" aria-pressed={paperPreset === "single"}
+          onClick={() => { setPaperPreset("single"); setPreviewPage(0); setPrint({ ...print, paperWidth: width, paperHeight: height, margin: 0, gap: 0 }); }}>One label per page</button>
+      </div>
+      <div className="barcode-fields">
+        {([["width", "Label width (mm)"], ["height", "Label height (mm)"], ["paperWidth", "Paper width (mm)"], ["paperHeight", "Paper height (mm)"],
+          ["margin", "Page margin (mm)"], ["gap", "Label gap (mm)"], ["copies", "Copies"]] as const).map(([key, label]) =>
+          <NumberField key={key} label={label} value={print[key]} min={key === "copies" ? 1 : key === "margin" || key === "gap" ? 0 : 5}
+            step={key === "copies" ? 1 : 0.1} onChange={(value) => {
+              setPreviewPage(0);
+              const single = paperPreset === "single";
+              if (key === "paperWidth" || key === "paperHeight" || key === "margin" || key === "gap") setPaperPreset("custom");
+              setPrint({ ...print, [key]: value, ...(single && key === "width" ? { paperWidth: value } : {}),
+                ...(single && key === "height" ? { paperHeight: value } : {}) });
+            }} />)}
+      </div>
+      {capacity > 0 && <p className="muted barcode-print-note">{validCopies ? `${pageCount} ${pageCount === 1 ? "page" : "pages"}. ` : ""}Print at 100% scale.</p>}
+      {issue && <p className="muted barcode-feedback" role="status">{issue}</p>}
+      <div className="barcode-print-actions"><button type="button" className="button-with-icon" disabled={!!issue || !!pending} onClick={() => void download()}>
+        <Download aria-hidden /> {pending === "print" ? "Preparing PDF…" : "Download PDF"}
+      </button></div>
     </section>
   </div>;
 }

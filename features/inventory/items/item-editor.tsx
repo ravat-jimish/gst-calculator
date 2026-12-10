@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { LoadingLabel } from "@/app/loading-indicator";
 import { rupees } from "@/lib/gst";
@@ -44,38 +45,52 @@ export function ItemEditor({ dialog, onClose, onSaved, onDeleted }: {
     }
   }
 
-  return <dialog ref={modal} className="workspace-dialog builder-party-dialog" aria-labelledby="item-catalog-editor"
+  return <dialog ref={modal} className="workspace-dialog inventory-dialog item-editor-dialog" data-delete={deleting} aria-labelledby="item-catalog-editor"
     onClose={onClose} onCancel={(event) => { if (pending) event.preventDefault(); }}>
-    <form className="stack" onSubmit={submit}>
-      <h2 id="item-catalog-editor">{dialog.mode === "add" ? "Add item" : deleting ? "Delete item" : "Edit item"}</h2>
-      {deleting ? <p>Delete <strong>{item?.name}</strong> from your catalog?</p> :
-        <fieldset className="builder-party-fields item-catalog-fields" disabled={pending}>
-          <label>Name<input name="name" maxLength={120} required defaultValue={item?.name} autoFocus /></label>
-          <label>SKU<input name="sku" maxLength={60} defaultValue={item?.sku ?? ""} /></label>
-          <label>HSN/SAC<input name="hsnSac" maxLength={8} pattern="[0-9]{4,8}" inputMode="numeric" defaultValue={item?.hsnSac} placeholder="Optional" /></label>
-          <label>Unit<select name="unit" defaultValue={item?.unit ?? "NOS"}>
-            {invoiceUnits.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-          </select></label>
-          <label>Base price (₹)<input name="basePrice" type="number" min="0" max="999999999999.99" step="0.01" inputMode="decimal"
-            defaultValue={item ? rupees(item.basePricePaise).replace(/[₹,]/g, "") : undefined} required /></label>
-          <label>Purchase price (₹)<input name="purchasePrice" type="number" min="0" step=".01"
-            defaultValue={item?.purchasePricePaise != null ? decimalPrice(item.purchasePricePaise) : undefined} placeholder="Use base price" /></label>
-          <label>Selling price (₹)<input name="sellingPrice" type="number" min="0" step=".01"
-            defaultValue={item?.sellingPricePaise != null ? decimalPrice(item.sellingPricePaise) : undefined} placeholder="Use base price" /></label>
-          <label>Target margin (%)<input name="targetMargin" type="number" min="0" max="100" step=".01"
-            defaultValue={item?.targetMarginBps != null ? item.targetMarginBps / 100 : undefined} /></label>
-          <label className="checkbox"><input name="trackInventory" type="checkbox" defaultChecked={item?.trackInventory ?? true} /> Track stock</label>
-          <label>GST (%)<input name="gstRate" type="number" min="0" max="100" step="0.01" inputMode="decimal"
-            defaultValue={item ? item.gstRateBps / 100 : undefined} required /></label>
-          <label>Description<textarea name="description" rows={2} maxLength={500} defaultValue={item?.description} placeholder="Optional" /></label>
+    <form className="inventory-dialog-form" onSubmit={submit}>
+      <header className="workspace-dialog-heading inventory-dialog-heading">
+        <h2 id="item-catalog-editor">{dialog.mode === "add" ? "Add item" : deleting ? "Delete item" : "Edit item"}</h2>
+        <button type="button" className="icon-button" aria-label="Close item form" disabled={pending}
+          onClick={() => modal.current?.close()}><X aria-hidden /></button>
+      </header>
+      {deleting ? <p className="inventory-dialog-context">Delete <strong>{item?.name}</strong> from your catalog?</p> :
+        <fieldset className="inventory-dialog-fields item-editor-fields" disabled={pending}>
+          <section className="inventory-form-section" aria-labelledby="item-details-heading">
+            <h3 id="item-details-heading">Item details</h3>
+            <div className="inventory-field-grid">
+              <label className="inventory-field-wide">Name<input name="name" maxLength={120} required defaultValue={item?.name} autoFocus /></label>
+              <label>SKU<input name="sku" maxLength={60} defaultValue={item?.sku ?? ""} /></label>
+              <label>HSN/SAC<input name="hsnSac" maxLength={8} pattern="[0-9]{4,8}" inputMode="numeric" defaultValue={item?.hsnSac} placeholder="Optional" /></label>
+              <label>Unit<select name="unit" defaultValue={item?.unit ?? "NOS"}>
+                {invoiceUnits.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+              </select></label>
+              <label className="inventory-field-wide">Description<textarea name="description" rows={2} maxLength={500} defaultValue={item?.description} placeholder="Optional" /></label>
+            </div>
+          </section>
+          <section className="inventory-form-section" aria-labelledby="item-pricing-heading">
+            <h3 id="item-pricing-heading">Pricing and stock</h3>
+            <div className="inventory-field-grid">
+              <label>Base price (₹)<input name="basePrice" type="number" min="0" max="999999999999.99" step="0.01" inputMode="decimal"
+                defaultValue={item ? rupees(item.basePricePaise).replace(/[₹,]/g, "") : undefined} required /></label>
+              <label>Purchase price (₹)<input name="purchasePrice" type="number" min="0" step=".01"
+                defaultValue={item?.purchasePricePaise != null ? decimalPrice(item.purchasePricePaise) : undefined} placeholder="Use base price" /></label>
+              <label>Selling price (₹)<input name="sellingPrice" type="number" min="0" step=".01"
+                defaultValue={item?.sellingPricePaise != null ? decimalPrice(item.sellingPricePaise) : undefined} placeholder="Use base price" /></label>
+              <label>Target margin (%)<input name="targetMargin" type="number" min="0" max="100" step=".01"
+                defaultValue={item?.targetMarginBps != null ? item.targetMarginBps / 100 : undefined} /></label>
+              <label>GST (%)<input name="gstRate" type="number" min="0" max="100" step="0.01" inputMode="decimal"
+                defaultValue={item ? item.gstRateBps / 100 : undefined} required /></label>
+              <label className="checkbox inventory-field-wide inventory-stock-toggle"><input name="trackInventory" type="checkbox" defaultChecked={item?.trackInventory ?? true} /> Track stock</label>
+            </div>
+          </section>
         </fieldset>}
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="builder-party-actions">
+      {error && <p className="error inventory-dialog-error" role="alert">{error}</p>}
+      <footer className="inventory-dialog-actions">
         <button type="button" className="secondary" disabled={pending} onClick={() => modal.current?.close()}>Cancel</button>
         <button type="submit" disabled={pending}>
           <LoadingLabel pending={pending} label={deleting ? "Deleting…" : "Saving…"}>{deleting ? "Delete" : "Save item"}</LoadingLabel>
         </button>
-      </div>
+      </footer>
     </form>
   </dialog>;
 }

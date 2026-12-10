@@ -1,3 +1,4 @@
+import { palette } from "@/lib/palette";
 import { decimalToHundredths, emptyTax, heads, invoiceAmounts, totalTax } from "@/lib/gst";
 
 export const invoiceSupplyRegions = {
@@ -21,10 +22,10 @@ export const invoiceUnits = [
 ] as const;
 
 export const invoiceTemplates = {
-  custom: { label: "Custom", accent: "#344664", description: "Your business accent colour and a clean layout." },
-  classic: { label: "Classic", accent: "#25354a", description: "Navy headings and a gray table header." },
-  modern: { label: "Modern", accent: "#234eb5", description: "Blue accent line and a lightly tinted table header." },
-  minimal: { label: "Minimal", accent: "#146959", description: "Green headings and an unfilled table header." },
+  custom: { label: "Custom", accent: palette.forest, description: "Your business accent colour and a clean layout." },
+  classic: { label: "Classic", accent: palette.carbon, description: "Carbon headings and a neutral table header." },
+  modern: { label: "Modern", accent: palette.jade, description: "Jade accent line and a lightly tinted table header." },
+  minimal: { label: "Minimal", accent: palette.forest, description: "Green headings and an unfilled table header." },
 } as const;
 export type InvoiceTemplate = keyof typeof invoiceTemplates;
 

@@ -130,15 +130,15 @@ export const securityLabels = { email: "Email sign-in", phone: "Phone sign-in", 
 
 export function workspaceTitle(query: { view?: string; section?: string; security?: string; details?: string; edit?: string; invoiceSection?: string }) {
   const view = Object.hasOwn(viewLabels, query.view ?? "") ? query.view as View : "dashboard";
-  if (view === "invoice" && "startInvoice" in query && query.startInvoice === "new") return "New invoice | GST Ledger";
+  if (view === "invoice" && "startInvoice" in query && query.startInvoice === "new") return "New invoice | ArthDesk";
   if (view === "invoice" && Object.hasOwn(invoiceSectionLabels, query.invoiceSection ?? "")) {
-    return `${invoiceSectionLabels[query.invoiceSection as InvoiceSection]} | GST Ledger`;
+    return `${invoiceSectionLabels[query.invoiceSection as InvoiceSection]} | ArthDesk`;
   }
-  if (view !== "settings") return `${viewLabels[view]} | GST Ledger`;
+  if (view !== "settings") return `${viewLabels[view]} | ArthDesk`;
   const section = Object.hasOwn(settingsLabels, query.section ?? "") ? query.section as SettingsSection : "profile";
-  if (section === "business" && query.details) return `${query.edit === "1" ? "Edit business" : "Business details"} | GST Ledger`;
+  if (section === "business" && query.details) return `${query.edit === "1" ? "Edit business" : "Business details"} | ArthDesk`;
   if (section === "security" && Object.hasOwn(securityLabels, query.security ?? "")) {
-    return `${securityLabels[query.security as keyof typeof securityLabels]} | GST Ledger`;
+    return `${securityLabels[query.security as keyof typeof securityLabels]} | ArthDesk`;
   }
-  return `${settingsLabels[section]} settings | GST Ledger`;
+  return `${settingsLabels[section]} settings | ArthDesk`;
 }

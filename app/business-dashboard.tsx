@@ -61,34 +61,27 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
   const draft = records.find((record) => record.businessId === businessId && record.status === "draft");
 
   return <>
+    <div className="business-dashboard-balances">
+      {([
+        { title: "To receive", totals: receivable, type: "SALE", tone: "receive", Icon: ArrowDownLeft },
+        { title: "To pay", totals: payable, type: "PURCHASE", tone: "pay", Icon: ArrowUpRight },
+      ] as const).map(({ title, totals, type, tone, Icon }) => {
+        const count = open.filter((invoice) => invoice.type === type).length;
+        return <LedgerLink key={type} className={`panel dashboard-balance dashboard-tone-${tone}`}
+          href={outstandingPaymentsUrl(type)}>
+          <span className="dashboard-balance-label"><span className="action-icon"><Icon aria-hidden /></span>{title}</span>
+          <span className="dashboard-balance-values"><CurrencyTotals totals={totals} /></span>
+          <small>{count} open {count === 1 ? "invoice" : "invoices"}</small>
+        </LedgerLink>;
+      })}
+    </div>
     <nav className="business-dashboard-actions" aria-label="Quick actions">
       <LedgerLink className="home-link dashboard-primary-action" href={newInvoiceUrl("SALE")}><ReceiptIndianRupee aria-hidden /> Record sale</LedgerLink>
       <LedgerLink className="home-link secondary" href={newInvoiceUrl("PURCHASE")}><ShoppingBag aria-hidden /> Record purchase</LedgerLink>
       <LedgerLink className="home-link secondary" href={newInvoiceUrl()}><FilePlus2 aria-hidden /> Create invoice</LedgerLink>
       <LedgerLink className="home-link secondary" href={paymentRecordUrl()}><Wallet aria-hidden /> Record payment</LedgerLink>
     </nav>
-    <div className="business-dashboard-balances">
-      {([
-        { title: "To receive", totals: receivable, type: "SALE", tone: "receive", Icon: ArrowDownLeft },
-        { title: "To pay", totals: payable, type: "PURCHASE", tone: "pay", Icon: ArrowUpRight },
-      ] as const).map(({ title, totals, type, tone, Icon }) => <LedgerLink key={type} className={`panel dashboard-balance dashboard-tone-${tone}`}
-        href={outstandingPaymentsUrl(type)}>
-        <span className="action-icon"><Icon aria-hidden /></span>
-        <span className="dashboard-balance-text">
-          <span>{title}</span>
-          <span className="dashboard-balance-values"><CurrencyTotals totals={totals} /></span>
-          <small>{open.filter((invoice) => invoice.type === type).length} open invoices</small>
-        </span>
-      </LedgerLink>)}
-    </div>
     <div className="business-dashboard-grid">
-      <section className="panel dashboard-period dashboard-tone-period">
-        <h2><ChartNoAxesCombined aria-hidden /> This period</h2>
-        <dl className="dashboard-summary-values">
-          {([["Sales", sales], ["Purchases", purchases], ["Payments received", received], ["Payments made", paid]] as const)
-            .map(([label, totals]) => <div key={label}><dt>{label}</dt><dd><CurrencyTotals totals={totals} /></dd></div>)}
-        </dl>
-      </section>
       <section className="panel dashboard-gst dashboard-tone-gst">
         <div className="section-heading"><h2><Layers aria-hidden /> GST Summary</h2>
           <LedgerLink className="text-link" href={url("gst")}>View breakdown</LedgerLink>
@@ -111,6 +104,13 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
             <span className="dashboard-row-amount">Continue draft</span><ChevronRight aria-hidden />
           </LedgerLink></li>}
         </ul> : <p className="muted">No outstanding invoices or drafts.</p>}
+      </section>
+      <section className="panel dashboard-period dashboard-tone-period">
+        <h2><ChartNoAxesCombined aria-hidden /> This period</h2>
+        <dl className="dashboard-summary-values">
+          {([["Sales", sales], ["Purchases", purchases], ["Payments received", received], ["Payments made", paid]] as const)
+            .map(([label, totals]) => <div key={label}><dt>{label}</dt><dd><CurrencyTotals totals={totals} /></dd></div>)}
+        </dl>
       </section>
       <section className="panel dashboard-recent">
         <div className="section-heading"><h2><Clock3 aria-hidden /> Recent activity</h2>

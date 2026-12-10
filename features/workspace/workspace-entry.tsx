@@ -11,8 +11,7 @@ import { phoneSandboxEnabled } from "@/lib/minimoth";
 import { LoginForm } from "@/app/forms";
 import { LedgerProvider } from "@/app/ledger-context";
 import { LedgerWorkspace } from "@/app/ledger-workspace";
-import { Brand } from "@/app/shell";
-import { version } from "@/package.json";
+import { AuthFrame } from "@/app/auth-frame";
 import { homeTitle, homeDescription, privateMetadata, publicMetadata } from "@/lib/seo";
 import { matchWorkspacePath, workspaceTitle } from "@/lib/views";
 
@@ -25,10 +24,10 @@ export type WorkspacePageProps = {
 
 export async function generateMetadata({ searchParams }: WorkspacePageProps): Promise<Metadata> {
   const [query, session] = await Promise.all([searchParams, getSession()]);
-  if (session) return { title: workspaceTitle(query), description: "Your GST Ledger workspace.", robots: privateMetadata };
+  if (session) return { title: workspaceTitle(query), description: "Your ArthDesk workspace.", robots: privateMetadata };
   if (query.auth || query.forgot || query.verified || query.error || query.view || query.business || query.section ||
       query.details || query.invoiceSection || query.edit || query.security || query.month || query.period || query.saved) {
-    return { title: query.forgot === "1" ? "Request a password reset | GST Ledger" : "Sign in | GST Ledger", robots: privateMetadata };
+    return { title: query.forgot === "1" ? "Request a password reset | ArthDesk" : "Sign in | ArthDesk", robots: privateMetadata };
   }
   return publicMetadata("/", homeTitle, homeDescription);
 }
@@ -37,15 +36,10 @@ export async function WorkspaceEntry({ searchParams, signedInPath, invoiceId, em
   const query = { ...await searchParams, ...(emailMode ? { auth: "email" } : {}),
     ...(emailMode === "forgot" ? { forgot: "1" } : {}), ...(emailMode === "verified" ? { verified: "1" } : {}) };
   const session = await getSession();
-  if (!session) return <main className="login">
-    <h1 className="login-brand"><Brand /></h1>
-    <section className="panel">
-      {query.verified === "1" && query.error && <p className="error">This verification link is invalid or expired.</p>}
-      <LoginForm phoneSandbox={phoneSandboxEnabled()} startWithEmail={query.auth === "email"}
-        startWithReset={query.forgot === "1"} signedInPath={signedInPath} verification={query.verified === "1" ? (query.error ? "error" : "success") : undefined} />
-    </section>
-    <footer className="login-version">Version {version}</footer>
-  </main>;
+  if (!session) return <AuthFrame>
+    <LoginForm phoneSandbox={phoneSandboxEnabled()} startWithEmail={query.auth === "email"}
+      startWithReset={query.forgot === "1"} signedInPath={signedInPath} verification={query.verified === "1" ? (query.error ? "error" : "success") : undefined} />
+  </AuthFrame>;
 
   const invoice = invoiceId ? await db.builtInvoice.findFirst({
     where: { id: invoiceId, business: { ownerId: session.user.id } },
@@ -88,7 +82,7 @@ export async function WorkspaceLayout({ children }: { children: ReactNode }) {
 }
 
 export function inventoryMetadata(): Metadata {
-  return { title: "Inventory | GST Ledger", robots: privateMetadata };
+  return { title: "Inventory | ArthDesk", robots: privateMetadata };
 }
 
 
