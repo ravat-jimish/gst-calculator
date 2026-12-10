@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { version } from "./package.json";
 import { appBasePath } from "./lib/app-path";
 import { trustedAuthOrigins } from "./lib/auth-origins";
 
@@ -8,10 +9,7 @@ const config: NextConfig = {
   async headers() {
     return [
       { source: "/api/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
-      { source: "/pwa-worker.js", headers: [
-        { key: "Service-Worker-Allowed", value: appBasePath },
-        { key: "Cache-Control", value: "no-cache" },
-      ] },
+      { source: "/", headers: [{ key: "X-ArthDesk-Version", value: version }] },
     ];
   },
   experimental: {
