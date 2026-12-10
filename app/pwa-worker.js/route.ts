@@ -1,4 +1,8 @@
-const workspacePath = new URL(self.registration.scope).pathname.replace(
+import { appBasePath } from "@/lib/app-path";
+import { version } from "@/package.json";
+
+// The release is embedded so the browser can detect a new worker script.
+const worker = "const version = " + JSON.stringify(version) + ";\n" + String.raw`const workspacePath = new URL(self.registration.scope).pathname.replace(
   /\/$/,
   "",
 );
@@ -19,8 +23,8 @@ self.addEventListener("fetch", (event) => {
   )
     return;
 
-  event.respondWith(
-    fetch(event.request).catch(
+  const isLaunch = url.pathname === workspacePath;
+  const response = fetch(event.request, isLaunch ? { cache: "no-store" } : undefined).catch(
       () =>
         new Response(
           '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ArthDesk is offline</title><main><h1>ArthDesk is offline</h1><p>Connect to the internet, then reload to open your workspace.</p></main></html>',
@@ -32,6 +36,24 @@ self.addEventListener("fetch", (event) => {
             },
           },
         ),
-    ),
   );
+  event.respondWith(response);
+
+  if (isLaunch) {
+    event.waitUntil(response.then((page) => {
+      const deployedVersion = page.headers.get("X-ArthDesk-Version");
+      if (page.ok && deployedVersion && deployedVersion !== version) {
+        return self.registration.update().catch(() => {});
+      }
+    }));
+  }
 });
+`;
+
+export function GET() {
+  return new Response(worker, { headers: {
+    "Content-Type": "text/javascript; charset=utf-8",
+    "Cache-Control": "no-cache",
+    "Service-Worker-Allowed": appBasePath,
+  } });
+}
