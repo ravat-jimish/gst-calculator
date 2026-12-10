@@ -1,5 +1,6 @@
 "use client";
 
+import { InstallSettings } from "@/features/pwa/install";
 import { ArrowLeft, Building2, ChevronDown, ChevronRight, CircleUserRound, Eye, KeyRound, Mail, Pencil, Plus, Shield, Smartphone } from "lucide-react";
 import { LedgerLink as Link, useLedger } from "@/app/ledger-context";
 import { BusinessForm } from "./business-form";
@@ -132,5 +133,6 @@ export function SettingsWorkspace({ query, business, businesses, month, period, 
         </nav>
       </section>)}
     </div>
+    <InstallSettings />
   </section>;
 }

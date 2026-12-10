@@ -1,0 +1,30 @@
+.install-actions svg, .install-panel > button svg { width: 1rem; height: 1rem; flex: none; }
+
+.install-panel.panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .65rem 1rem;
+  padding: .85rem 1rem;
+  margin-block: .8rem;
+}
+
+.install-panel h2 { font-size: 1rem; margin: 0; }
+.install-panel p { margin: .2rem 0 0; }
+.install-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+.install-guide.panel {
+  position: fixed;
+  width: min(28rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  margin: auto;
+  padding: 1.25rem;
+  overflow: auto;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.install-guide::backdrop { background: var(--overlay); }
+.install-guide h2 { margin-block-start: 0; }
+.install-guide form { display: flex; justify-content: flex-end; }

@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { appPath } from "../lib/app-path";
 import { paletteVariables } from "../lib/palette";
 import { LedgerBackdrop } from "./ledger-backdrop";
+import { InstallProvider } from "@/features/pwa/install";
 import { ToastProvider } from "./toast";
 import "./theme.css";
 import "./style.css";
@@ -26,9 +27,13 @@ export const metadata: Metadata = {
 
 export default function Layout({ children }: { children: ReactNode }) {
   return <html lang="en-IN" className={manrope.variable} style={paletteVariables as CSSProperties}>
+    <head>
+      {/* Keep the install manifest in the head when route metadata is streamed. */}
+      <link rel="manifest" href={appPath("/manifest.webmanifest")} />
+    </head>
     <body>
       <LedgerBackdrop />
-      <ToastProvider>{children}</ToastProvider>
+      <ToastProvider><InstallProvider>{children}</InstallProvider></ToastProvider>
     </body>
   </html>;
 }

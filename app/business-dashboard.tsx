@@ -1,5 +1,6 @@
 "use client";
 
+import { InstallInvitation } from "@/features/pwa/install";
 import { ArrowDownLeft, ArrowUpRight, ChartNoAxesCombined, ChevronRight, Clock3, FilePlus2, Layers, ReceiptIndianRupee, ShoppingBag, TriangleAlert, Wallet } from "lucide-react";
 import { formatInvoiceAmount, invoiceDefaults, invoiceDisplayDate, type InvoiceCurrency } from "@/features/invoices/domain/invoice";
 import type { PeriodKind } from "../lib/period";
@@ -81,6 +82,7 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
       <LedgerLink className="home-link secondary" href={newInvoiceUrl()}><FilePlus2 aria-hidden /> Create invoice</LedgerLink>
       <LedgerLink className="home-link secondary" href={paymentRecordUrl()}><Wallet aria-hidden /> Record payment</LedgerLink>
     </nav>
+    <InstallInvitation />
     <div className="business-dashboard-grid">
       <section className="panel dashboard-gst dashboard-tone-gst">
         <div className="section-heading"><h2><Layers aria-hidden /> GST Summary</h2>
