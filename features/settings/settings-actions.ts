@@ -79,5 +79,6 @@ export async function saveBusiness(
   const destination = context.editingId
     ? businessDetailsUrl(business.id, context.activeBusinessId, context.month, false, context.period)
     : viewUrl(context.fromSettings ? "settings" : "dashboard", business.id, context.month, "business", context.period);
-  return { change: { kind: "business", value: business }, destination };
+  return { change: { kind: "business", value: business }, destination,
+    selection: context.editingId ? undefined : { businessId: business.id, month: context.month, period: context.period } };
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { LedgerLink, useLedger } from "@/app/ledger-context";
-import { invoiceSectionUrl } from "@/lib/views";
+import { invoiceDetailUrl } from "@/lib/views";
 import { quantityText, type Movement } from "./stock-calculations";
 
 export const defaultMovementFilters = { itemId: "", kind: "", from: "", to: "" };
@@ -41,7 +41,7 @@ export function MovementTable({ businessId, movements, query, movementFilters }:
               <th scope="row">{item?.name}</th>
               <td>{row.kind}</td>
               <td className="movement-quantity">{row.quantityMilli > 0n ? "+" : ""}{quantityText(row.quantityMilli)} {item?.unit}</td>
-              <td>{invoice ? <LedgerLink href={invoiceSectionUrl("create", businessId) + `&startInvoice=${encodeURIComponent(invoice.id)}`}>{invoice.draft.number}</LedgerLink> : row.reason}</td>
+              <td>{invoice ? <LedgerLink href={invoiceDetailUrl(invoice.id, true)}>{invoice.draft.number}</LedgerLink> : row.reason}</td>
             </tr>;
           })}</tbody>
         </table>

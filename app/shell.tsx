@@ -8,7 +8,7 @@ import PublicLink from "next/link";
 import { LedgerLink as Link, useLedger } from "./ledger-context";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PeriodKind } from "../lib/period";
-import { invoiceSectionLabels, invoiceSectionUrl, viewUrl, type InvoiceSection, type SettingsSection, type View } from "../lib/views";
+import { invoiceSectionLabels, invoiceSectionUrl, viewUrl, workspacePath, type InvoiceSection, type SettingsSection, type View } from "../lib/views";
 import { SignOut } from "./forms";
 import { privacyPath, termsPath } from "../lib/legal";
 import { appPath } from "../lib/app-path";
@@ -65,9 +65,14 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
           <div>
             <label htmlFor={`${surface}-business`}>Active business</label>
             <select id={`${surface}-business`} value={business.id} onChange={(event) => {
-              if (view === "items") rememberWorkspace({ businessId: event.target.value, month, period });
-              else navigate(view === "invoice" && invoiceSection ? invoiceSectionUrl(invoiceSection, event.target.value, month, period)
-                : viewUrl(view, event.target.value, month, settingsSection, period));
+              const destination = workspacePath(view, settingsSection, invoiceSection);
+              if (destination) {
+                rememberWorkspace({ businessId: event.target.value, month, period });
+                navigate(destination);
+              } else {
+                navigate(view === "invoice" && invoiceSection ? invoiceSectionUrl(invoiceSection, event.target.value, month, period)
+                  : viewUrl(view, event.target.value, month, settingsSection, period));
+              }
               drawer.current?.close();
               showToast("Active business changed.", "info");
             }}>

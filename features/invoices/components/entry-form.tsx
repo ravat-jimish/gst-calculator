@@ -25,7 +25,6 @@ export function EntryForm({
   entry,
   savedPartyId,
   mode,
-  onSaved,
   onCancel,
   invoiceDetails,
 }: {
@@ -36,12 +35,11 @@ export function EntryForm({
   entry?: CachedEntry;
   savedPartyId?: string;
   mode: "quick" | "upload" | "edit";
-  onSaved: () => void;
   onCancel: () => void;
   invoiceDetails?: InvoiceDraft;
 }) {
   const [error, action, pending] = useLedgerAction(saveEntry.bind(null, businessId, period, entry?.id),
-    entry ? "Invoice updated." : type === "SALE" ? "Sale posted." : "Purchase posted.", onSaved);
+    entry ? "Invoice updated." : type === "SALE" ? "Sale posted." : "Purchase posted.");
   const showToast = useToast();
   const requestId = useRef<string>(undefined);
   const storedRate = entry ? String(entry.rateBps / 100) : "";

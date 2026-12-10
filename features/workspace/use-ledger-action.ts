@@ -8,7 +8,7 @@ import type { LedgerWrite } from "@/lib/ledger-data";
 
 export function useLedgerAction(write: (form: FormData) => Promise<LedgerWrite>, success: string, onSaved?: () => void) {
   const showToast = useToast();
-  const { commit, navigate } = useLedger();
+  const { commit, navigate, rememberWorkspace } = useLedger();
   return useActionState(async (_: string, form: FormData) => {
     let result: LedgerWrite;
     try {
@@ -26,6 +26,7 @@ export function useLedgerAction(write: (form: FormData) => Promise<LedgerWrite>,
     commit(result.change);
     onSaved?.();
     showToast(success);
+    if (result.selection) rememberWorkspace(result.selection);
     if (result.destination) navigate(result.destination);
     return "";
   }, "");

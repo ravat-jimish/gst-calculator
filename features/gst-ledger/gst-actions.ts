@@ -17,7 +17,7 @@ import { maxInvoiceBytes } from "@/features/invoices/domain/invoice-draft";
 import { uploadInvoicePdf } from "@/features/invoices/server/invoice-storage";
 import { isInvoicePdf, verifyInvoiceDraft } from "@/features/invoices/server/invoice-token";
 import { reportingPeriod, validDate, type PeriodKind } from "@/lib/period";
-import { invoiceSectionUrl, viewUrl } from "@/lib/views";
+import { viewUrl } from "@/lib/views";
 
 function redirectWithinApp(path: string): never {
   // An absolute URL works for both enhanced actions and ordinary form submissions.
@@ -169,7 +169,8 @@ export async function saveEntry(businessId: string, period: PeriodKind, editId: 
         id: linked.id, businessId: linked.businessId, draft: linked.document as InvoiceDraft, template: "modern", status: "saved",
         ledgerSource: { entryId: entry.id, hasPdf: entry.invoiceDocument != null, total: linked.totalMinor },
       } },
-      destination: invoiceSectionUrl("create", business.id, entry.date.toISOString().slice(0, 7), period),
+      destination: "/invoices",
+      selection: { businessId: business.id, month: entry.date.toISOString().slice(0, 7), period },
     };
   } catch (error) {
     if (error instanceof InventoryError) return error.message;

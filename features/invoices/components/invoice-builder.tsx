@@ -5,10 +5,10 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { businessDetailsUrl, type BusinessDetails } from "@/lib/business";
 import { calculateInvoice, configuredInvoiceNumber, invoiceNumberingKey, formatInvoiceAmount, invoiceAccent, invoiceDefaults, invoiceDecimal, invoiceDisplayDate, invoiceParties, invoiceQuantity, invoiceSupplyRegions, invoiceTemplates, invoiceTotalRows, invoiceUnits, type InvoiceDraft, type InvoiceFormat, type InvoicePreferences, type InvoiceLine, type InvoiceParty, type InvoiceTemplate } from "@/features/invoices/domain/invoice";
 import { todayInIndia, validDate, type PeriodKind } from "@/lib/period";
-import { viewUrl, type InvoiceSection } from "@/lib/views";
+import { invoiceDetailUrl, newInvoiceUrl, viewUrl, type InvoiceSection } from "@/lib/views";
 import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
 import { EntryForm } from "./entry-form";
-import { LedgerLink, useLedger } from "@/app/ledger-context";
+import { LedgerLink, useBusinessLedger, useLedger } from "@/app/ledger-context";
 import { LoadingLabel } from "@/app/loading-indicator";
 import type { Receipt } from "@/features/payments/receivables";
 import { decimalPrice, marginBasisPoints, roundRatio, stockBalance, stockIssueCost, type Movement } from "@/features/inventory/stock/stock-calculations";
@@ -32,19 +32,22 @@ type InvoiceWorkspaceProps = {
   onSave: (record: InvoiceRecord, receipt?: Receipt, movements?: Movement[]) => void;
   section?: InvoiceSection;
   startInvoice?: string;
+  initialEditing: boolean;
+  initialDraftsOnly: boolean;
   initialType: InvoiceDraft["type"];
   period: PeriodKind;
   preferences: Record<string, InvoicePreferences>;
   onPreferencesChange: (businessId: string, value: InvoicePreferences) => void;
 };
 
-export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, section, startInvoice, initialType, period, preferences, onPreferencesChange }: InvoiceWorkspaceProps) {
-  const [draftsOnly, setDraftsOnly] = useState(false);
+export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, section, startInvoice, initialEditing, initialDraftsOnly, initialType, period, preferences, onPreferencesChange }: InvoiceWorkspaceProps) {
+  const [draftsOnly, setDraftsOnly] = useState(initialDraftsOnly);
   const [itemsPending, setItemsPending] = useState(false);
   const [listBusinessId, setListBusinessId] = useState(activeBusinessId);
-  const [active, setActive] = useState<"new" | InvoiceRecord | undefined>(() => startInvoice === "new" && activeBusinessId ? "new" :
-    records.find((record) => record.id === startInvoice && record.businessId === activeBusinessId));
-  const [editing, setEditing] = useState(Boolean(startInvoice && startInvoice !== "new"));
+  const listLedger = useBusinessLedger(section === "configure" ? undefined : listBusinessId);
+  const active = startInvoice === "new" && activeBusinessId ? "new" :
+    records.find((record) => record.id === startInvoice && record.businessId === activeBusinessId);
+  const editing = initialEditing;
   const [method, setMethod] = useState<"create" | "quick" | "upload">();
   const [invoiceType, setInvoiceType] = useState(initialType);
   const ledger = useLedger();
@@ -55,8 +58,13 @@ export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, 
   const toast = useToast();
   const visible = records.filter((record) => record.businessId === listBusinessId &&
     (!draftsOnly || record.status === "draft") && (!itemsPending || (record.ledgerSource && !record.draft.lines.some((line) => line.catalogItemId))));
-  const back = () => { setActive(undefined); setMethod(undefined); window.scrollTo(0, 0); };
-  const open = (record: "new" | InvoiceRecord, edit = false) => { setMethod(undefined); setEditing(edit); setActive(record); window.scrollTo(0, 0); };
+  const back = () => ledger.navigate("/invoices");
+  const open = (record: "new" | InvoiceRecord, edit = false) => {
+    if (record === "new" && listBusinessId && listBusinessId !== activeBusinessId) {
+      ledger.rememberWorkspace({ ...ledger.workspaceSelection, businessId: listBusinessId });
+    }
+    ledger.navigate(record === "new" ? newInvoiceUrl() : invoiceDetailUrl(record.id, edit));
+  };
   async function confirmDiscard() {
     if (!draftToDiscard || discardPending) return;
     setDiscardPending(true);
@@ -134,7 +142,7 @@ export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, 
         {businessId && (!imported || entry) ? <EntryForm businessId={businessId} period={period} date={todayInIndia()}
           type={type} entry={entry} invoiceDetails={imported?.draft}
           savedPartyId={imported?.draft.client.customerId ?? imported?.draft.client.supplierId}
-          mode={imported ? "edit" : method === "quick" ? "quick" : "upload"} onSaved={back}
+          mode={imported ? "edit" : method === "quick" ? "quick" : "upload"}
           onCancel={imported ? back : () => setMethod(undefined)} /> :
           <p role="alert">The invoice or its business is unavailable.</p>}
       </section>
@@ -146,10 +154,9 @@ export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, 
     onPreferencesChange={onPreferencesChange} initial={active === "new" ? undefined : active} initialType={invoiceType}
     onBack={active === "new" ? () => setMethod(undefined) : back} onSave={(record, receipt, movements) => {
       onSave(record, receipt, movements);
-      setListBusinessId(record.businessId);
-      setDraftsOnly(record.status === "draft");
+      ledger.rememberWorkspace({ ...ledger.workspaceSelection, businessId: record.businessId });
       toast(record.status === "draft" ? "Invoice draft saved." : "Invoice saved.");
-      back();
+      ledger.navigate(record.status === "draft" ? "/invoices/drafts" : "/invoices");
     }} />;
 
   if (active?.status === "saved") return <>
@@ -185,7 +192,9 @@ export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, 
         {businesses.map((business) => <option key={business.id} value={business.id}>{business.name}</option>)}
       </select>
     </label>}
-    {!listBusinessId ? <section className="panel stack">
+    {listLedger.status === "loading" ? <p role="status">Loading invoices…</p>
+    : listLedger.status === "error" ? <p role="alert">Could not load invoices. <button type="button" onClick={listLedger.retry}>Retry</button></p>
+    : !listBusinessId ? <section className="panel stack">
       <p>Add a business registration to create an invoice.</p>
       <LedgerLink className="text-link" href={viewUrl("settings", "", "", "business")}>Add a business</LedgerLink>
     </section> : visible.length ? <>
@@ -285,6 +294,8 @@ function InvoiceEditor({ businesses, activeBusinessId, initial, initialType, pre
   const [item, setItem] = useState<InvoiceLine | null>(null);
   const [templateChoice, setTemplate] = useState<InvoiceTemplate | undefined>(initial?.template);
   const [businessId, setBusinessId] = useState(initial?.businessId ?? activeBusinessId);
+  const businessLedger = useBusinessLedger(businessId);
+  const saveDisabled = savingInvoice || businessLedger.status !== "ready";
   const [details, setDraft] = useState<Omit<InvoiceDraft, "business">>(() => initial?.draft ?? ({
     type: initialType, number: "", date: todayInIndia(), interstate: false, placeOfSupply: "", reverseCharge: false,
     client: emptyParty, lines: [],
@@ -328,7 +339,7 @@ function InvoiceEditor({ businesses, activeBusinessId, initial, initialType, pre
   }
 
   async function save(status: InvoiceRecord["status"]) {
-    if (!business || savingInvoice) return;
+    if (!business || savingInvoice || businessLedger.status !== "ready") return;
     if (status === "saved" && usedNumbers.has(draft.number.toUpperCase())) {
       toast("That invoice number is already in use for this business.", "error");
       goTo(0);
@@ -389,7 +400,7 @@ function InvoiceEditor({ businesses, activeBusinessId, initial, initialType, pre
         <button type="button" className="secondary button-with-icon" disabled={step === 0} onClick={() => goTo(step - 1)}>
           <ArrowLeft aria-hidden /> Previous
         </button>
-        {!editingSaved && <button type="button" className="secondary" disabled={savingInvoice} onClick={() => save("draft")}>Save draft</button>}
+        {!editingSaved && <button type="button" className="secondary" disabled={saveDisabled} onClick={() => save("draft")}>Save draft</button>}
         <button type="submit" className="button-with-icon">Next <ArrowRight aria-hidden /></button>
       </div>
       {step === 0 && <section className="panel stack" aria-label="Invoice information">
@@ -524,8 +535,8 @@ function InvoiceEditor({ businesses, activeBusinessId, initial, initialType, pre
       </section>}
       <div className="builder-footer invoice-step-actions">
         <button type="button" className="secondary button-with-icon" onClick={() => goTo(2)}><ArrowLeft aria-hidden /> Previous</button>
-        {!editingSaved && <button type="button" className="secondary" disabled={savingInvoice} onClick={() => save("draft")}>Save draft</button>}
-        <button type="button" disabled={savingInvoice} onClick={() => save("saved")}>
+        {!editingSaved && <button type="button" className="secondary" disabled={saveDisabled} onClick={() => save("draft")}>Save draft</button>}
+        <button type="button" disabled={saveDisabled} onClick={() => save("saved")}>
           <LoadingLabel pending={savingInvoice} label="Saving…">{editingSaved ? "Save changes" : "Save & post invoice"}</LoadingLabel>
         </button>
       </div>

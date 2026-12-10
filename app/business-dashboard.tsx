@@ -4,7 +4,7 @@ import { ArrowDownLeft, ArrowUpRight, ChartNoAxesCombined, ChevronRight, Clock3,
 import { formatInvoiceAmount, invoiceDefaults, invoiceDisplayDate, type InvoiceCurrency } from "@/features/invoices/domain/invoice";
 import type { PeriodKind } from "../lib/period";
 import type { Receivables } from "@/features/payments/receivables";
-import { invoiceSectionUrl, viewUrl } from "../lib/views";
+import { invoiceDetailUrl, newInvoiceUrl, viewUrl, outstandingPaymentsUrl, paymentRecordUrl } from "../lib/views";
 import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
 import { LedgerLink } from "./ledger-context";
 
@@ -26,8 +26,6 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
 }) {
 
   const url = (view: Parameters<typeof viewUrl>[0]) => viewUrl(view, businessId, month, undefined, period);
-  const invoiceUrl = invoiceSectionUrl("create", businessId, month, period);
-  const paymentsUrl = url("payments");
   const inPeriod = (date: string) => date >= start && date < end;
   const sales: Amounts = new Map();
   const purchases: Amounts = new Map();
@@ -47,7 +45,7 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
 
   const activity = invoices.filter((invoice) => inPeriod(invoice.date)).map((invoice) => ({
     id: invoice.id, date: invoice.date, title: `${invoice.type === "SALE" ? "Sale" : "Purchase"} · ${invoice.number}`,
-    party: invoice.customer, amount: formatInvoiceAmount(invoice.total, invoice.format), href: invoiceUrl,
+    party: invoice.customer, amount: formatInvoiceAmount(invoice.total, invoice.format), href: invoiceDetailUrl(invoice.id),
   }));
   for (const receipt of data.receipts) {
     if (!inPeriod(receipt.date)) continue;
@@ -64,17 +62,17 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
 
   return <>
     <nav className="business-dashboard-actions" aria-label="Quick actions">
-      <LedgerLink className="home-link dashboard-primary-action" href={invoiceUrl + "&startInvoice=new&invoiceType=SALE"}><ReceiptIndianRupee aria-hidden /> Record sale</LedgerLink>
-      <LedgerLink className="home-link secondary" href={invoiceUrl + "&startInvoice=new&invoiceType=PURCHASE"}><ShoppingBag aria-hidden /> Record purchase</LedgerLink>
-      <LedgerLink className="home-link secondary" href={invoiceUrl + "&startInvoice=new"}><FilePlus2 aria-hidden /> Create invoice</LedgerLink>
-      <LedgerLink className="home-link secondary" href={paymentsUrl + "&recordPayment=1"}><Wallet aria-hidden /> Record payment</LedgerLink>
+      <LedgerLink className="home-link dashboard-primary-action" href={newInvoiceUrl("SALE")}><ReceiptIndianRupee aria-hidden /> Record sale</LedgerLink>
+      <LedgerLink className="home-link secondary" href={newInvoiceUrl("PURCHASE")}><ShoppingBag aria-hidden /> Record purchase</LedgerLink>
+      <LedgerLink className="home-link secondary" href={newInvoiceUrl()}><FilePlus2 aria-hidden /> Create invoice</LedgerLink>
+      <LedgerLink className="home-link secondary" href={paymentRecordUrl()}><Wallet aria-hidden /> Record payment</LedgerLink>
     </nav>
     <div className="business-dashboard-balances">
       {([
         { title: "To receive", totals: receivable, type: "SALE", tone: "receive", Icon: ArrowDownLeft },
         { title: "To pay", totals: payable, type: "PURCHASE", tone: "pay", Icon: ArrowUpRight },
       ] as const).map(({ title, totals, type, tone, Icon }) => <LedgerLink key={type} className={`panel dashboard-balance dashboard-tone-${tone}`}
-        href={paymentsUrl + `&invoiceType=${type}&openOnly=1`}>
+        href={outstandingPaymentsUrl(type)}>
         <span className="action-icon"><Icon aria-hidden /></span>
         <span className="dashboard-balance-text">
           <span>{title}</span>
@@ -103,12 +101,12 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
       <section className="panel dashboard-attention dashboard-tone-attention">
         <h2><TriangleAlert aria-hidden /> Needs attention</h2>
         {(attention.length > 0 || draft) ? <ul className="dashboard-rows">
-          {attention.map((invoice) => <li key={invoice.id}><LedgerLink href={paymentsUrl + `&recordPayment=${encodeURIComponent(invoice.id)}`}>
+          {attention.map((invoice) => <li key={invoice.id}><LedgerLink href={paymentRecordUrl(invoice.id)}>
             <span><strong>{invoice.number}</strong><small>{invoice.customer}{invoice.paid > 0n && " · Partially paid"}</small></span>
             <span className="dashboard-row-amount">{formatInvoiceAmount(invoice.total - invoice.paid, invoice.format)}<small>{invoice.type === "SALE" ? "To receive" : "To pay"}</small></span>
             <ChevronRight aria-hidden />
           </LedgerLink></li>)}
-          {draft && <li><LedgerLink href={invoiceUrl + `&startInvoice=${encodeURIComponent(draft.id)}`}>
+          {draft && <li><LedgerLink href={invoiceDetailUrl(draft.id, true)}>
             <span><strong>{draft.draft.number || "Untitled invoice"}</strong><small>Draft</small></span>
             <span className="dashboard-row-amount">Continue draft</span><ChevronRight aria-hidden />
           </LedgerLink></li>}

@@ -43,19 +43,22 @@ export function toCachedEntry({ invoiceDocument, ...entry }: Omit<CachedEntry, "
 }
 
 export type CachedOpening = { businessId: string; month: string; igst: bigint; cgst: bigint; state: bigint };
+export type BusinessLedgerData = {
+  entries: CachedEntry[];
+  openings: CachedOpening[];
+  invoices: InvoiceRecord[];
+  receipts: Receipt[];
+  stockMovements: Movement[];
+  stockLevels: { businessId: string; itemId: string; reorderAtMilli: bigint }[];
+};
+
 export type LedgerSnapshot = {
   owner: LedgerProfile;
   expiresAt: number;
   businesses: BusinessDetails[];
   invoicePreferences: Record<string, InvoicePreferences>;
-  entries: CachedEntry[];
-  openings: CachedOpening[];
-  invoices: InvoiceRecord[];
   items: CatalogItem[];
   contacts: (DirectoryParty & { kind: TradingPartyKind })[];
-  receipts: Receipt[];
-  stockMovements: Movement[];
-  stockLevels: { businessId: string; itemId: string; reorderAtMilli: bigint }[];
 };
 
 export type LedgerChange =
@@ -73,4 +76,4 @@ export type LedgerChange =
   | { kind: "opening"; value: CachedOpening }
   | { kind: "profile"; value: Partial<Omit<LedgerProfile, "id">> };
 
-export type LedgerWrite = string | { change: LedgerChange; destination?: string };
+export type LedgerWrite = string | { change: LedgerChange; destination?: string; selection?: { businessId: string; month: string; period: import("./period").PeriodKind } };

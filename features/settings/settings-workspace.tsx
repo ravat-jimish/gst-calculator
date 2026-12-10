@@ -32,6 +32,7 @@ export function SettingsWorkspace({ query, business, businesses, month, period, 
   const detailId = query.details ?? "";
   const detail = businessSection && detailId ? ledger.businesses.get(detailId) : null;
   const securityHref = viewUrl("settings", business?.id, month, "security", period);
+  const securityItemHref = (security: SecurityItem) => securityHref + "/" + security;
   const securityItem = typeof query.security === "string" && Object.hasOwn(securityItems, query.security) ? query.security as SecurityItem : null;
   const email = user.email.endsWith(phoneOnlyEmailSuffix) ? "" : user.email;
   const verifiedPhone = user.phoneNumberVerified ? user.phoneNumber : null;
@@ -95,14 +96,14 @@ export function SettingsWorkspace({ query, business, businesses, month, period, 
           <h2>{securityItems[securityItem].title}</h2>
           {securityItem === "email" && <>
             {query.error && <p className="error form-intro" role="alert">This verification link is invalid or expired.</p>}
-            <EmailSecurity email={email} verified={user.emailVerified} returnTo={securityHref + "&security=email"} />
+            <EmailSecurity email={email} verified={user.emailVerified} returnTo={securityItemHref("email")} />
           </>}
           {securityItem === "phone" && (verifiedPhone
             ? <p>{verifiedPhone} <span className="muted">· Verified</span></p>
             : user.emailVerified
               ? <><p className="muted form-intro">Verify a mobile number to sign in to this account by phone.</p>
                 <PhoneForm link sandbox={phoneSandbox} onLinked={(phoneNumber) => ledger.commit({ kind: "profile", value: { phoneNumber, phoneNumberVerified: true } })} /></>
-              : <Link href={securityHref + "&security=email"} className="text-link">Verify your email to add phone sign-in</Link>)}
+              : <Link href={securityItemHref("email")} className="text-link">Verify your email to add phone sign-in</Link>)}
           {securityItem === "password" && <>
             {credential && <>
               <p className="muted form-intro">Use at least 8 characters. Changing your password signs out your other sessions.</p>
@@ -110,13 +111,13 @@ export function SettingsWorkspace({ query, business, businesses, month, period, 
             </>}
             {email && user.emailVerified
               ? <PasswordLink email={email} hasPassword={!!credential} />
-              : <Link href={securityHref + "&security=email"} className="text-link">Verify your email to receive a password link</Link>}
+              : <Link href={securityItemHref("email")} className="text-link">Verify your email to receive a password link</Link>}
           </>}
         </section> : <nav aria-label="Security options" className="panel security-list">
           <ul className="registration-list">
             {(Object.entries(securityItems) as [SecurityItem, typeof securityItems[SecurityItem]][]).map(([item, { title, Icon }]) =>
               <li key={item}>
-                <Link href={securityHref + "&security=" + item} className="security-row">
+                <Link href={securityItemHref(item)} className="security-row">
                   <span className="action-icon"><Icon aria-hidden /></span>
                   <span><strong>{title}</strong><small>{securityStatus[item]}</small></span>
                 </Link>
