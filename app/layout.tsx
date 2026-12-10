@@ -8,6 +8,7 @@ import { InstallProvider } from "@/features/pwa/install";
 import { ToastProvider } from "./toast";
 import "./theme.css";
 import "./style.css";
+import "./workspace-loader.css";
 import "@/features/inventory/barcodes/barcode.css";
 
 const manrope = localFont({ src: "./fonts/manrope-latin.woff2", weight: "200 800", display: "swap", variable: "--font-manrope" });

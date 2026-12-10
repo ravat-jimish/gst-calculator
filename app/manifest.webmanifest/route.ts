@@ -11,7 +11,7 @@ const manifest: MetadataRoute.Manifest = {
   scope: appPath("/"),
   start_url: appPath("/"),
   display: "standalone",
-  background_color: palette.ivory,
+  background_color: palette.forest,
   theme_color: palette.forest,
   icons: [
     { src: appPath("/app-icon-192.png"), sizes: "192x192", type: "image/png", purpose: "any" },
