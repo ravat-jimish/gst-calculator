@@ -19,6 +19,7 @@ async function recordLegalAcceptance(userId: string, method: "email_signup" | "e
 }
 
 export const auth = betterAuth({
+  appName: "ArthDesk",
   basePath: authBasePath,
   baseURL: process.env.BETTER_AUTH_URL ? new URL(process.env.BETTER_AUTH_URL).origin : undefined,
   trustedOrigins: trustedAuthOrigins,
@@ -108,7 +109,7 @@ export const auth = betterAuth({
     requireVerification: true,
     signUpOnVerification: {
       getTempEmail: () => randomUUID() + phoneOnlyEmailSuffix,
-      getTempName: () => "GST Ledger user",
+      getTempName: () => "ArthDesk user",
     },
   }), emailOTP({
     expiresIn: 600,

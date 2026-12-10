@@ -1,43 +1,84 @@
-.barcode-workspace { display: grid; gap: .5rem; min-width: 0; }
-.barcode-workspace .panel { padding: .75rem; }
-.barcode-workspace .stack { gap: .5rem; }
-.barcode-workspace .panel > h2 { margin: 0; font-weight: 600; }
-.barcode-workspace label { gap: .25rem; }
-.barcode-workspace button { min-height: 2.25rem; padding-block: .25rem; }
+.barcode-workspace {
+  display: grid;
+  grid-template-areas: "manage" "design" "print";
+  gap: .75rem;
+  min-width: 0;
+}
+.barcode-manage-panel { grid-area: manage; }
+.barcode-design-panel { grid-area: design; }
+.barcode-print-panel { grid-area: print; }
+.barcode-workspace .panel { min-width: 0; padding: .75rem; }
+.barcode-workspace .stack { gap: .625rem; }
+.barcode-workspace .panel > h2 { margin: 0; font-size: 1rem; }
+.barcode-workspace label { gap: .25rem; font-size: .8125rem; }
+.barcode-workspace button { min-height: 2.375rem; padding: .375rem .5rem; font-size: .8125rem; }
 .barcode-workspace :is(select, input:not([type="checkbox"])) {
-  min-height: 2rem;
-  padding-block: .125rem;
-  padding-inline-start: .5rem;
-  line-height: 1.25;
+  min-height: 2.375rem;
+  padding-block: .25rem;
 }
-.barcode-workspace input:not([type="checkbox"]) { padding-inline-end: .5rem; }
-.barcode-workspace .barcode-entry-row button { min-height: 2rem; padding: .125rem .5rem; }
-.barcode-workspace .icon-button { width: 2.25rem; height: 2.25rem; padding: 0; }
-.barcode-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: .5rem; }
+.barcode-workspace .icon-button { width: 2.5rem; height: 2.5rem; padding: 0; }
+.barcode-workspace button svg { width: 1rem; height: 1rem; }
+
+.barcode-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  gap: .5rem;
+}
 .barcode-fields :is(input, select) { min-width: 0; width: 100%; }
-.barcode-editor { display: grid; gap: .5rem; }
-.barcode-preview { display: grid; place-items: center; min-width: 0; background: var(--primary-light); border-radius: var(--radius); padding: .5rem; }
-.barcode-preview > .barcode-artwork { display: block; width: min(100%, 32rem); height: auto; max-height: 17rem; touch-action: none; user-select: none; }
-
-.barcode-settings, .barcode-manage-fields { display: grid; gap: .5rem; align-content: start; min-width: 0; }
-.barcode-entry-row { display: flex; gap: .25rem; min-width: 0; }
+.barcode-editor, .barcode-manage-fields { display: grid; gap: .625rem; align-content: start; min-width: 0; }
+.barcode-entry-row { display: flex; gap: .375rem; min-width: 0; }
 .barcode-entry-row input { flex: 1; min-width: 0; }
-.barcode-preview-actions { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
-.barcode-preview[hidden] { display: none; }
-.barcode-preview > .barcode-sheet { max-height: 25rem; }
-@media (min-width: 38rem) {
-  .barcode-manage-fields { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: end; }
-  .barcode-manage-fields > .barcode-item-search { grid-column: 1 / -1; }
+.barcode-segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
 }
-@media (min-width: 64rem) {
-  .barcode-workspace { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; }
-  .barcode-workspace :is(select, input:not([type="checkbox"])), .barcode-workspace .barcode-entry-row button { min-height: 1.875rem; }
+.barcode-segmented button[aria-pressed="true"] {
+  background: var(--sidebar);
+  color: var(--sidebar-accent);
+  border-color: var(--sidebar);
+}
+.barcode-preview-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .375rem; }
+.barcode-preview-actions > .icon-button { margin-inline-start: auto; }
+.barcode-preview-actions > .icon-button[aria-pressed="true"] {
+  background: var(--selected-surface);
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
-.barcode-preview-actions > .icon-button[aria-pressed="true"] { background: var(--primary); color: white; }
-
-
+.barcode-paint-tools, .barcode-object-controls {
+  padding: .625rem;
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+}
+.barcode-paint-tools { flex-wrap: wrap; background: var(--surface-subtle); }
+.barcode-preview {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 7rem;
+  padding: .625rem;
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  background: var(--surface-subtle);
+}
 .barcode-fabric-host { display: grid; justify-items: center; width: 100%; min-width: 0; }
+.barcode-fabric-host > div { box-shadow: 0 1px 4px var(--shadow); }
+.barcode-sheet { display: block; height: auto; box-shadow: 0 1px 4px var(--shadow); }
+.barcode-sheet-caption { text-align: center; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.barcode-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .375rem;
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.barcode-print-note { font-size: .8125rem; }
+.barcode-print-actions { display: flex; justify-content: flex-end; }
+.barcode-feedback { padding: .375rem .5rem; border-radius: .5rem; background: var(--gold-light); font-size: .8125rem; }
+.barcode-feedback.error { background: var(--danger-light); }
 
 .barcode-item-search { position: relative; }
 .barcode-item-results {
@@ -46,12 +87,26 @@
   z-index: 3;
   margin-top: .25rem;
   border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
-  border-radius: var(--radius);
+  border-radius: .65rem;
   background: var(--surface);
-  box-shadow: 0 4px 12px rgb(24 40 68 / 14%);
+  box-shadow: 0 4px 12px var(--shadow);
   overflow: hidden;
 }
 .barcode-item-results ul { list-style: none; padding: 0; margin: 0; }
 .barcode-item-results li { display: grid; gap: .125rem; padding: .375rem .625rem; cursor: pointer; overflow-wrap: anywhere; font-size: .875rem; }
-.barcode-item-results li:is(:hover, [aria-selected="true"]) { background: var(--primary-light); }
+.barcode-item-results li:hover { background: var(--neutral-highlight); }
+.barcode-item-results li[aria-selected="true"] { background: var(--selected-surface); }
 .barcode-item-results p { padding: .375rem .625rem; }
+
+@media (min-width: 38rem) {
+  .barcode-manage-fields { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: end; }
+  .barcode-manage-fields > .barcode-item-search { grid-column: 1 / -1; }
+}
+@media (min-width: 64rem) {
+  .barcode-workspace {
+    grid-template-areas: "manage design" "print design";
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+  }
+}

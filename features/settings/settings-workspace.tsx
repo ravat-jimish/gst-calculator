@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, CircleUserRound, Eye, KeyRound, Mail, Pencil, Plus, Shield, Smartphone } from "lucide-react";
+import { ArrowLeft, Building2, ChevronDown, ChevronRight, CircleUserRound, Eye, KeyRound, Mail, Pencil, Plus, Shield, Smartphone } from "lucide-react";
 import { LedgerLink as Link, useLedger } from "@/app/ledger-context";
 import { BusinessForm } from "./business-form";
 import { phoneOnlyEmailSuffix } from "@/lib/phone";
@@ -41,88 +41,96 @@ export function SettingsWorkspace({ query, business, businesses, month, period, 
   const businessListHref = viewUrl("settings", business?.id, month, "business", period);
   const detailHref = (id: string, edit = false) => businessDetailsUrl(id, business?.id ?? "", month, edit, period);
 
-  return <div className="settings-layout">
-        <nav className="settings-nav" aria-label="Settings sections">
-          {(Object.keys(settingsLabels) as SettingsSection[]).map((section) => {
-            const Icon = settingsIcons[section];
-            return <Link key={section} className="nav-link" aria-current={settingsSection === section ? "page" : undefined}
-              href={viewUrl("settings", business?.id, month, section, period)}>
-              <Icon aria-hidden /> {settingsLabels[section]}
-            </Link>;
-          })}
-        </nav>
-        {profile && <ProfilePanel profile={{
-          ...profile, email: profile.email.endsWith(phoneOnlyEmailSuffix) ? "" : profile.email,
-        }} />}
-        {businessSection && detailId && <section className="panel">
-          <Link href={businessListHref} className="text-link">Back to businesses</Link>
-          <div className="section-heading business-detail-heading">
-            <h2>{detail && query.edit === "1" ? "Edit business" : "Business details"}</h2>
-            {detail && query.edit !== "1" && <Link className="icon-button profile-button" href={detailHref(detail.id, true)}
-              aria-label="Edit business" title="Edit business"><Pencil aria-hidden /></Link>}
+  return <section className="settings-workspace">
+    <header className="builder-heading"><h1>Settings</h1></header>
+    <div className="settings-layout">
+      <nav className="settings-nav" aria-label="Settings sections">
+        {(Object.keys(settingsLabels) as SettingsSection[]).map((section) => {
+          const Icon = settingsIcons[section];
+          return <Link key={section} className="nav-link" aria-current={settingsSection === section ? "page" : undefined}
+            href={viewUrl("settings", business?.id, month, section, period)}>
+            <Icon aria-hidden /> {settingsLabels[section]}
+          </Link>;
+        })}
+      </nav>
+      {profile && <ProfilePanel profile={{
+        ...profile, email: profile.email.endsWith(phoneOnlyEmailSuffix) ? "" : profile.email,
+      }} />}
+      {businessSection && detailId && <section className="panel settings-panel">
+        <Link href={businessListHref} className="text-link settings-back"><ArrowLeft aria-hidden /> Businesses</Link>
+        <div className="section-heading settings-panel-heading">
+          <h2>{detail && query.edit === "1" ? "Edit business" : "Business details"}</h2>
+          {detail && query.edit !== "1" && <Link className="icon-button profile-button" href={detailHref(detail.id, true)}
+            aria-label="Edit business" title="Edit business"><Pencil aria-hidden /></Link>}
+        </div>
+        {!detail ? <p className="muted">This business is unavailable.</p> : query.edit === "1"
+          ? <BusinessForm key={detail.id} month={month} period={period} fromSettings activeBusinessId={business?.id}
+            business={detail} cancelHref={detailHref(detail.id)} />
+          : <dl className="profile-details">
+            <div><dt>Business name</dt><dd>{detail.name}</dd></div>
+            <div><dt>GSTIN</dt><dd>{detail.gstin}</dd></div>
+            <div><dt>Owner or contact name</dt><dd>{detail.ownerName || "Not added"}</dd></div>
+            <div><dt>Business address</dt><dd className="business-address">{detail.address || "Not added"}</dd></div>
+            <div><dt>Business type</dt><dd>{detail.constitution || "Not added"}</dd></div>
+          </dl>}
+      </section>}
+      {businessSection && !detailId && <section className="panel settings-panel business-panel">
+        <h2>GST registrations</h2>
+        {businesses.length > 0 && <ul className="registration-list">
+          {businesses.map((item) => <li key={item.id}>
+            <span className="settings-row-icon"><Building2 aria-hidden /></span>
+            <div className="settings-registration-name"><strong>{item.name}</strong><span>{item.gstin}</span></div>
+            {item.id === business?.id && <span className="settings-current-business">Active</span>}
+            <Link className="icon-button view-business" href={detailHref(item.id)}
+              aria-label={`View details for ${item.name}`} title="View business details"><Eye aria-hidden /></Link>
+          </li>)}
+        </ul>}
+        <details key={business?.id ?? "first-business"} className="add-business">
+          <summary className="home-link">
+            <Plus aria-hidden /> Add a business <ChevronDown className="dropdown-chevron" aria-hidden />
+          </summary>
+          <div className="add-business-form">
+            <BusinessForm month={month} period={period} fromSettings />
           </div>
-          {!detail ? <p className="muted">This business is unavailable.</p> : query.edit === "1"
-            ? <BusinessForm key={detail.id} month={month} period={period} fromSettings activeBusinessId={business?.id}
-              business={detail} cancelHref={detailHref(detail.id)} />
-            : <dl className="profile-details">
-              <div><dt>Business name</dt><dd>{detail.name}</dd></div>
-              <div><dt>GSTIN</dt><dd>{detail.gstin}</dd></div>
-              <div><dt>Owner or contact name</dt><dd>{detail.ownerName || "Not added"}</dd></div>
-              <div><dt>Business address</dt><dd className="business-address">{detail.address || "Not added"}</dd></div>
-              <div><dt>Business type</dt><dd>{detail.constitution || "Not added"}</dd></div>
-            </dl>}
-        </section>}
-        {businessSection && !detailId && <section className="panel business-panel">
-          <h2>GST registrations</h2>
-          {businesses.length > 0 && <ul className="registration-list">
-            {businesses.map((item) => <li key={item.id}>
-              <Building2 aria-hidden /><div><strong>{item.name}</strong><span>{item.gstin}</span></div>
-              <Link className="icon-button view-business" href={detailHref(item.id)}
-                aria-label={`View details for ${item.name}`} title="View business details"><Eye aria-hidden /></Link>
-            </li>)}
-          </ul>}
-          <details key={business?.id ?? "first-business"} className="add-business">
-            <summary className="icon-button" aria-label="Add a business" title="Add a business">
-              <Plus aria-hidden />
-            </summary>
-            <div className="add-business-form">
-              <h3>Add a business</h3>
-              <BusinessForm month={month} period={period} fromSettings />
-            </div>
-          </details>
-        </section>}
-        {settingsSection === "security" && (securityItem ? <section className="panel security-detail">
-          <Link href={securityHref} className="secondary home-link">Back to Security</Link>
-          <h2>{securityItems[securityItem].title}</h2>
-          {securityItem === "email" && <>
-            {query.error && <p className="error form-intro" role="alert">This verification link is invalid or expired.</p>}
-            <EmailSecurity email={email} verified={user.emailVerified} returnTo={securityItemHref("email")} />
+        </details>
+      </section>}
+      {settingsSection === "security" && (securityItem ? <section className="panel settings-panel security-detail">
+        <Link href={securityHref} className="text-link settings-back"><ArrowLeft aria-hidden /> Security</Link>
+        <h2>{securityItems[securityItem].title}</h2>
+        {securityItem === "email" && <>
+          {query.error && <p className="error form-intro" role="alert">This verification link is invalid or expired.</p>}
+          <EmailSecurity email={email} verified={user.emailVerified} returnTo={securityItemHref("email")} />
+        </>}
+        {securityItem === "phone" && (verifiedPhone
+          ? <p>{verifiedPhone} <span className="muted">· Verified</span></p>
+          : user.emailVerified
+            ? <><p className="muted form-intro">Verify a mobile number to sign in to this account by phone.</p>
+              <PhoneForm link sandbox={phoneSandbox} onLinked={(phoneNumber) => ledger.commit({ kind: "profile", value: { phoneNumber, phoneNumberVerified: true } })} /></>
+            : <Link href={securityItemHref("email")} className="text-link">Verify your email to add phone sign-in</Link>)}
+        {securityItem === "password" && <>
+          {credential && <>
+            <p className="muted form-intro">Use at least 8 characters. Changing your password signs out your other sessions.</p>
+            <PasswordForm />
           </>}
-          {securityItem === "phone" && (verifiedPhone
-            ? <p>{verifiedPhone} <span className="muted">· Verified</span></p>
-            : user.emailVerified
-              ? <><p className="muted form-intro">Verify a mobile number to sign in to this account by phone.</p>
-                <PhoneForm link sandbox={phoneSandbox} onLinked={(phoneNumber) => ledger.commit({ kind: "profile", value: { phoneNumber, phoneNumberVerified: true } })} /></>
-              : <Link href={securityItemHref("email")} className="text-link">Verify your email to add phone sign-in</Link>)}
-          {securityItem === "password" && <>
-            {credential && <>
-              <p className="muted form-intro">Use at least 8 characters. Changing your password signs out your other sessions.</p>
-              <PasswordForm />
-            </>}
-            {email && user.emailVerified
-              ? <PasswordLink email={email} hasPassword={!!credential} />
-              : <Link href={securityItemHref("email")} className="text-link">Verify your email to receive a password link</Link>}
-          </>}
-        </section> : <nav aria-label="Security options" className="panel security-list">
+          {email && user.emailVerified
+            ? <PasswordLink email={email} hasPassword={!!credential} />
+            : <Link href={securityItemHref("email")} className="text-link">Verify your email to receive a password link</Link>}
+        </>}
+      </section> : <section className="panel settings-panel">
+        <h2>Security</h2>
+        <nav aria-label="Security options" className="security-list">
           <ul className="registration-list">
             {(Object.entries(securityItems) as [SecurityItem, typeof securityItems[SecurityItem]][]).map(([item, { title, Icon }]) =>
               <li key={item}>
                 <Link href={securityItemHref(item)} className="security-row">
-                  <span className="action-icon"><Icon aria-hidden /></span>
+                  <span className="settings-row-icon"><Icon aria-hidden /></span>
                   <span><strong>{title}</strong><small>{securityStatus[item]}</small></span>
+                  <ChevronRight className="security-row-arrow" aria-hidden />
                 </Link>
               </li>)}
           </ul>
-        </nav>)}
-      </div>;
+        </nav>
+      </section>)}
+    </div>
+  </section>;
 }

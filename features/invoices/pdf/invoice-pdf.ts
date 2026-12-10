@@ -1,9 +1,10 @@
+import { palette } from "@/lib/palette";
 import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
 import { calculateInvoice, formatInvoiceAmount, invoiceAccent, invoiceDecimal, invoiceDisplayDate, invoiceParties, invoiceTotalRows, type InvoiceDraft, type InvoiceParty, type InvoiceTemplate } from "@/features/invoices/domain/invoice";
-const ink = "#182339";
-const muted = "#52617a";
-const rule = "#dbe3ee";
+const ink = palette.carbon;
+const muted = palette.secondaryInk;
+const rule = palette.border;
 
 export function buildInvoicePdf(draft: InvoiceDraft, template: InvoiceTemplate) {
   const pdf = new jsPDF({ format: draft.format?.paper ?? "a4", compress: true });
@@ -20,7 +21,7 @@ export function buildInvoicePdf(draft: InvoiceDraft, template: InvoiceTemplate) 
   const date = invoiceDisplayDate(draft.date);
   pdf.setProperties({ title: title + " " + draft.number });
 
-  const font = (size: number, color = ink, bold = false) => {
+  const font = (size: number, color: string = ink, bold = false) => {
     pdf.setFont("helvetica", bold ? "bold" : "normal").setFontSize(size).setTextColor(color);
   };
   const write = (value: string, x: number, y: number, width: number, spacing: number) => {
@@ -73,7 +74,7 @@ export function buildInvoicePdf(draft: InvoiceDraft, template: InvoiceTemplate) 
       line.description, line.hsn || "-", line.quantity + " " + line.unit, amount(invoiceDecimal(line.price) ?? 0n),
       line.rate + "%", amount(line.taxablePaise), amount(line.totalPaise),
     ]),
-    headStyles: { fillColor: template === "minimal" ? "#ffffff" : template === "modern" ? "#edf2ff" : "#f0f3f7", textColor: ink, lineColor: rule, lineWidth: { bottom: .3 } },
+    headStyles: { fillColor: template === "minimal" ? palette.white : template === "modern" ? palette.sage : palette.background, textColor: ink, lineColor: rule, lineWidth: { bottom: .3 } },
     bodyStyles: { lineColor: rule, lineWidth: { bottom: .2 } },
     styles: { textColor: ink, fontSize: 9, cellPadding: { top: 3, bottom: 3, left: 2, right: 2 }, overflow: "linebreak" },
     columnStyles: { 0: { cellWidth: 48 * columnScale }, 1: { cellWidth: 19 * columnScale }, 2: { cellWidth: 23 * columnScale }, 3: { cellWidth: 22 * columnScale }, 4: { cellWidth: 13 * columnScale }, 5: { cellWidth: 24 * columnScale }, 6: { cellWidth: 25 * columnScale } },
@@ -99,10 +100,11 @@ export function buildInvoicePdf(draft: InvoiceDraft, template: InvoiceTemplate) 
     pdf.text(amount(value), right, y, { align: "right" });
     y += 6;
   }
+  pdf.setFillColor(palette.ivory).roundedRect(summaryX - 3, y + 1, right - summaryX + 3, 11, 1.5, 1.5, "F");
   pdf.setDrawColor(accent).setLineWidth(.4).line(summaryX, y, right, y);
-  font(12, accent, true);
+  font(12, ink, true);
   pdf.text("Invoice total", summaryX, y + 8);
-  pdf.text(currency + " " + amount(totals.total), right, y + 8, { align: "right" });
+  pdf.text(currency + " " + amount(totals.total), right - 3, y + 8, { align: "right" });
 
   const note = draft.notes?.trim();
   if (note) {

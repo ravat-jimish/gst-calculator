@@ -2,8 +2,8 @@
 
 import { useToast } from "./toast";
 
-import { Building2, ChartNoAxesCombined, ChevronDown, CircleUserRound, FilePlus2, FileText, LayoutDashboard, Menu, Package, Printer, ReceiptIndianRupee, Wallet, Settings, UsersRound, X } from "lucide-react";
-import Image from "next/image";
+import { Building2, ChartNoAxesCombined, ChevronDown, CircleUserRound, FilePlus2, FileText, LayoutDashboard, Menu, Package, Printer, ReceiptIndianRupee, ShieldCheck, Wallet, Settings, UsersRound, X } from "lucide-react";
+import { BrandMark } from "./brand-mark";
 import PublicLink from "next/link";
 import { LedgerLink as Link, useLedger } from "./ledger-context";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -11,7 +11,6 @@ import type { PeriodKind } from "../lib/period";
 import { invoiceSectionLabels, invoiceSectionUrl, viewUrl, workspacePath, type InvoiceSection, type SettingsSection, type View } from "../lib/views";
 import { SignOut } from "./forms";
 import { privacyPath, termsPath } from "../lib/legal";
-import { appPath } from "../lib/app-path";
 import { version } from "../package.json";
 
 
@@ -22,8 +21,8 @@ type Business = { id: string; name: string; gstin: string };
 
 export function Brand() {
   return <span className="brand">
-    <Image src={appPath("/gst-ledger-icon.webp")} width={36} height={36} alt="" unoptimized />
-    <span>GST <span className="brand-accent">Ledger</span></span>
+    <BrandMark />
+    <span>Arth<span className="brand-accent">Desk</span></span>
   </span>;
 }
 
@@ -62,9 +61,8 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
         </div>}
         {business ? <div className="business-switch">
           <Building2 aria-hidden />
-          <div>
-            <label htmlFor={`${surface}-business`}>Active business</label>
-            <select id={`${surface}-business`} value={business.id} onChange={(event) => {
+          <div className="business-switch-details">
+            <select aria-label="Active business" aria-describedby={`${surface}-business-gstin`} value={business.id} onChange={(event) => {
               const destination = workspacePath(view, settingsSection, invoiceSection);
               if (destination) {
                 rememberWorkspace({ businessId: event.target.value, month, period });
@@ -78,12 +76,12 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
             }}>
               {businesses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
-            <span className="gstin">{business.gstin}</span>
+            <span className="business-switch-gstin" id={`${surface}-business-gstin`}>{business.gstin}</span>
           </div>
         </div> : <Link className="nav-link" href={viewUrl("settings", "", month, "business", period)} onClick={() => drawer.current?.close()}>
           <Building2 aria-hidden /> Add a business
         </Link>}
-        <nav aria-label="Main navigation">
+        <nav className="drawer-nav" aria-label="Main navigation">
           <Link className="nav-link" aria-current={view === "dashboard" ? "page" : undefined}
             href={viewUrl("dashboard", business?.id, month, undefined, period)} onClick={closeDrawer}>
             <LayoutDashboard aria-hidden /> Dashboard
@@ -130,12 +128,11 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
           </Link>
         </nav>
         <footer className="drawer-footer">
-          <nav className="legal-links" aria-label="Legal documents">
-            <PublicLink href={privacyPath} onClick={() => drawer.current?.close()}>Privacy Policy</PublicLink>
-            <span aria-hidden="true">·</span>
-            <PublicLink href={termsPath} onClick={() => drawer.current?.close()}>Terms and Conditions</PublicLink>
+          <nav className="drawer-legal-links" aria-label="Legal documents">
+            <PublicLink href={privacyPath} onClick={closeDrawer}><ShieldCheck aria-hidden /> Privacy Policy</PublicLink>
+            <PublicLink href={termsPath} onClick={closeDrawer}><FileText aria-hidden /> Terms and Conditions</PublicLink>
           </nav>
-          <small>Version {version}</small>
+          <small className="drawer-version">Version {version}</small>
         </footer>
       </div>
   );
@@ -144,7 +141,7 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
     <header className="topbar workspace-topbar">
       <div className="container bar-content">
         <div className="header-group">
-          <button type="button" className="icon-button mobile-menu-toggle" aria-label="Open menu" aria-haspopup="dialog"
+          <button type="button" className="icon-button mobile-menu-toggle" aria-label="Open menu" aria-haspopup="dialog" aria-controls="workspace-menu"
             onClick={() => {
               setInvoiceExpanded(invoiceActive);
               drawer.current?.showModal();
@@ -159,7 +156,7 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
       </div>
     </header>
     <aside className="desktop-sidebar" aria-label="Sidebar">{navigation("sidebar")}</aside>
-    <dialog ref={drawer} className="drawer" aria-labelledby="drawer-title"
+    <dialog id="workspace-menu" ref={drawer} className="drawer" aria-labelledby="drawer-title"
       onClick={(event) => { if (event.target === event.currentTarget) closeDrawer(); }}>
       {navigation("drawer")}
     </dialog>

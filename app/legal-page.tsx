@@ -1,23 +1,39 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { legalRevision, privacyPath, termsPath } from "../lib/legal";
+import { Brand } from "./shell";
+import { brandStoryPath, legalRevision, privacyPath, termsPath } from "../lib/legal";
 
-export function LegalPage({ title, children }: { title: string; children: ReactNode }) {
-  return <main className="container legal-page">
-    <Link className="text-link" href="/">GST Ledger</Link>
-    <article className="panel legal-document">
-      <header><h1>{title}</h1><p className="muted">Effective <time dateTime={legalRevision}>2 December 2026</time></p></header>
-      {children}
-    </article>
-    <nav className="legal-links" aria-label="Legal documents">
-      <Link href={privacyPath}>Privacy Policy</Link>
-      <Link href={termsPath}>Terms and Conditions</Link>
-    </nav>
-  </main>;
+export function LegalPage({ title, currentPath, children }: {
+  title: string;
+  currentPath: typeof privacyPath | typeof termsPath | typeof brandStoryPath;
+  children: ReactNode;
+}) {
+  return <>
+    <header className="legal-brandbar">
+      <div className="container legal-brandbar-content">
+        <Link className="brand-link" href="/"><Brand /></Link>
+      </div>
+    </header>
+    <main className="container legal-page">
+      <nav className="panel legal-links legal-page-nav" aria-label="About ArthDesk">
+        <Link href={privacyPath} aria-current={currentPath === privacyPath ? "page" : undefined}>Privacy Policy</Link>
+        <Link href={termsPath} aria-current={currentPath === termsPath ? "page" : undefined}>Terms and Conditions</Link>
+        <Link href={brandStoryPath} aria-current={currentPath === brandStoryPath ? "page" : undefined}>Brand Story</Link>
+      </nav>
+      <article className="panel legal-document">
+        <header className="legal-document-heading">
+          <h1>{title}</h1>
+          {currentPath !== brandStoryPath &&
+            <p className="legal-effective-date">Effective <time dateTime={legalRevision}>2 December 2026</time></p>}
+        </header>
+        {children}
+      </article>
+    </main>
+  </>;
 }
 
 export function LegalContact() {
   const email = process.env.LEGAL_CONTACT_EMAIL;
-  return email ? <>Email <a href={`mailto:${email}`}>{email}</a> to contact the GST Ledger operator.</>
-    : <>Contact the GST Ledger operator who provided your access.</>;
+  return email ? <>Email <a href={`mailto:${email}`}>{email}</a> to contact the ArthDesk operator.</>
+    : <>Contact the ArthDesk operator who provided your access.</>;
 }

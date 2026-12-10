@@ -21,7 +21,7 @@ export function BusinessForm({ month, period, fromSettings = false, activeBusine
     month, period, fromSettings, activeBusinessId, editingId: business?.id,
   }), business ? "Business updated." : "Business added.");
   return (
-    <form action={action} className="stack" onSubmit={(event) => {
+    <form action={action} className={fromSettings ? "stack settings-form" : "stack"} onSubmit={(event) => {
       event.preventDefault();
       if (pending) return;
       const values = new FormData(event.currentTarget);

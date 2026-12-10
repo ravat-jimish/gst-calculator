@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { deleteTradingParty, saveTradingParty, type DirectoryParty, type TradingPartyKind } from "./trading-party-actions";
 import { useLedger } from "@/app/ledger-context";
@@ -23,39 +23,60 @@ export function TradingDirectory({ kind }: { kind: TradingPartyKind }) {
     [name, gstin, address].some((value) => value.toLowerCase().includes(query)))
     .sort((a, b) => a.name.localeCompare(b.name));
 
+  const contactActions = (contact: DirectoryParty) => <div className="invoice-list-actions directory-row-actions">
+    <button type="button" className="icon-button" aria-label={`Edit ${contact.name}`} title={`Edit ${label.toLowerCase()}`}
+      onClick={() => setDialog({ mode: "edit", contact })}><Pencil aria-hidden /></button>
+    <button type="button" className="icon-button directory-delete" aria-label={`Delete ${contact.name}`} title={`Delete ${label.toLowerCase()}`}
+      onClick={() => setDialog({ mode: "delete", contact })}><Trash2 aria-hidden /></button>
+  </div>;
+
   return <>
-    <header className="builder-heading item-catalog-heading">
+    <header className="builder-heading invoice-index-heading">
       <h1>{label}s</h1>
-      {contacts.size > 0 && <input className="item-catalog-search" type="search"
-        aria-label={`Search ${plural}`} placeholder="Search by name, GSTIN, or address"
-        value={search} onChange={(event) => setSearch(event.target.value)} />}
-      <button type="button" className="button-with-icon" onClick={() => setDialog({ mode: "add" })}>
-        <Plus aria-hidden /> Add {label.toLowerCase()}
-      </button>
+      <div className="invoice-index-tools directory-tools">
+        {contacts.size > 0 && <label className="invoice-index-search">
+          <span className="visually-hidden">Search {plural}</span>
+          <Search aria-hidden />
+          <input type="search" placeholder="Name, GSTIN, or address"
+            value={search} onChange={(event) => setSearch(event.target.value)} />
+        </label>}
+        <button type="button" className="button-with-icon" onClick={() => setDialog({ mode: "add" })}>
+          <Plus aria-hidden /> Add {label.toLowerCase()}
+        </button>
+      </div>
     </header>
     {orderedContacts.length ? <>
-      <div className="supplier-list-head" aria-hidden="true">
-        <span>{label}</span><span>GSTIN</span><span>Address</span><span>Actions</span>
-      </div>
-      <ul className="invoice-records supplier-directory">
-      {orderedContacts.map((contact) => <li className="panel supplier-card" key={contact.id}>
-        <div className="builder-heading">
-          <h2>{contact.name}</h2>
-          <div className="invoice-list-actions">
-            <button type="button" className="icon-button" aria-label={`Edit ${contact.name}`}
-              onClick={() => setDialog({ mode: "edit", contact })}><Pencil aria-hidden /></button>
-            <button type="button" className="icon-button" aria-label={`Delete ${contact.name}`}
-              onClick={() => setDialog({ mode: "delete", contact })}><Trash2 aria-hidden /></button>
+      <ul className="invoice-records invoice-mobile-records" aria-label={`${label} directory`}>
+        {orderedContacts.map((contact) => <li className="panel directory-card" key={contact.id}>
+          <div className="directory-card-heading">
+            <h2>{contact.name}</h2>
+            {contactActions(contact)}
           </div>
-        </div>
-        <dl className="builder-business-details">
-          <div><dt>GSTIN</dt><dd>{contact.gstin || "—"}</dd></div>
-          <div><dt>Address</dt><dd className="invoice-address">{contact.address || "—"}</dd></div>
-        </dl>
-      </li>)}
+          <dl className="directory-details">
+            <div><dt>GSTIN</dt><dd className="directory-gstin">{contact.gstin || "—"}</dd></div>
+            <div><dt>Address</dt><dd className="invoice-address">{contact.address || "—"}</dd></div>
+          </dl>
+        </li>)}
       </ul>
-    </> : <p className="panel muted" role="status">{contacts.size ? `No ${plural} match your search.` :
-      `Add your first ${label.toLowerCase()}. Your ${plural} are shared across your businesses.`}</p>}
+      <div className="invoice-table-scroll" role="region" aria-label={`${label} directory`} tabIndex={0}>
+        <table className="invoice-table invoice-index-table directory-table">
+          <thead><tr>
+            <th scope="col">{label}</th><th scope="col">GSTIN</th><th scope="col">Address</th><th scope="col">Actions</th>
+          </tr></thead>
+          <tbody>{orderedContacts.map((contact) => <tr key={contact.id}>
+            <th scope="row">{contact.name}</th>
+            <td className="directory-gstin">{contact.gstin || "—"}</td>
+            <td className="invoice-address">{contact.address || "—"}</td>
+            <td>{contactActions(contact)}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </> : contacts.size ? <div className="panel invoice-index-state">
+      <p role="status">No {plural} match your search.</p>
+      <button type="button" className="text-button" onClick={() => setSearch("")}>Clear search</button>
+    </div> : <p className="panel invoice-index-state muted" role="status">
+      Add your first {label.toLowerCase()}. Your {plural} are shared across your businesses.
+    </p>}
     {dialog && <DirectoryEditor kind={kind} label={label.toLowerCase()} dialog={dialog} onClose={() => setDialog(undefined)} onSave={(contact) => {
       commit({ kind: "contact", directory: kind, value: contact });
       toast(dialog.mode === "add" ? `${label} added.` : `${label} updated.`);
@@ -108,7 +129,7 @@ function DirectoryEditor({ kind, label, dialog, onClose, onSave, onDelete }: {
     }
   }
 
-  return <dialog ref={modal} className="workspace-dialog builder-party-dialog" aria-labelledby="directory-editor-title"
+  return <dialog ref={modal} className="workspace-dialog builder-party-dialog directory-editor" aria-labelledby="directory-editor-title"
     onClose={onClose} onCancel={(event) => { if (pending) event.preventDefault(); }}>
     <form className="stack" onSubmit={submit}>
       <h2 id="directory-editor-title">{title}</h2>
@@ -118,7 +139,7 @@ function DirectoryEditor({ kind, label, dialog, onClose, onSave, onDelete }: {
           <label>GSTIN (optional)<input name="gstin" defaultValue={contact?.gstin} maxLength={15} autoCapitalize="characters" /></label>
           <label>Address (optional)<textarea name="address" defaultValue={contact?.address} maxLength={500} rows={2} /></label>
         </div>}
-      {error && <p role="alert">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
       <div className="builder-party-actions">
         <button type="button" className="secondary" disabled={pending} onClick={() => modal.current?.close()}>Cancel</button>
         <button type="submit" disabled={pending}>

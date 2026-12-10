@@ -69,7 +69,7 @@ export async function saveBusiness(
       if (error.code === "P2025") return "This business is unavailable.";
       if (error.code === "P2003") return "Your account is unavailable. Sign in again to save this business.";
     }
-    console.error("GST Ledger business write failed", {
+    console.error("ArthDesk business write failed", {
       operation: context.editingId ? "update" : "create",
       errorName: error instanceof Error ? error.name : "UnknownError",
       code: error instanceof Prisma.PrismaClientKnownRequestError ? error.code : undefined,

@@ -29,7 +29,7 @@ export function PeriodFilter({ businessId, view, month, initialKind }: {
     <button type="button" className="icon-button period-trigger" aria-haspopup="dialog"
       aria-label={`Change reporting period: ${initial.label}`} onClick={() => dialog.current?.showModal()}>
       <CalendarDays aria-hidden />
-      <span>{initial.label}</span><ChevronDown aria-hidden />
+      <span>{initial.label}</span><ChevronDown className="dropdown-chevron" aria-hidden />
     </button>
     <p className="print-period">{initial.label}</p>
     <dialog ref={dialog} className="workspace-dialog period-dialog" aria-labelledby="period-dialog-title">

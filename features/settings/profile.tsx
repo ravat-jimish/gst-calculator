@@ -44,15 +44,15 @@ export function ProfilePanel({ profile }: { profile: Profile }) {
     }
   }
 
-  return <section className="panel">
-    <div className="section-heading">
+  return <section className="panel settings-panel">
+    <div className="section-heading settings-panel-heading">
       <h2>Profile</h2>
       {!editing && <button type="button" className="icon-button profile-button" aria-label="Edit profile"
         title="Edit profile" onClick={() => {
           setEditing(true);
         }}><Pencil aria-hidden /></button>}
     </div>
-    {editing ? <form method="post" className="stack" onSubmit={save}>
+    {editing ? <form method="post" className="stack settings-form" onSubmit={save}>
       <label>Name<input name="name" defaultValue={profile.name} autoComplete="name" maxLength={100} required /></label>
       <label>Email<input type="email" value={profile.email} placeholder="Not added" disabled /></label>
       <label><span>Phone number <span className="muted optional">(optional)</span></span>

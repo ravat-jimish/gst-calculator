@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Eye, History, ListFilter, Plus, X } from "lucide-react";
+import { ArrowLeft, Eye, History, ListFilter, Plus, Search, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { decimalToHundredths } from "@/lib/gst";
 import { formatInvoiceAmount, invoiceDisplayDate } from "@/features/invoices/domain/invoice";
@@ -75,10 +75,14 @@ export function Payments({ business, invoiceRecords, history, navigationHref, in
     <header className="builder-heading payments-heading">
       <div><h1>{history ? "Payment history" : "Payments"}</h1>{business && <p className="muted">{business.name}</p>}</div>
       {(history ? data.receipts.length > 0 : invoices.length > 0) &&
-        <input className="payment-search" type="search" aria-label={history ? "Search payment history" : "Search payment invoices"}
+        <label className="invoice-index-search payment-search">
+          <span className="visually-hidden">{history ? "Search payment history" : "Search payment invoices"}</span>
+          <Search aria-hidden />
+          <input type="search"
           placeholder={history ? "Search by invoice, name, or reference" : "Search by invoice number or name"}
           value={history ? historySearch : invoiceSearch}
-          onChange={(event) => (history ? setHistorySearch : setInvoiceSearch)(event.target.value)} />}
+          onChange={(event) => (history ? setHistorySearch : setInvoiceSearch)(event.target.value)} />
+        </label>}
       {history ? <LedgerLink className="home-link secondary" href={navigationHref}><ArrowLeft aria-hidden /> Payments</LedgerLink> :
       <div className="payment-heading-actions">
         <button type="button" className="icon-button secondary" aria-label="Invoice filters" aria-expanded={filtersOpen}
@@ -94,10 +98,10 @@ export function Payments({ business, invoiceRecords, history, navigationHref, in
       history ? (visibleReceipts.length ? <ul className="invoice-records">{visibleReceipts.map((payment) => {
         const first = invoiceById.get(payment.allocations[0]?.invoiceId);
         const total = payment.allocations.reduce((sum, { amount }) => sum + amount, 0n);
-        return <li className="panel stack" key={payment.id}>
-          <div className="builder-heading">
+        return <li className="panel payment-history-card" key={payment.id}>
+          <div className="payment-history-heading">
             <div>
-              <h2>{payment.allocations.length === 1 && first ? `Invoice ${first.number}` : first?.customer}</h2>
+              <h2>{payment.allocations.length === 1 && first ? `Invoice ${first.number}` : first?.customer || "Payment"}</h2>
               <p className="muted">
                 {payment.allocations.length === 1 && first && `${first.customer} · `}
                 {first?.type === "PURCHASE" ? "Paid" : "Received"} · {invoiceDisplayDate(payment.date)}
@@ -172,7 +176,7 @@ export function Payments({ business, invoiceRecords, history, navigationHref, in
               <div><dt>{invoice.type === "SALE" ? "Received" : "Paid to supplier"}</dt><dd>{formatInvoiceAmount(invoice.paid, invoice.format)}</dd></div>
             </dl>
             <div className="payment-card-settlement">
-              <dl className="payment-card-balance">
+              <dl className="payment-card-balance" data-settled={balance(invoice) === 0n}>
                 <dt>{invoice.type === "SALE" ? "To receive" : "To pay"}</dt><dd>{formatInvoiceAmount(balance(invoice), invoice.format)}</dd>
               </dl>
               <div className="payment-card-actions">
@@ -275,47 +279,70 @@ function ReceiptEditor({ businessId, invoices, selected, onClose, onSave }: {
     }
   }
 
-  return <dialog ref={dialog} className="workspace-dialog builder-party-dialog" aria-labelledby="receipt-title"
+  const overallocated = allocated > receivedMinor;
+  const allocationDifference = overallocated ? allocated - receivedMinor : receivedMinor - allocated;
+
+  return <dialog ref={dialog} className="workspace-dialog receipt-dialog" data-layout={selected ? "single" : "allocation"} aria-labelledby="receipt-title"
     onClose={onClose} onCancel={(event) => { if (pending) event.preventDefault(); }}>
-    <form className="stack" onSubmit={submit}>
-      <h2 id="receipt-title">Record payment</h2>
-      <fieldset className="stack payment-fields" disabled={pending}>
-        {selected ? <p><strong>{selected.number}</strong> · {selected.customer} · {formatInvoiceAmount(balance(selected), selected.format)} due</p> : <label>Customer or supplier
-          <select required value={customer} onChange={(event) => { setCustomer(event.target.value); setAmounts({}); setError(""); }}>
-            <option value="">Select customer or supplier</option>
-            {[...groups].map(([key, invoice]) => <option key={key} value={key}>{invoice.customer} · {invoice.type === "SALE" ? "Sales" : "Purchases"} · {currency(invoice)}</option>)}
-          </select>
-        </label>}
-        <label>{outgoing ? "Date paid" : "Date received"}<input name="date" type="date" required defaultValue={todayInIndia()} max={todayInIndia()} /></label>
-        <label>{outgoing ? "Amount paid" : "Amount received"}
-          <input type="text" inputMode="decimal"
-            required value={received} onChange={(event) => { setReceived(event.target.value); setError(""); }} />
-        </label>
-        <label>Reference (optional)<input name="reference" maxLength={120} placeholder="Bank reference or payment method" /></label>
-        {!selected && eligible.length > 0 && <>
-          <div className="builder-heading">
-            <h3>Allocate to invoices</h3>
+    <form className="receipt-form" onSubmit={submit}>
+      <header className="workspace-dialog-heading receipt-heading">
+        <h2 id="receipt-title">Record payment</h2>
+        <button type="button" className="icon-button" aria-label="Close payment form" disabled={pending}
+          onClick={() => dialog.current?.close()}><X aria-hidden /></button>
+      </header>
+      <fieldset className="payment-fields receipt-fields" disabled={pending}>
+        <div className="receipt-details">
+          {selected ? <div className="receipt-invoice-context">
+            <div><strong>{selected.number}</strong><p>{selected.customer}</p></div>
+            <dl><dt>Outstanding</dt><dd>{formatInvoiceAmount(balance(selected), selected.format)}</dd></dl>
+          </div> : <label>Customer or supplier
+            <select required value={customer} onChange={(event) => { setCustomer(event.target.value); setAmounts({}); setError(""); }}>
+              <option value="">Select customer or supplier</option>
+              {[...groups].map(([key, invoice]) => <option key={key} value={key}>{invoice.customer} · {invoice.type === "SALE" ? "Sales" : "Purchases"} · {currency(invoice)}</option>)}
+            </select>
+          </label>}
+          <div className="receipt-date-amount">
+            <label>{outgoing ? "Date paid" : "Date received"}<input name="date" type="date" required defaultValue={todayInIndia()} max={todayInIndia()} /></label>
+            <label>{outgoing ? "Amount paid" : "Amount received"}
+              <input type="text" inputMode="decimal"
+                required value={received} onChange={(event) => { setReceived(event.target.value); setError(""); }} />
+            </label>
+          </div>
+          <label>Reference (optional)<input name="reference" maxLength={120} placeholder="Bank reference or payment method" /></label>
+          {selected && receivedMinor > 0n && receivedMinor <= balance(selected) && <dl className="receipt-allocation-totals" aria-live="polite">
+            <div><dt>Balance after payment</dt><dd>{formatInvoiceAmount(balance(selected) - receivedMinor, selected.format)}</dd></div>
+          </dl>}
+        </div>
+        {!selected && eligible.length > 0 && <section className="receipt-allocation" aria-labelledby="receipt-allocation-title">
+          <div className="workspace-dialog-heading receipt-allocation-heading">
+            <h3 id="receipt-allocation-title">Allocate to invoices</h3>
             <button type="button" className="secondary" disabled={receivedMinor <= 0n} onClick={allocateOldest}>Apply oldest first</button>
           </div>
-          {eligible.map((invoice) => <label key={invoice.id}>
-            {invoice.number} · {formatInvoiceAmount(balance(invoice), invoice.format)} due
-            <input type="number" min="0" step="0.01" max={amountText(balance(invoice))}
-              value={amounts[invoice.id] ?? ""} onChange={(event) => { setAmounts({ ...amounts, [invoice.id]: event.target.value }); setError(""); }} />
-          </label>)}
-          <p>Allocated <strong>{formatInvoiceAmount(allocated, eligible[0].format)}</strong>
-            {allocated > receivedMinor ? " · Overallocated " : " · Unallocated "}
-            <strong>{formatInvoiceAmount(allocated > receivedMinor ? allocated - receivedMinor : receivedMinor - allocated, eligible[0].format)}</strong>
-          </p>
-          {receivedMinor > available && <p role="status">The payment exceeds the open balance for these invoices.</p>}
-        </>}
+          <dl className="receipt-allocation-totals" aria-live="polite">
+            <div><dt>Allocated</dt><dd>{formatInvoiceAmount(allocated, eligible[0].format)}</dd></div>
+            <div data-overallocated={overallocated}><dt>{overallocated ? "Overallocated" : "Unallocated"}</dt>
+              <dd>{formatInvoiceAmount(allocationDifference, eligible[0].format)}</dd></div>
+          </dl>
+          {receivedMinor > available && <p className="error" role="status">The payment exceeds the open balance for these invoices.</p>}
+          <ul className="receipt-allocation-list">
+            {eligible.map((invoice) => <li key={invoice.id}>
+              <label className="receipt-allocation-row">
+                <span><strong>{invoice.number}</strong><small>{formatInvoiceAmount(balance(invoice), invoice.format)} due</small></span>
+                <input type="number" min="0" step="0.01" max={amountText(balance(invoice))} inputMode="decimal"
+                  aria-label={`Amount for invoice ${invoice.number}`}
+                  value={amounts[invoice.id] ?? ""} onChange={(event) => { setAmounts({ ...amounts, [invoice.id]: event.target.value }); setError(""); }} />
+              </label>
+            </li>)}
+          </ul>
+        </section>}
       </fieldset>
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="builder-party-actions">
+      {error && <p className="error receipt-error" role="alert">{error}</p>}
+      <footer className="receipt-actions">
         <button type="button" className="secondary" disabled={pending} onClick={() => dialog.current?.close()}>Cancel</button>
         <button type="submit" disabled={pending || (!selected && (receivedMinor <= 0n || receivedMinor !== allocated || receivedMinor > available))}>
           <LoadingLabel pending={pending} label="Recording…">Save payment</LoadingLabel>
         </button>
-      </div>
+      </footer>
     </form>
   </dialog>;
 }

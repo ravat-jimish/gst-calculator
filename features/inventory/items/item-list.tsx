@@ -74,21 +74,22 @@ export function ItemList({ businessId, movements, catalog, query, itemFilters, o
       onClick={() => onEdit({ mode: "delete", item })}><Trash2 aria-hidden /></button>
   </div>;
   return sorted.length ? <>
-      <ul className="invoice-records item-catalog invoice-mobile-records">
+      <ul className="invoice-records item-catalog invoice-mobile-records" aria-label="Item catalog">
         {sorted.map((item) => <li key={item.id} className="panel item-catalog-card">
-          <div className="builder-heading">
-            <h2>{item.name}</h2>
+          <div className="item-catalog-card-heading">
+            <div><h2>{item.name}</h2>
+              {item.sku && <small className="muted">SKU {item.sku}</small>}
+            </div>
             {itemActions(item)}
           </div>
           {item.description && <p className="muted">{item.description}</p>}
-          {item.sku && <p className="muted">SKU {item.sku}</p>}
           <dl className="item-catalog-details">
+            {stockLabel(item.id) !== null && <div className="item-stock-summary"><dt>Stock on hand</dt><dd>{stockLabel(item.id)}{low(item) && <span className="invoice-draft-badge">Low stock</span>}</dd></div>}
             <div><dt>Purchase price</dt><dd>{rupees(item.purchasePricePaise ?? item.basePricePaise)}</dd></div>
             <div><dt>Selling price</dt><dd>{rupees(item.sellingPricePaise ?? item.basePricePaise)}</dd></div>
             <div><dt>GST</dt><dd>{item.gstRateBps / 100}%</dd></div>
             <div><dt>Unit</dt><dd>{unitLabel(item.unit)}</dd></div>
             <div><dt>HSN/SAC</dt><dd>{item.hsnSac || "—"}</dd></div>
-            {stockLabel(item.id) !== null && <div><dt>Stock on hand</dt><dd>{stockLabel(item.id)}{low(item) && " · Low stock"}</dd></div>}
             {stock.has(item.id) && <div><dt>Earlier invoice movements</dt><dd>{quantityText(stock.get(item.id)!)}</dd></div>}
           </dl>
         </li>)}

@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { invoiceDecimal, invoiceQuantity, type InvoiceLine } from "@/features/invoices/domain/invoice";
 import { invoiceAmounts, rupees } from "@/lib/gst";
@@ -26,7 +27,7 @@ export function InvoiceStockFields({ purchase, editingPostedInvoice, initialLine
     setLines((value) => value.map((line) => line.id === id ? { ...line, ...fields } : line));
   const fieldLines = lines.filter((line) => line.catalogItemId && items.get(line.catalogItemId)?.trackInventory);
   return <details className="invoice-stock-fields" open={opened} onToggle={(event) => setOpened(event.currentTarget.open)} onInvalidCapture={() => setOpened(true)}>
-    <summary>{lines.length ? `Invoice items (${lines.length})` : "Add items"}</summary>
+    <summary><span>{lines.length ? `Invoice items (${lines.length})` : "Add items"}</span><ChevronDown className="dropdown-chevron" aria-hidden /></summary>
     <input type="hidden" name="inventoryLines" value={JSON.stringify(lines)} />
     {track && fieldLines.length > 0 && <input type="hidden" name="inventoryTrack" value="on" />}
     <div className="stack">

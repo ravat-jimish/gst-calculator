@@ -83,11 +83,16 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
     }
   }
 
+  const method = emailMode ? "email" : "phone";
+  const heading = forgot ? "Reset password" : signup ? "Create an account" : `Sign in with ${method}`;
+
   return (
     <>
-      <ScreenTitle title={forgot ? "Request a password reset | GST Ledger" : signup ? "Create an account | GST Ledger"
-        : emailMode || startWithReset ? "Sign in | GST Ledger" : homeTitle} />
-      {emailMode ? <form method="post" onSubmit={submit} className="stack">
+      <ScreenTitle title={forgot ? "Request a password reset | ArthDesk" : signup ? "Create an account | ArthDesk"
+        : emailMode || startWithReset ? "Sign in | ArthDesk" : homeTitle} />
+      <h1 id="auth-heading">{heading}</h1>
+      {verification === "error" && !forgot && verificationRequired && <p role="alert" className="auth-feedback error">This verification link is invalid or expired.</p>}
+      {emailMode ? <form method="post" onSubmit={submit} className="auth-form">
         {signup && (
           <label>
             Name
@@ -110,9 +115,9 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
           />
         </label>}
         {!forgot && <LegalAgreement key={signup ? "signup" : "signin"} />}
-        {notice && <p role="status" className="muted">{notice}</p>}
+        {notice && <p role="status" className="auth-feedback auth-notice">{notice}</p>}
         {error && (
-          <p role="alert" className="error">
+          <p role="alert" className="auth-feedback error">
             {error}
           </p>
         )}
@@ -146,32 +151,32 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
           setVerificationRequired(false);
         }}>{forgot ? "Back to email sign-in" : "Forgot password?"}</button>}
       </form> : <PhoneForm key={String(signup)} signup={signup} sandbox={phoneSandbox} signedInPath={signedInPath} onPendingChange={setPhonePending} />}
-      <div className="login-options">
-      <button type="button" className="secondary" disabled={!!pending || phonePending} onClick={() => {
-        setEmailMode(!emailMode);
-        setForgot(false);
-        setNotice("");
-        setVerificationRequired(false);
-        setError("");
-      }}>
-        {signup ? (emailMode ? "Sign up with phone" : "Sign up with email")
-          : (emailMode ? "Sign in with phone" : "Sign in with email")}
-      </button>
-      <button
-        type="button"
-        className="text-button"
-        disabled={!!pending || phonePending}
-        onClick={() => {
-          setSignup(!signup);
-          setEmailMode(false);
+      <div className="auth-options">
+        <button type="button" className="secondary" disabled={!!pending || phonePending} onClick={() => {
+          setEmailMode(!emailMode);
           setForgot(false);
           setNotice("");
           setVerificationRequired(false);
           setError("");
-        }}
-      >
-        {signup ? "Already registered? Sign in" : "New here? Create an account"}
-      </button>
+        }}>
+          {signup ? (emailMode ? "Sign up with phone" : "Sign up with email")
+            : (emailMode ? "Sign in with phone" : "Sign in with email")}
+        </button>
+        <button
+          type="button"
+          className="text-button"
+          disabled={!!pending || phonePending}
+          onClick={() => {
+            setSignup(!signup);
+            setEmailMode(false);
+            setForgot(false);
+            setNotice("");
+            setVerificationRequired(false);
+            setError("");
+          }}
+        >
+          {signup ? "Already registered? Sign in" : "New here? Create an account"}
+        </button>
       </div>
     </>
   );

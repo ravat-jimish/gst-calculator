@@ -1,5 +1,7 @@
 "use client";
 
+import { palette } from "@/lib/palette";
+
 import { CloudUpload, Plus, X } from "lucide-react";
 import { startTransition, useRef, useState, type ChangeEvent } from "react";
 import { useFeedbackText, useToast } from "@/app/toast";
@@ -144,138 +146,139 @@ export function EntryForm({
     }}>
       <input type="hidden" name="type" value={type} />
       <input type="hidden" name={supplier ? "supplierId" : "customerId"} value={partyId} />
-      <div className="invoice-entry-details">
-      {entry?.hasInvoicePdf && <a className="text-link" href={appPath(`/api/invoice-files/${entry.id}`)}>Download current PDF</a>}
-      {mode !== "quick" && <div className="invoice-upload">
-        <label className="invoice-upload-control">
-          <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={scanInvoice} disabled={scanning || pending}
-            aria-label={draft || entry?.hasInvoicePdf ? "Replace invoice attachment" : "Upload invoice attachment"} />
-          <span className="invoice-upload-icon">{scanning ? <Spinner /> : <CloudUpload aria-hidden />}</span>
-          <span>
-            <strong>{scanning ? "Reading invoice…" : draft || entry?.hasInvoicePdf ? "Replace invoice attachment" : "Upload invoice"}</strong>
-            <small>PDF, JPEG, PNG or WebP up to 10 MB</small>
-          </span>
-        </label>
-        <span className="visually-hidden" role="status">{scanning ? "Reading invoice…" : ""}</span>
-        {scanError && <p className="error" role="alert">{scanError}</p>}
-        {draft && <div>
-          <div className="invoice-attachment">
-            <strong className="invoice-filename">{draft.file.name}</strong>
-            <button type="button" className="icon-button invoice-remove" aria-label="Remove PDF" title="Remove PDF"
-              disabled={scanning || pending} onClick={() => {
-              setDraft(undefined);
-              setScannedItems(undefined);
-              showToast("PDF removed from this entry.", "info");
-              setScanError("");
-            }}><X aria-hidden /></button>
-          </div>
-          <p className="muted invoice-review-note">Check the extracted details manually before saving.</p>
-          {draft.warnings.map((warning) => <p className="muted note" key={warning}>{warning}</p>)}
-        </div>}
-      </div>}
-      <div className="invoice-entry-fields">
-        <label className="invoice-entry-wide">
-          Invoice number
-          <input name="invoice" value={invoiceNumber} onChange={(event) => setInvoiceNumber(event.target.value)} required maxLength={100} />
-        </label>
-        <div className="invoice-entry-contact invoice-entry-wide">
-          <button type="button" className="secondary button-with-icon" aria-label={`Choose saved ${partyLabel}`} aria-haspopup="dialog"
-            disabled={scanning || pending} onClick={() => {
-              setContactSearch("");
-              contactDialog.current?.showModal();
-              contactSearchInput.current?.focus();
-            }}><Plus aria-hidden /> Add</button>
-          <label>
-            <span>{supplier ? "Supplier name" : "Customer name"} <span className="muted optional">(optional)</span></span>
-            <input name={partyId ? undefined : "referenceName"} value={partyId ? contacts.get(partyId)?.name ?? referenceName : referenceName}
-              onChange={(event) => { setReferenceName(event.target.value); setPartyId(""); }} maxLength={100} />
+      <section className="panel invoice-entry-details" aria-labelledby="invoice-entry-details-title">
+        <h2 id="invoice-entry-details-title">Invoice details</h2>
+        {entry?.hasInvoicePdf && <a className="text-link" href={appPath(`/api/invoice-files/${entry.id}`)}>Download current PDF</a>}
+        {mode !== "quick" && <div className="invoice-upload">
+          <label className="invoice-upload-control">
+            <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={scanInvoice} disabled={scanning || pending}
+              aria-label={draft || entry?.hasInvoicePdf ? "Replace invoice attachment" : "Upload invoice attachment"} />
+            <span className="invoice-upload-icon">{scanning ? <Spinner /> : <CloudUpload aria-hidden />}</span>
+            <span>
+              <strong>{scanning ? "Reading invoice…" : draft || entry?.hasInvoicePdf ? "Replace invoice attachment" : "Upload invoice"}</strong>
+              <small>PDF, JPEG, PNG or WebP up to 10 MB</small>
+            </span>
           </label>
+          <span className="visually-hidden" role="status">{scanning ? "Reading invoice…" : ""}</span>
+          {scanError && <p className="error" role="alert">{scanError}</p>}
+          {draft && <div>
+            <div className="invoice-attachment">
+              <strong className="invoice-filename">{draft.file.name}</strong>
+              <button type="button" className="icon-button invoice-remove" aria-label="Remove PDF" title="Remove PDF"
+                disabled={scanning || pending} onClick={() => {
+                setDraft(undefined);
+                setScannedItems(undefined);
+                showToast("PDF removed from this entry.", "info");
+                setScanError("");
+              }}><X aria-hidden /></button>
+            </div>
+            <p className="muted invoice-review-note">Check the extracted details manually before saving.</p>
+            {draft.warnings.map((warning) => <p className="muted note" key={warning}>{warning}</p>)}
+          </div>}
+        </div>}
+        <div className="invoice-entry-fields">
+          <label className="invoice-entry-wide">
+            Invoice number
+            <input name="invoice" value={invoiceNumber} onChange={(event) => setInvoiceNumber(event.target.value)} required maxLength={100} />
+          </label>
+          <div className="invoice-entry-contact invoice-entry-wide">
+            <button type="button" className="secondary button-with-icon" aria-label={`Choose saved ${partyLabel}`} aria-haspopup="dialog"
+              disabled={scanning || pending} onClick={() => {
+                setContactSearch("");
+                contactDialog.current?.showModal();
+                contactSearchInput.current?.focus();
+              }}><Plus aria-hidden /> Saved {partyLabel}</button>
+            <label>
+              <span>{supplier ? "Supplier name" : "Customer name"} <span className="muted optional">(optional)</span></span>
+              <input name={partyId ? undefined : "referenceName"} value={partyId ? contacts.get(partyId)?.name ?? referenceName : referenceName}
+                onChange={(event) => { setReferenceName(event.target.value); setPartyId(""); }} maxLength={100} />
+            </label>
+          </div>
+          <label>
+            Invoice date
+            <input name="date" type="date" value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} required />
+          </label>
+          <label>
+            Supply type
+            <select
+              name="supply"
+              value={supply}
+              onChange={(event) => setSupply(event.target.value)}
+              required
+            >
+              <option value="" disabled>Select supply type</option>
+              <option value="intra">Within state or UT</option>
+              <option value="inter">Interstate</option>
+            </select>
+          </label>
+          <label>
+            {includesGst ? "Amount including GST (₹)" : "Amount before GST (₹)"}
+            <input
+              name="amount"
+              type="number"
+              inputMode="decimal"
+              min="0.01"
+              max="999999999999.99"
+              step="0.01"
+              placeholder="0.00"
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              required
+            />
+          </label>
+          <label>
+            GST rate (%)
+            <select
+              name={rate === "other" ? undefined : "rate"}
+              value={rate}
+              onChange={(event) => setRate(event.target.value)}
+              required
+            >
+              <option value="" disabled>Select GST rate</option>
+              <option value="0">0%</option>
+              <option value="5">5%</option>
+              <option value="18">18%</option>
+              <optgroup label="Special rates">
+                <option value="0.25">0.25%</option>
+                <option value="1.5">1.5%</option>
+                <option value="3">3%</option>
+                <option value="40">40%</option>
+              </optgroup>
+              <option value="other">Other applicable rate</option>
+            </select>
+          </label>
+          {rate === "other" && <label>
+            Applicable GST rate (%)
+            <input name="rate" type="number" inputMode="decimal" min="0" max="100" step="0.01"
+              value={customRate} onChange={(event) => setCustomRate(event.target.value)} required />
+          </label>}
         </div>
-        <label>
-          Invoice date
-          <input name="date" type="date" value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} required />
-        </label>
-        <label>
-          Supply type
-          <select
-            name="supply"
-            value={supply}
-            onChange={(event) => setSupply(event.target.value)}
-            required
-          >
-            <option value="" disabled>Select supply type</option>
-            <option value="intra">Within state or UT</option>
-            <option value="inter">Interstate</option>
-          </select>
-        </label>
-        <label>
-          {includesGst ? "Amount including GST (₹)" : "Amount before GST (₹)"}
-          <input
-            name="amount"
-            type="number"
-            inputMode="decimal"
-            min="0.01"
-            max="999999999999.99"
-            step="0.01"
-            placeholder="0.00"
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-            required
-          />
-        </label>
-        <label>
-          GST rate (%)
-          <select
-            name={rate === "other" ? undefined : "rate"}
-            value={rate}
-            onChange={(event) => setRate(event.target.value)}
-            required
-          >
-            <option value="" disabled>Select GST rate</option>
-            <option value="0">0%</option>
-            <option value="5">5%</option>
-            <option value="18">18%</option>
-            <optgroup label="Special rates">
-              <option value="0.25">0.25%</option>
-              <option value="1.5">1.5%</option>
-              <option value="3">3%</option>
-              <option value="40">40%</option>
-            </optgroup>
-            <option value="other">Other applicable rate</option>
-          </select>
-        </label>
-        {rate === "other" && <label>
-          Applicable GST rate (%)
-          <input name="rate" type="number" inputMode="decimal" min="0" max="100" step="0.01"
-            value={customRate} onChange={(event) => setCustomRate(event.target.value)} required />
-        </label>}
-      </div>
-      <label className="checkbox">
-        <input name="includesGst" type="checkbox" checked={includesGst}
-          onChange={(event) => {
-            const checked = event.target.checked;
-            if ((draft || entry) && enteredAmount !== null && enteredAmount > 0n) {
-              if (!preview) {
-                showToast("Complete the GST rate and supply type before switching the amount.", "info");
-                return;
-              }
-              const converted = checked ? preview.totalPaise : preview.taxablePaise;
-              setAmount(rupees(converted).replace(/[₹,]/g, ""));
-            }
-            setIncludesGst(checked);
-          }} />
-        Invoice amount includes GST
-      </label>
-      {type === "PURCHASE" && (
         <label className="checkbox">
-          <input name="credit" type="checkbox" checked={claimCredit} onChange={(event) => setClaimCredit(event.target.checked)} />
-          Include as eligible input tax credit
+          <input name="includesGst" type="checkbox" checked={includesGst}
+            onChange={(event) => {
+              const checked = event.target.checked;
+              if ((draft || entry) && enteredAmount !== null && enteredAmount > 0n) {
+                if (!preview) {
+                  showToast("Complete the GST rate and supply type before switching the amount.", "info");
+                  return;
+                }
+                const converted = checked ? preview.totalPaise : preview.taxablePaise;
+                setAmount(rupees(converted).replace(/[₹,]/g, ""));
+              }
+              setIncludesGst(checked);
+            }} />
+          Invoice amount includes GST
         </label>
-      )}
-      {!entry && <InitialPaymentFields value={initialPayment} onChange={setInitialPayment} purchase={type === "PURCHASE"} />}
-      <InvoiceStockFields purchase={supplier} editingPostedInvoice={Boolean(entry)} initialLines={invoiceDetails?.lines} initialTrack={invoiceDetails?.trackStock}
-        initialDate={invoiceDetails?.stockDate} invoiceTotal={preview?.totalPaise} interstate={supply === "inter"} suggestions={scannedItems} />
-      </div>
+        {type === "PURCHASE" && (
+          <label className="checkbox">
+            <input name="credit" type="checkbox" checked={claimCredit} onChange={(event) => setClaimCredit(event.target.checked)} />
+            Include as eligible input tax credit
+          </label>
+        )}
+        {!entry && <InitialPaymentFields value={initialPayment} onChange={setInitialPayment} purchase={type === "PURCHASE"} />}
+        <InvoiceStockFields purchase={supplier} editingPostedInvoice={Boolean(entry)} initialLines={invoiceDetails?.lines} initialTrack={invoiceDetails?.trackStock}
+          initialDate={invoiceDetails?.stockDate} invoiceTotal={preview?.totalPaise} interstate={supply === "inter"} suggestions={scannedItems} />
+      </section>
       <aside className="invoice-entry-summary" aria-label="Invoice summary">
         <section className="panel invoice-entry-totals" aria-live="polite">
           <h2>GST breakdown</h2>
@@ -335,7 +338,7 @@ async function invoiceImageAsPdf(file: File) {
     canvas.height = Math.max(1, Math.round(image.height * scale));
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Image conversion unavailable.");
-    context.fillStyle = "#fff";
+    context.fillStyle = palette.white;
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
     const { jsPDF } = await import("jspdf");
