@@ -52,7 +52,7 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
         else setNotice("If a verified account uses this email, you’ll receive a password reset link.");
         return;
       }
-      const callbackURL = appPath("/?auth=email&verified=1");
+      const callbackURL = appPath("/sign-in/email/verified");
       const result = signup
         ? await authClient.signUp.email({
             name: String(data.get("name")).trim(),
@@ -129,7 +129,7 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
             setNotice("");
             try {
               const { error } = await authClient.sendVerificationEmail({
-                email: emailAddress.trim(), callbackURL: appPath("/?auth=email&verified=1"),
+                email: emailAddress.trim(), callbackURL: appPath("/sign-in/email/verified"),
               });
               if (error) setError(error.message ?? "Could not request verification.");
               else setNotice("If verification is still needed, check your inbox for a link.");
