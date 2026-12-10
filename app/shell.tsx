@@ -2,26 +2,18 @@
 
 import { useToast } from "./toast";
 
-import { Building2, ChartNoAxesCombined, ChevronDown, CircleUserRound, ClipboardList, FilePlus2, FileText, LayoutDashboard, Menu, Package, Printer, ReceiptIndianRupee, Wallet, Settings, ShoppingBag, UsersRound, X } from "lucide-react";
+import { Building2, ChartNoAxesCombined, ChevronDown, CircleUserRound, FilePlus2, FileText, LayoutDashboard, Menu, Package, Printer, ReceiptIndianRupee, Wallet, Settings, UsersRound, X } from "lucide-react";
 import Image from "next/image";
 import PublicLink from "next/link";
 import { LedgerLink as Link, useLedger } from "./ledger-context";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PeriodKind } from "../lib/period";
-import { invoiceSectionLabels, invoiceSectionUrl, viewLabels, viewUrl, type InvoiceSection, type SettingsSection, type View } from "../lib/views";
+import { invoiceSectionLabels, invoiceSectionUrl, viewUrl, workspacePath, type InvoiceSection, type SettingsSection, type View } from "../lib/views";
 import { SignOut } from "./forms";
 import { privacyPath, termsPath } from "../lib/legal";
 import { appPath } from "../lib/app-path";
 import { version } from "../package.json";
 
-const icons = {
-  sales: ReceiptIndianRupee,
-  purchases: ShoppingBag,
-  gst: ClipboardList,
-};
-
-const gstViews = ["sales", "purchases", "gst"] as const;
-type DrawerSection = "gst" | "invoice";
 
 const invoiceIcons = { create: FileText, configure: Settings };
 const invoiceDrawerSections = ["create", "configure"] as const;
@@ -47,11 +39,10 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
 }) {
   const customersActive = view === "invoice" && invoiceSection === "customers";
   const suppliersActive = view === "invoice" && invoiceSection === "suppliers";
-  const activeSection = view === "invoice" && !customersActive && !suppliersActive ? "invoice"
-    : gstViews.some((destination) => destination === view) ? "gst" : undefined;
+  const invoiceActive = view === "invoice" && !customersActive && !suppliersActive;
   const drawer = useRef<HTMLDialogElement>(null);
-  const [openSection, setOpenSection] = useState<DrawerSection | undefined>(activeSection);
-  useEffect(() => { if (activeSection) setOpenSection(activeSection); }, [activeSection]);
+  const [invoiceExpanded, setInvoiceExpanded] = useState(invoiceActive);
+  useEffect(() => { if (invoiceActive) setInvoiceExpanded(true); }, [invoiceActive]);
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 64rem)");
     const closeOnDesktop = () => { if (desktop.matches) drawer.current?.close(); };
@@ -59,9 +50,8 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
     return () => desktop.removeEventListener("change", closeOnDesktop);
   }, []);
   const showToast = useToast();
-  const { navigate } = useLedger();
+  const { navigate, rememberWorkspace } = useLedger();
   const closeDrawer = () => drawer.current?.close();
-  const toggleSection = (section: DrawerSection) => setOpenSection((current) => current === section ? undefined : section);
 
   const navigation = (surface: "sidebar" | "drawer") => (
       <div className="drawer-content">
@@ -75,8 +65,14 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
           <div>
             <label htmlFor={`${surface}-business`}>Active business</label>
             <select id={`${surface}-business`} value={business.id} onChange={(event) => {
-              navigate(view === "invoice" && invoiceSection ? invoiceSectionUrl(invoiceSection, event.target.value, month, period)
-                : viewUrl(view, event.target.value, month, settingsSection, period));
+              const destination = workspacePath(view, settingsSection, invoiceSection);
+              if (destination) {
+                rememberWorkspace({ businessId: event.target.value, month, period });
+                navigate(destination);
+              } else {
+                navigate(view === "invoice" && invoiceSection ? invoiceSectionUrl(invoiceSection, event.target.value, month, period)
+                  : viewUrl(view, event.target.value, month, settingsSection, period));
+              }
               drawer.current?.close();
               showToast("Active business changed.", "info");
             }}>
@@ -92,20 +88,12 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
             href={viewUrl("dashboard", business?.id, month, undefined, period)} onClick={closeDrawer}>
             <LayoutDashboard aria-hidden /> Dashboard
           </Link>
-          <DrawerGroup id={`${surface}-gst-links`} label="GST Ledger" icon={<Wallet aria-hidden />}
-            open={openSection === "gst"} onToggle={() => toggleSection("gst")}>
-            {gstViews.map((destination) => {
-              const Icon = icons[destination];
-              return <li key={destination}>
-                <Link className="nav-link" aria-current={view === destination ? "page" : undefined}
-                  href={viewUrl(destination, business?.id, month, undefined, period)} onClick={closeDrawer}>
-                  <Icon aria-hidden /> {viewLabels[destination]}
-                </Link>
-              </li>;
-            })}
-          </DrawerGroup>
+          <Link className="nav-link" aria-current={view === "gst" ? "page" : undefined}
+            href={viewUrl("gst", business?.id, month, undefined, period)} onClick={closeDrawer}>
+            <Wallet aria-hidden /> GST Ledger
+          </Link>
           <DrawerGroup id={`${surface}-invoice-links`} label="Invoice Builder" icon={<FilePlus2 aria-hidden />}
-            open={openSection === "invoice"} onToggle={() => toggleSection("invoice")}>
+            open={invoiceExpanded} onToggle={() => setInvoiceExpanded((open) => !open)}>
             {invoiceDrawerSections.map((section) => {
               const Icon = invoiceIcons[section];
               return <li key={section}>
@@ -126,7 +114,7 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
           </Link>
           <Link className="nav-link" aria-current={view === "items" ? "page" : undefined}
             href={viewUrl("items", business?.id, month, undefined, period)} onClick={closeDrawer}>
-            <Package aria-hidden /> Items
+            <Package aria-hidden /> Inventory
           </Link>
           <Link className="nav-link" aria-current={view === "payments" || view === "payment-history" ? "page" : undefined}
             href={viewUrl("payments", business?.id, month, undefined, period)} onClick={closeDrawer}>
@@ -158,7 +146,7 @@ export function Shell({ businesses, business, view, month, period, settingsSecti
         <div className="header-group">
           <button type="button" className="icon-button mobile-menu-toggle" aria-label="Open menu" aria-haspopup="dialog"
             onClick={() => {
-              setOpenSection(activeSection);
+              setInvoiceExpanded(invoiceActive);
               drawer.current?.showModal();
             }}><Menu aria-hidden /></button>
           <Link href={viewUrl("dashboard", business?.id, month, undefined, period)} className="brand-link"><Brand /></Link>

@@ -1,0 +1,66 @@
+"use server";
+
+import { Prisma } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { todayInIndia, validDate } from "@/lib/period";
+import { cachedReceiptSelect, invoiceCustomerKey, toCachedReceipt, type Receipt } from "./receivables";
+import type { InvoiceDraft } from "@/features/invoices/domain/invoice";
+import { ownedBusiness } from "@/features/workspace/owned-business";
+
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+export async function recordReceipt(input: {
+  id: string;
+  businessId: string;
+  date: string;
+  reference: string;
+  received: bigint;
+  allocations: { invoiceId: string; amount: bigint }[];
+}): Promise<string | Receipt> {
+  const business = await ownedBusiness(input.businessId);
+  if (!business) return "Business unavailable.";
+  const { id, date, received, allocations } = input;
+  const reference = input.reference.trim();
+  if (!uuid.test(id) || !validDate(date) || date > todayInIndia() || reference.length > 120) return "Enter a valid receipt date and reference.";
+  if (typeof received !== "bigint" || received <= 0n || !allocations.length
+    || allocations.some(({ amount }) => typeof amount !== "bigint" || amount <= 0n)
+    || allocations.reduce((sum, { amount }) => sum + amount, 0n) !== received) return "Allocate the full payment amount.";
+  const ids = allocations.map(({ invoiceId }) => invoiceId);
+  if (new Set(ids).size !== ids.length) return "Allocate each invoice only once.";
+
+  try {
+    return await db.$transaction(async (tx) => {
+      const previous = await tx.paymentReceipt.findUnique({ where: { id }, select: cachedReceiptSelect });
+      if (previous) {
+        const sameReceipt = previous.businessId === business.id && previous.receivedOn === date
+          && previous.reference === reference && previous.allocations.length === allocations.length
+          && allocations.every(({ invoiceId, amount }) => previous.allocations.some((line) =>
+            line.invoiceId === invoiceId && line.amountMinor === amount));
+        return sameReceipt ? toCachedReceipt(previous) : "This receipt was already recorded with different details. Refresh and check payment history.";
+      }
+      const invoices = await tx.builtInvoice.findMany({
+        where: { id: { in: ids }, businessId: business.id, status: "saved" },
+        include: { allocations: { select: { amountMinor: true } } },
+      });
+      if (invoices.length !== ids.length) return "An invoice is no longer available.";
+      const keys = new Set<string>();
+      const byId = new Map(allocations.map(({ invoiceId, amount }) => [invoiceId, amount]));
+      for (const invoice of invoices) {
+        const draft = invoice.document as InvoiceDraft;
+        keys.add(JSON.stringify([draft.type, invoiceCustomerKey(draft.client, invoice.id), draft.format?.currency ?? "INR"]));
+        const paid = invoice.allocations.reduce((sum, allocation) => sum + allocation.amountMinor, 0n);
+        if (byId.get(invoice.id)! > invoice.totalMinor - paid) return "A payment exceeds an invoice balance. Refresh the balances and try again.";
+      }
+      if (keys.size > 1) return "Choose invoices of the same type, party, and currency.";
+      const receipt = await tx.paymentReceipt.create({
+        data: { id, businessId: business.id, receivedOn: date, reference,
+          allocations: { create: allocations.map(({ invoiceId, amount }) => ({ invoiceId, amountMinor: amount })) } },
+        select: cachedReceiptSelect,
+      });
+      return toCachedReceipt(receipt);
+    }, { isolationLevel: "Serializable" });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") return "Balances changed while saving. Refresh and review the allocation.";
+    return "Could not record the receipt. Try again.";
+  }
+}

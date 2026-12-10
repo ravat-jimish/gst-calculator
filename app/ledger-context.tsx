@@ -1,45 +1,47 @@
 "use client";
 
 import Link from "next/link";
-import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { readWorkspaceSelection, writeWorkspaceSelection, type WorkspaceSelection } from "@/features/workspace/workspace-selection";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { appPath } from "../lib/app-path";
-import type { CachedEntry, CachedOpening, LedgerChange, LedgerSnapshot } from "../lib/ledger-data";
-import type { Receipt } from "../lib/receivables";
-import type { InvoiceRecord } from "./invoice-builder";
+import { loadBusinessLedger } from "@/features/workspace/business-ledger";
+import type { BusinessLedgerData, CachedEntry, CachedOpening, LedgerChange, LedgerSnapshot } from "../lib/ledger-data";
+import type { Receipt } from "@/features/payments/receivables";
+import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
+import type { Movement } from "@/features/inventory/stock/stock-calculations";
 
 function openingKey(businessId: string, month: string) {
   return businessId + ":" + month;
 }
 
 function makeMaps(snapshot: LedgerSnapshot) {
-  const entries = new Map<string, Map<string, CachedEntry>>();
-  for (const entry of snapshot.entries) {
-    let businessEntries = entries.get(entry.businessId);
-    if (!businessEntries) entries.set(entry.businessId, businessEntries = new Map());
-    businessEntries.set(entry.id, entry);
-  }
-  const receipts = new Map<string, Map<string, Receipt>>();
-  for (const receipt of snapshot.receipts) {
-    let businessReceipts = receipts.get(receipt.businessId);
-    if (!businessReceipts) receipts.set(receipt.businessId, businessReceipts = new Map());
-    businessReceipts.set(receipt.id, receipt);
-  }
   return {
     owner: snapshot.owner,
+    invoicePreferences: snapshot.invoicePreferences,
     businesses: new Map(snapshot.businesses.map((business) => [business.id, business])),
-    entries,
-    invoices: new Map(snapshot.invoices.map((invoice) => [invoice.id, invoice])),
+    entries: new Map<string, Map<string, CachedEntry>>(),
+    invoices: new Map<string, InvoiceRecord>(),
     items: new Map(snapshot.items.map((item) => [item.id, item])),
+    stockMovements: new Map<string, Movement>(),
+    stockLevels: new Map<string, BusinessLedgerData["stockLevels"][number]>(),
     contacts: {
       CUSTOMER: new Map(snapshot.contacts.filter(({ kind }) => kind === "CUSTOMER").map((contact) => [contact.id, contact])),
       SUPPLIER: new Map(snapshot.contacts.filter(({ kind }) => kind === "SUPPLIER").map((contact) => [contact.id, contact])),
     },
-    receipts,
-    openings: new Map(snapshot.openings.map((opening) => [openingKey(opening.businessId, opening.month), opening])),
+    receipts: new Map<string, Map<string, Receipt>>(),
+    openings: new Map<string, CachedOpening>(),
   };
 }
 
 type Maps = ReturnType<typeof makeMaps>;
+
+function addMovements(current: Maps["stockMovements"], movements?: Movement[]) {
+  if (!movements?.length) return current;
+  const next = new Map(current);
+  for (const row of movements) next.set(row.id, row);
+  return next;
+}
 
 function addReceipt(receipts: Maps["receipts"], receipt?: Receipt) {
   if (!receipt) return receipts;
@@ -54,6 +56,8 @@ function putInvoice(invoices: Maps["invoices"], invoice: InvoiceRecord) {
 
 function applyChange(maps: Maps, change: LedgerChange): Maps {
   switch (change.kind) {
+    case "invoice-preferences":
+      return { ...maps, invoicePreferences: { ...maps.invoicePreferences, [change.businessId]: change.value } };
     case "business":
       return { ...maps, businesses: new Map(maps.businesses).set(change.value.id, change.value) };
     case "entry": {
@@ -61,10 +65,20 @@ function applyChange(maps: Maps, change: LedgerChange): Maps {
       const entries = new Map(maps.entries.get(entry.businessId)).set(entry.id, entry);
       return { ...maps, entries: new Map(maps.entries).set(entry.businessId, entries),
         invoices: change.invoice ? putInvoice(maps.invoices, change.invoice) : maps.invoices,
-        receipts: addReceipt(maps.receipts, change.receipt) };
+        receipts: addReceipt(maps.receipts, change.receipt), stockMovements: addMovements(maps.stockMovements, change.movements) };
     }
     case "invoice":
-      return { ...maps, invoices: putInvoice(maps.invoices, change.value), receipts: addReceipt(maps.receipts, change.receipt) };
+      return { ...maps, invoices: putInvoice(maps.invoices, change.value), receipts: addReceipt(maps.receipts, change.receipt),
+        stockMovements: addMovements(maps.stockMovements, change.movements) };
+    case "stock":
+      return { ...maps, stockMovements: addMovements(maps.stockMovements, change.movements),
+        stockLevels: change.level ? new Map(maps.stockLevels).set(`${change.level.businessId}:${change.level.itemId}`, change.level) : maps.stockLevels };
+    case "discard-draft": {
+      if (maps.invoices.get(change.id)?.status !== "draft") return maps;
+      const invoices = new Map(maps.invoices);
+      invoices.delete(change.id);
+      return { ...maps, invoices };
+    }
     case "receipt":
       return { ...maps, receipts: addReceipt(maps.receipts, change.value) };
     case "item":
@@ -90,8 +104,29 @@ function applyChange(maps: Maps, change: LedgerChange): Maps {
   }
 }
 
+function applyBusinessData(maps: Maps, businessId: string, data: BusinessLedgerData): Maps {
+  const invoices = new Map([...maps.invoices].filter(([, invoice]) => invoice.businessId !== businessId));
+  for (const invoice of data.invoices) invoices.set(invoice.id, invoice);
+  const stockMovements = new Map([...maps.stockMovements].filter(([, row]) => row.businessId !== businessId));
+  for (const row of data.stockMovements) stockMovements.set(row.id, row);
+  const stockLevels = new Map([...maps.stockLevels].filter(([, row]) => row.businessId !== businessId));
+  for (const row of data.stockLevels) stockLevels.set(`${row.businessId}:${row.itemId}`, row);
+  const openings = new Map([...maps.openings].filter(([, row]) => row.businessId !== businessId));
+  for (const row of data.openings) openings.set(openingKey(row.businessId, row.month), row);
+  return { ...maps, invoices, stockMovements, stockLevels, openings,
+    entries: new Map(maps.entries).set(businessId, new Map(data.entries.map((row) => [row.id, row]))),
+    receipts: new Map(maps.receipts).set(businessId, new Map(data.receipts.map((row) => [row.id, row]))),
+  };
+}
+
+type LoadStatus = "loading" | "ready" | "error";
+
 type LedgerStore = Maps & {
+  businessLoads: Record<string, LoadStatus>;
+  ensureBusiness: (id: string) => void;
   commit: (change: LedgerChange) => void;
+  workspaceSelection: WorkspaceSelection | null;
+  rememberWorkspace: (selection: WorkspaceSelection) => void;
   navigate: (href: string) => void;
   leave: () => void;
   opening: (businessId: string, month: string) => CachedOpening | undefined;
@@ -100,8 +135,32 @@ type LedgerStore = Maps & {
 const LedgerContext = createContext<LedgerStore | null>(null);
 
 export function LedgerProvider({ snapshot, children }: { snapshot: LedgerSnapshot; children: ReactNode }) {
+  const router = useRouter();
+  const [workspaceSelection, setWorkspaceSelection] = useState<WorkspaceSelection | null>(null);
   const [maps, setMaps] = useState(() => makeMaps(snapshot));
+  const [businessLoads, setBusinessLoads] = useState<Record<string, LoadStatus>>({});
+  const loads = useRef(new Map<string, { status: LoadStatus; changes: LedgerChange[] }>());
+  const ensureBusiness = useCallback((id: string) => {
+    const previous = loads.current.get(id);
+    if (previous && previous.status !== "error") return;
+    const request: { status: LoadStatus; changes: LedgerChange[] } = { status: "loading", changes: [] };
+    loads.current.set(id, request);
+    setBusinessLoads((current) => ({ ...current, [id]: "loading" }));
+    void loadBusinessLedger(id).then((data) => {
+      if (!data) throw new Error("Business unavailable");
+      request.status = "ready";
+      const changes = request.changes;
+      request.changes = [];
+      setMaps((current) => changes.reduce(applyChange, applyBusinessData(current, id, data)));
+      setBusinessLoads((current) => ({ ...current, [id]: "ready" }));
+    }).catch(() => {
+      request.status = "error";
+      request.changes = [];
+      setBusinessLoads((current) => ({ ...current, [id]: "error" }));
+    });
+  }, []);
   const channel = useRef<BroadcastChannel | null>(null);
+  useEffect(() => setWorkspaceSelection(readWorkspaceSelection(snapshot.owner.id)), [snapshot.owner.id]);
   useEffect(() => {
     if (typeof BroadcastChannel !== "undefined") {
       const updates = new BroadcastChannel("gst-ledger-session");
@@ -122,6 +181,10 @@ export function LedgerProvider({ snapshot, children }: { snapshot: LedgerSnapsho
   const navigate = (href: string) => {
     const path = href.replace(/^\/(?=[?#])/, "");
     const next = new URL(appPath(path), window.location.origin);
+    if (next.pathname !== window.location.pathname) {
+      router.push(href.startsWith("/") ? href : "/" + href);
+      return;
+    }
     if (next.href !== window.location.href) window.history.pushState(null, "", next);
     requestAnimationFrame(() => {
       if (next.hash) document.getElementById(next.hash.slice(1))?.scrollIntoView();
@@ -131,7 +194,17 @@ export function LedgerProvider({ snapshot, children }: { snapshot: LedgerSnapsho
 
   return <LedgerContext.Provider value={{
     ...maps,
-    commit: (change) => setMaps((current) => applyChange(current, change)),
+    businessLoads,
+    ensureBusiness,
+    commit: (change) => {
+      for (const load of loads.current.values()) if (load.status === "loading") load.changes.push(change);
+      setMaps((current) => applyChange(current, change));
+    },
+    workspaceSelection,
+    rememberWorkspace: (selection) => {
+      setWorkspaceSelection(selection);
+      writeWorkspaceSelection(snapshot.owner.id, selection);
+    },
     navigate,
     leave: () => {
       channel.current?.postMessage({ type: "signed-out", owner: snapshot.owner.id });
@@ -145,6 +218,17 @@ export function useLedger() {
   const ledger = useContext(LedgerContext);
   if (!ledger) throw new Error("Ledger context is unavailable.");
   return ledger;
+}
+
+export function useBusinessLedger(businessId?: string) {
+  const { businessLoads, ensureBusiness } = useLedger();
+  useEffect(() => {
+    if (businessId) ensureBusiness(businessId);
+  }, [businessId, ensureBusiness]);
+  return {
+    status: businessId ? businessLoads[businessId] ?? "loading" : "ready",
+    retry: () => { if (businessId) ensureBusiness(businessId); },
+  } as const;
 }
 
 export function LedgerLink({ href, onNavigate, ...props }: Omit<ComponentProps<typeof Link>, "href"> & { href: string }) {

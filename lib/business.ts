@@ -1,4 +1,3 @@
-import { viewUrl } from "./views";
 import type { PeriodKind } from "./period";
 
 export const businessConstitutions = [
@@ -17,7 +16,5 @@ export type BusinessDetails = {
 };
 
 export function businessDetailsUrl(id: string, activeBusinessId: string, month: string, editing = false, period?: PeriodKind) {
-  const details = new URLSearchParams({ details: id });
-  if (editing) details.set("edit", "1");
-  return viewUrl("settings", activeBusinessId, month, "business", period) + "&" + details;
+  return "/settings/business/" + encodeURIComponent(id) + (editing ? "/edit" : "");
 }

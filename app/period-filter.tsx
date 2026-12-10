@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import {
   fiscalHalves, fiscalMonth, fiscalQuarters, fiscalYearLabel, periodKinds, reportingPeriod, type PeriodKind,
 } from "../lib/period";
-import { viewUrl, type View } from "../lib/views";
+import { viewUrl, workspacePath, type View } from "../lib/views";
 import { useLedger } from "./ledger-context";
 
 export function PeriodFilter({ businessId, view, month, initialKind }: {
@@ -15,7 +15,7 @@ export function PeriodFilter({ businessId, view, month, initialKind }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const showToast = useToast();
-  const { navigate } = useLedger();
+  const { navigate, rememberWorkspace } = useLedger();
   const initial = reportingPeriod(month, initialKind);
   const [kind, setKind] = useState(initialKind);
   const [selectedMonth, setSelectedMonth] = useState(month < "2000-01" ? "2000-01" : month > "2099-12" ? "2099-12" : month);
@@ -42,7 +42,8 @@ export function PeriodFilter({ businessId, view, month, initialKind }: {
         event.preventDefault();
         dialog.current?.close();
         const monthToApply = kind === "monthly" ? selectedMonth : filteredMonth;
-        navigate(viewUrl(view, businessId, monthToApply, undefined, kind));
+        if (workspacePath(view)) rememberWorkspace({ businessId, month: monthToApply, period: kind });
+        else navigate(viewUrl(view, businessId, monthToApply, undefined, kind));
         showToast(reportingPeriod(monthToApply, kind).label, "info");
       }}>
         {businessId && <input type="hidden" name="business" value={businessId} />}

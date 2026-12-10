@@ -1,0 +1,16 @@
+import { WorkspaceEntry, workspaceScreenMetadata, type WorkspacePageProps } from "@/features/workspace/workspace-entry";
+import { paymentRecordUrl } from "@/lib/views";
+
+type Props = WorkspacePageProps & { params: Promise<{ invoiceId: string }> };
+
+async function location(params: Props["params"]) {
+  const id = decodeURIComponent((await params).invoiceId);
+  return { id, path: paymentRecordUrl(id) };
+}
+export async function generateMetadata({ params, searchParams }: Props) {
+  return workspaceScreenMetadata((await location(params)).path, searchParams);
+}
+export default async function Page({ params, searchParams }: Props) {
+  const { id, path } = await location(params);
+  return <WorkspaceEntry searchParams={searchParams} signedInPath={path} invoiceId={id} />;
+}

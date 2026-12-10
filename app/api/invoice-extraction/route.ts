@@ -1,9 +1,9 @@
 import { auth } from "../../../lib/auth";
 import { db } from "../../../lib/db";
-import { maxInvoiceBytes } from "../../../lib/invoice-draft";
-import { extractInvoiceText } from "../../../lib/invoice-ocr";
-import { createInvoiceDraft, isInvoicePdf } from "../../../lib/invoice-token";
-import { parseInvoice } from "../../../lib/parse-invoice";
+import { maxInvoiceBytes } from "@/features/invoices/domain/invoice-draft";
+import { extractInvoiceText } from "@/features/invoices/server/invoice-ocr";
+import { createInvoiceDraft, isInvoicePdf } from "@/features/invoices/server/invoice-token";
+import { parseInvoice } from "@/features/invoices/server/parse-invoice";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;

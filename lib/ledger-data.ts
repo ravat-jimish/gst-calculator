@@ -1,10 +1,11 @@
+import type { InvoicePreferences } from "@/features/invoices/domain/invoice";
 import type { BusinessDetails } from "./business";
-import type { InvoiceRecord } from "../app/invoice-builder";
-import type { CatalogItem } from "../app/item-actions";
-import type { DirectoryParty, TradingPartyKind } from "../app/trading-party-actions";
-import type { Receipt } from "./receivables";
+import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
+import type { CatalogItem } from "@/features/inventory/items/item-data";
+import type { DirectoryParty, TradingPartyKind } from "@/features/contacts/trading-party-actions";
+import type { Receipt } from "@/features/payments/receivables";
+import type { Movement } from "@/features/inventory/stock/stock-calculations";
 
-export const cachedItemSelect = { id: true, name: true, description: true, hsnSac: true, unit: true, basePricePaise: true, gstRateBps: true } as const;
 export const cachedPartySelect = { id: true, name: true, gstin: true, address: true } as const;
 
 export type LedgerProfile = {
@@ -42,22 +43,31 @@ export function toCachedEntry({ invoiceDocument, ...entry }: Omit<CachedEntry, "
 }
 
 export type CachedOpening = { businessId: string; month: string; igst: bigint; cgst: bigint; state: bigint };
+export type BusinessLedgerData = {
+  entries: CachedEntry[];
+  openings: CachedOpening[];
+  invoices: InvoiceRecord[];
+  receipts: Receipt[];
+  stockMovements: Movement[];
+  stockLevels: { businessId: string; itemId: string; reorderAtMilli: bigint }[];
+};
+
 export type LedgerSnapshot = {
   owner: LedgerProfile;
   expiresAt: number;
   businesses: BusinessDetails[];
-  entries: CachedEntry[];
-  openings: CachedOpening[];
-  invoices: InvoiceRecord[];
+  invoicePreferences: Record<string, InvoicePreferences>;
   items: CatalogItem[];
   contacts: (DirectoryParty & { kind: TradingPartyKind })[];
-  receipts: Receipt[];
 };
 
 export type LedgerChange =
+  | { kind: "invoice-preferences"; businessId: string; value: InvoicePreferences }
   | { kind: "business"; value: BusinessDetails }
-  | { kind: "entry"; value: CachedEntry; invoice?: InvoiceRecord; receipt?: Receipt }
-  | { kind: "invoice"; value: InvoiceRecord; receipt?: Receipt }
+  | { kind: "entry"; value: CachedEntry; invoice?: InvoiceRecord; receipt?: Receipt; movements?: Movement[] }
+  | { kind: "invoice"; value: InvoiceRecord; receipt?: Receipt; movements?: Movement[] }
+  | { kind: "stock"; movements: Movement[]; level?: { businessId: string; itemId: string; reorderAtMilli: bigint } }
+  | { kind: "discard-draft"; id: string }
   | { kind: "receipt"; value: Receipt }
   | { kind: "item"; value: CatalogItem }
   | { kind: "delete-item"; id: string }
@@ -66,4 +76,4 @@ export type LedgerChange =
   | { kind: "opening"; value: CachedOpening }
   | { kind: "profile"; value: Partial<Omit<LedgerProfile, "id">> };
 
-export type LedgerWrite = string | { change: LedgerChange; destination?: string };
+export type LedgerWrite = string | { change: LedgerChange; destination?: string; selection?: { businessId: string; month: string; period: import("./period").PeriodKind } };

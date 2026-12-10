@@ -37,10 +37,21 @@ model CatalogItem {
   unit            String
   basePricePaise  BigInt
   gstRateBps      Int
+  sku             String?
+  barcode         String?
+  barcodeFormat   String?
+  trackInventory  Boolean @default(true)
+  purchasePricePaise BigInt?
+  sellingPricePaise BigInt?
+  targetMarginBps Int?
+  stockMovements  StockMovement[]
+  stockLevels     StockLevel[]
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
   @@index([userId, name])
+  @@unique([userId, sku])
+  @@unique([userId, barcode])
 }
 
 enum TradingPartyKind {
@@ -131,12 +142,44 @@ model Business {
   ownerName String?
   address String?
   constitution String?
+  invoicePreferences Json?
   entries Entry[]
   openingCredits OpeningCredit[]
   builtInvoices BuiltInvoice[]
   paymentReceipts PaymentReceipt[]
+  stockMovements StockMovement[]
+  stockLevels StockLevel[]
 
   @@unique([ownerId, gstin])
+}
+
+model StockLevel {
+  businessId String
+  itemId String
+  reorderAtMilli BigInt
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  item CatalogItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@id([businessId, itemId])
+}
+
+model StockMovement {
+  id         String @id @default(cuid())
+  sequence   BigInt @unique @default(autoincrement())
+  businessId String
+  itemId     String
+  invoiceId  String?
+  lineId     Int?
+  date       String
+  kind       String
+  quantityMilli BigInt
+  valuePaise BigInt?
+  reason     String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  item       CatalogItem @relation(fields: [itemId], references: [id], onDelete: NoAction)
+
+  @@index([businessId, itemId, sequence])
+  @@index([businessId, invoiceId])
 }
 
 model BuiltInvoice {

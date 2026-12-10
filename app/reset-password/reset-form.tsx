@@ -41,7 +41,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
 
   if (saved) return <div className="stack">
     <p role="status" className="success">Password saved. Sign in with your email and new password.</p>
-    <Link href="/?auth=email" className="text-link">Sign in with email</Link>
+    <Link href="/sign-in/email" className="text-link">Sign in with email</Link>
   </div>;
 
   return <form className="stack" method="post" onSubmit={submit}>
@@ -51,6 +51,6 @@ export function ResetPasswordForm({ token }: { token: string }) {
       autoComplete="new-password" required /></label>
     {error && <p role="alert" className="error">{error}</p>}
     <button disabled={!!pending}><LoadingLabel pending={pending} label="Saving password…">Save password</LoadingLabel></button>
-    {error && <Link className="text-link" href="/?auth=email&forgot=1">Request a new link</Link>}
+    {error && <Link className="text-link" href="/sign-in/email/forgot">Request a new link</Link>}
   </form>;
 }

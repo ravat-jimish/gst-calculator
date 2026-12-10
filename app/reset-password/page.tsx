@@ -20,7 +20,7 @@ export default async function ResetPasswordPage({ searchParams }: {
       <h1>Choose a password</h1>
       {typeof token === "string" && !error ? <ResetPasswordForm token={token} /> : <>
         <p className="muted">This password link is invalid or expired.</p>
-        <Link href="/?auth=email&forgot=1" className="text-link">Request a new link</Link>
+        <Link href="/sign-in/email/forgot" className="text-link">Request a new link</Link>
       </>}
     </section>
   </main>;
