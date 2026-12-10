@@ -23,6 +23,7 @@ import { Payments } from "@/features/payments/payments";
 import { BusinessDashboard } from "./business-dashboard";
 import { InventoryWorkspace } from "@/features/inventory/inventory-workspace";
 import { InventoryReports } from "@/features/reports/inventory/inventory-reports";
+import { WorkspaceLoader } from "./workspace-loader";
 import { PeriodFilter } from "./period-filter";
 
 
@@ -150,7 +151,7 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
         </div>
       </header>}
 
-      {!workspaceSelection || businessLedger.status === "loading" ? <p role="status">Loading workspace…</p>
+      {!workspaceSelection || businessLedger.status === "loading" ? <WorkspaceLoader />
         : businessLedger.status === "error" ? <section className="panel stack">
           <p role="alert">Could not load this business’s ledger.</p>
           <div><button type="button" onClick={businessLedger.retry}>Retry</button></div>
