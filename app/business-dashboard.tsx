@@ -77,10 +77,10 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
       })}
     </div>
     <nav className="business-dashboard-actions" aria-label="Quick actions">
-      <LedgerLink className="home-link dashboard-primary-action" href={newInvoiceUrl("SALE")}><ReceiptIndianRupee aria-hidden /> Record sale</LedgerLink>
-      <LedgerLink className="home-link secondary" href={newInvoiceUrl("PURCHASE")}><ShoppingBag aria-hidden /> Record purchase</LedgerLink>
-      <LedgerLink className="home-link secondary" href={newInvoiceUrl()}><FilePlus2 aria-hidden /> Create invoice</LedgerLink>
-      <LedgerLink className="home-link secondary" href={paymentRecordUrl()}><Wallet aria-hidden /> Record payment</LedgerLink>
+      <LedgerLink className="home-link dashboard-primary-action" href={newInvoiceUrl("SALE")} prefetch><ReceiptIndianRupee aria-hidden /> Record sale</LedgerLink>
+      <LedgerLink className="home-link secondary" href={newInvoiceUrl("PURCHASE")} prefetch><ShoppingBag aria-hidden /> Record purchase</LedgerLink>
+      <LedgerLink className="home-link secondary" href={newInvoiceUrl()} prefetch><FilePlus2 aria-hidden /> Create invoice</LedgerLink>
+      <LedgerLink className="home-link secondary" href={paymentRecordUrl()} prefetch><Wallet aria-hidden /> Record payment</LedgerLink>
     </nav>
     <InstallInvitation />
     <div className="business-dashboard-grid">

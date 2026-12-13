@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { WorkspaceLoader } from "./workspace-loader";
 import { useRouter } from "next/navigation";
 import { readWorkspaceSelection, writeWorkspaceSelection, type WorkspaceSelection } from "@/features/workspace/workspace-selection";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useTransition, type ComponentProps, type ReactNode } from "react";
 import { appPath } from "../lib/app-path";
 import { loadBusinessLedger } from "@/features/workspace/business-ledger";
 import type { BusinessLedgerData, CachedEntry, CachedOpening, LedgerChange, LedgerSnapshot } from "../lib/ledger-data";
@@ -136,6 +137,7 @@ const LedgerContext = createContext<LedgerStore | null>(null);
 
 export function LedgerProvider({ snapshot, children }: { snapshot: LedgerSnapshot; children: ReactNode }) {
   const router = useRouter();
+  const [routePending, startRouteTransition] = useTransition();
   const [workspaceSelection, setWorkspaceSelection] = useState<WorkspaceSelection | null>(null);
   const [maps, setMaps] = useState(() => makeMaps(snapshot));
   const [businessLoads, setBusinessLoads] = useState<Record<string, LoadStatus>>({});
@@ -179,10 +181,11 @@ export function LedgerProvider({ snapshot, children }: { snapshot: LedgerSnapsho
   }, [snapshot.owner.id, snapshot.expiresAt]);
 
   const navigate = (href: string) => {
+    if (routePending) return;
     const path = href.replace(/^\/(?=[?#])/, "");
     const next = new URL(appPath(path), window.location.origin);
     if (next.pathname !== window.location.pathname) {
-      router.push(href.startsWith("/") ? href : "/" + href);
+      startRouteTransition(() => router.push(href.startsWith("/") ? href : "/" + href));
       return;
     }
     if (next.href !== window.location.href) window.history.pushState(null, "", next);
@@ -211,7 +214,10 @@ export function LedgerProvider({ snapshot, children }: { snapshot: LedgerSnapsho
       window.location.replace(appPath());
     },
     opening: (businessId, month) => maps.openings.get(openingKey(businessId, month)),
-  }}>{children}</LedgerContext.Provider>;
+  }}>
+    <div inert={routePending} aria-busy={routePending}>{children}</div>
+    {routePending && <div className="workspace-navigation-pending"><WorkspaceLoader /></div>}
+  </LedgerContext.Provider>;
 }
 
 export function useLedger() {
@@ -231,9 +237,24 @@ export function useBusinessLedger(businessId?: string) {
   } as const;
 }
 
-export function LedgerLink({ href, onNavigate, ...props }: Omit<ComponentProps<typeof Link>, "href"> & { href: string }) {
+export function LedgerLink({ href, onNavigate, onPointerEnter, onFocus, prefetch = false, ...props }: Omit<ComponentProps<typeof Link>, "href"> & { href: string }) {
   const { navigate } = useLedger();
-  return <Link {...props} href={href} prefetch={false} onNavigate={(event) => {
+  const router = useRouter();
+  const prefetchOnIntent = () => {
+    if (!prefetch && new URL(appPath(href), window.location.origin).pathname !== window.location.pathname) {
+      router.prefetch(href);
+    }
+  };
+  return <Link {...props} href={href} prefetch={prefetch}
+    onPointerEnter={(event) => {
+      onPointerEnter?.(event);
+      if (event.pointerType === "mouse") prefetchOnIntent();
+    }}
+    onFocus={(event) => {
+      onFocus?.(event);
+      if (event.currentTarget.matches(":focus-visible")) prefetchOnIntent();
+    }}
+    onNavigate={(event) => {
     event.preventDefault();
     onNavigate?.(event);
     navigate(href);

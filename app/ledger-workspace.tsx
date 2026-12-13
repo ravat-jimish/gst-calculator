@@ -48,8 +48,10 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
   const needsLedger = view !== "settings" && !(view === "invoice" && invoiceSection && invoiceSection !== "create");
   const businessLedger = useBusinessLedger(needsLedger && workspaceSelection ? businessId : undefined);
   const businessReceipts = businessId ? ledger.receipts.get(businessId) : undefined;
-  const receivables = useMemo(() => buildReceivables(invoiceRecords, businessReceipts?.values() ?? [], businessId),
-    [invoiceRecords, businessReceipts, businessId]);
+  const needsReceivables = paymentsView || view === "dashboard" || view === "reports";
+  const receivables = useMemo(() => buildReceivables(needsReceivables ? invoiceRecords : [],
+    needsReceivables ? businessReceipts?.values() ?? [] : [], businessId),
+    [needsReceivables, invoiceRecords, businessReceipts, businessId]);
   const today = todayInIndia();
   const { kind: period, startMonth: month, start, end, label: periodLabel } = reportingPeriod(
     query.month ?? workspaceSelection?.month, query.month || query.period ? query.period : workspaceSelection?.period,
@@ -68,11 +70,12 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
     }
     if (normalizeHref) router.replace(normalizeHref);
   }, [businessId, invoiceBusinessId, month, period, workspaceSelection, rememberWorkspace, normalizeHref, router]);
-  const businessEntries = business && view !== "settings" ? ledger.entries.get(business.id) : undefined;
+  const needsGstTotals = view === "dashboard" || view === "gst" || view === "reports" || view === "sales" || view === "purchases";
+  const businessEntries = needsGstTotals && business ? ledger.entries.get(business.id) : undefined;
   const entries = businessEntries ? [...businessEntries.values()]
     .filter((entry) => entry.date >= start && entry.date < end)
     .sort((a, b) => +b.date - +a.date || +b.createdAt - +a.createdAt || b.id.localeCompare(a.id)) : [];
-  const openingRecord = business && view !== "settings" ? ledger.opening(business.id, month) : undefined;
+  const openingRecord = needsGstTotals && business ? ledger.opening(business.id, month) : undefined;
   const output = emptyTax();
   const input = emptyTax();
   const registered = entries.map((entry) => {
@@ -88,7 +91,7 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
     }
     return { ...entry, invoiceRecordId: ledgerInvoiceIds.get(entry.id), totalPaise, gstPaise: totalTax(tax) };
   });
-  for (const record of invoiceRecords) {
+  for (const record of needsGstTotals ? invoiceRecords : []) {
     const { draft } = record;
     if (record.businessId !== business?.id || record.status !== "saved" || !draft.postedToGst || record.ledgerSource
       || (draft.format?.currency ?? "INR") !== "INR") continue;
