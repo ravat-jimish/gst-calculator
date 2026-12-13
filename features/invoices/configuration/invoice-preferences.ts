@@ -9,6 +9,7 @@ export const invoicePreferenceGroups = {
   notes: ["notes"],
   signature: ["signatureImage"],
   bank: ["bankDetails"],
+  gst: ["gstReportingPeriod"],
   delivery: ["paper", "delivery"],
 } as const satisfies Record<string, readonly (keyof InvoicePreferences)[]>;
 
@@ -47,6 +48,7 @@ export function parseInvoicePreferences(value: unknown): InvoicePreferences | nu
     salesNumbering: { ...salesNumbering }, purchaseNumbering: { ...purchaseNumbering },
     ...(typeof signatureImage === "string" && signatureImage.length <= 180_000
       && /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(signatureImage) ? { signatureImage } : {}),
+    ...(p.gstReportingPeriod === "monthly" || p.gstReportingPeriod === "quarterly" ? { gstReportingPeriod: p.gstReportingPeriod } : {}),
     ...(Object.keys(bankDetails).length ? { bankDetails } : {}),
     ...(customAccent === undefined ? {} : { customAccent }) };
 }

@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { version } from "./package.json";
+import packageInfo from "./package.json";
 import { appBasePath } from "./lib/app-path";
 import { trustedAuthOrigins } from "./lib/auth-origins";
 
@@ -9,7 +9,7 @@ const config: NextConfig = {
   async headers() {
     return [
       { source: "/api/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
-      { source: "/", headers: [{ key: "X-ArthDesk-Version", value: version }] },
+      { source: "/", headers: [{ key: "X-ArthDesk-Version", value: packageInfo.version }] },
     ];
   },
   experimental: {

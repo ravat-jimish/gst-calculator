@@ -1,5 +1,7 @@
 import type { InvoiceCurrency, InvoiceFormat } from "./invoice";
 
+export const businessSignatureNotice = "Computer-generated document. Authorised signature reproduced electronically.";
+
 export const invoiceBankFields = {
   bank: "Bank name",
   account: "Account number",

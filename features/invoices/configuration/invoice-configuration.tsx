@@ -180,25 +180,24 @@ export function InvoiceConfiguration({ businessId, businessName, preferences, on
       </>;
   }
 
-  return <div className="invoice-config" data-section-open={Boolean(group)}>
-    <header className="builder-heading invoice-config-heading">
-      <div><h1>Configure Invoice</h1><p title={businessName}>{businessName}</p></div>
-    </header>
+  return <section className="panel settings-panel invoice-config" aria-labelledby="invoice-config-title" data-section-open={Boolean(group)}>
+    <h2 id="invoice-config-title">Configure Invoice</h2>
+    <p className="muted invoice-config-business">{businessName}</p>
     <div className="invoice-config-layout">
-      <nav className="panel invoice-config-nav" aria-label="Invoice configuration">
-        <ul className="invoice-config-list">
+      <nav className="settings-option-list invoice-config-nav" aria-label="Invoice configuration">
+        <ul className="registration-list">
           {(Object.keys(groups) as Group[]).map((key) => {
             const { title, icon: Icon } = groups[key];
-            return <li key={key}><button type="button" className="security-row invoice-config-row" aria-controls="invoice-config-detail"
+            return <li key={key}><button type="button" className="settings-option invoice-config-row" aria-controls="invoice-config-detail"
               disabled={saving || readingSignature} aria-current={key === selectedGroup ? "true" : undefined} onClick={() => select(key)}>
-              <span className="action-icon"><Icon aria-hidden /></span>
-              <span className="invoice-config-label"><strong>{title}</strong><small title={summaries[key]}>{summaries[key]}</small></span>
-              <ChevronRight aria-hidden className="invoice-config-chevron" />
+              <span className="settings-row-icon"><Icon aria-hidden /></span>
+              <span><strong>{title}</strong><small>{summaries[key]}</small></span>
+              <ChevronRight aria-hidden className="settings-option-arrow" />
             </button></li>;
           })}
         </ul>
       </nav>
-      <form id="invoice-config-detail" aria-labelledby="invoice-config-section-title" className="panel stack invoice-config-form" onSubmit={async (event) => {
+      <form id="invoice-config-detail" aria-labelledby="invoice-config-section-title" className="stack invoice-config-form" onSubmit={async (event) => {
         event.preventDefault();
         if (saving) return;
         setSaving(true);
@@ -212,21 +211,19 @@ export function InvoiceConfiguration({ businessId, businessName, preferences, on
             ? { ...result, [otherNumbering]: values[otherNumbering] } : result);
           setNumberingResets((current) => ({ ...current, [numberingKey]: false }));
           toast("Invoice settings saved.");
-          if (selectedGroup !== "numbering" && !window.matchMedia("(min-width: 64rem)").matches) setGroup(undefined);
+          if (selectedGroup !== "numbering" && !window.matchMedia("(min-width: 72rem)").matches) setGroup(undefined);
         } catch {
           toast("Could not save invoice settings. Try again.", "error");
         } finally {
           setSaving(false);
         }
       }}>
-        <div className="builder-heading invoice-config-detail-heading">
-          <h2 id="invoice-config-section-title">{groups[selectedGroup].title}</h2>
-          <button type="button" className="secondary button-with-icon invoice-config-back"
-            onClick={() => setGroup(undefined)}><ArrowLeft aria-hidden /> Back</button>
-        </div>
+        <button type="button" className="text-button text-link settings-back invoice-config-back"
+          disabled={saving || readingSignature} onClick={() => setGroup(undefined)}><ArrowLeft aria-hidden /> Back</button>
+        <h3 id="invoice-config-section-title">{groups[selectedGroup].title}</h3>
         <fieldset className="invoice-config-controls" disabled={saving || readingSignature}>{controls}</fieldset>
         <div className="invoice-config-actions"><button type="submit" disabled={saving || readingSignature}>{saving ? "Saving…" : selectedGroup === "numbering" ? (numberingType === "SALE" ? "Save sales numbering" : "Save purchase numbering") : "Save settings"}</button></div>
       </form>
     </div>
-  </div>;
+  </section>;
 }

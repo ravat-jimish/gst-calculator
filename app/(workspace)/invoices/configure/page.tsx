@@ -1,11 +1,6 @@
-import { WorkspaceEntry, workspaceScreenMetadata, type WorkspacePageProps } from "@/features/workspace/workspace-entry";
+import { redirect } from "next/navigation";
+import { invoiceSettingsPath } from "@/lib/views";
 
-const path = "/invoices/configure";
-
-export function generateMetadata({ searchParams }: WorkspacePageProps) {
-  return workspaceScreenMetadata(path, searchParams);
-}
-
-export default function Page({ searchParams }: WorkspacePageProps) {
-  return <WorkspaceEntry searchParams={searchParams} signedInPath={path} />;
+export default function Page() {
+  redirect(invoiceSettingsPath);
 }

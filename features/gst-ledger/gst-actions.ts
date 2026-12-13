@@ -8,7 +8,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { decimalToHundredths, invoiceAmounts } from "@/lib/gst";
 import { createInitialReceipt, initialPaymentDetails } from "@/features/payments/initial-payment";
-import type { InvoiceDraft } from "@/features/invoices/domain/invoice";
+import { invoiceSupplyRegions, type InvoiceDraft } from "@/features/invoices/domain/invoice";
 import { cachedReceiptSelect, invoicePaymentEditError, toCachedReceipt } from "@/features/payments/receivables";
 import { parseStockLines } from "@/features/inventory/stock/stock-calculations";
 import { InventoryError, postInvoiceStock } from "@/features/inventory/stock/invoice-stock-posting";
@@ -36,6 +36,10 @@ export async function saveEntry(businessId: string, period: PeriodKind, editId: 
   const invoice = String(form.get("invoice") ?? "").trim();
   const referenceName = String(form.get("referenceName") ?? "").trim();
   const date = validDate(String(form.get("date") ?? ""));
+  const dueDate = String(form.get("dueDate") ?? "");
+  if (dueDate && (!validDate(dueDate) || !date || dueDate < date.toISOString().slice(0, 10))) return "Enter a due date on or after the invoice date.";
+  const placeOfSupply = String(form.get("placeOfSupply") ?? "");
+  if (placeOfSupply && !Object.values(invoiceSupplyRegions).flat().some((region) => region === placeOfSupply)) return "Select a valid place of supply.";
   const type = form.get("type");
   const supply = form.get("supply");
   const amount = decimalToHundredths(String(form.get("amount") ?? ""));
@@ -148,7 +152,8 @@ export async function saveEntry(businessId: string, period: PeriodKind, editId: 
         type: entry.type, number: entry.invoice, date: entry.date.toISOString().slice(0, 10), interstate: entry.interstate,
         client: linkedClient.name === savedName && entry.type === type ? linkedClient : { name: savedName, gstin: "", address: "" },
         business: { name: business.name, gstin: business.gstin, address: business.address ?? "" },
-        placeOfSupply: "", reverseCharge: false, lines: inventoryLines,
+        ...(dueDate ? { dueDate } : {}),
+        placeOfSupply, reverseCharge: false, lines: inventoryLines,
         trackStock: form.get("inventoryTrack") === "on",
         stockDate: String(form.get("inventoryDate") ?? ""),
         allowNegativeStock: form.get("inventoryAllowNegative") === "on",

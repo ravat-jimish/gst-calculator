@@ -3,11 +3,11 @@
 import { ArrowLeft, ArrowRight, Building2, CalendarDays, ChevronDown, CloudUpload, Dice5, Download, Eye, FileText, Package, Pencil, Plus, Search, Share2, Trash2, UserRound, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { businessDetailsUrl, type BusinessDetails } from "@/lib/business";
-import { invoiceAmountInWords, invoiceBankRows } from "../domain/invoice-footer";
+import { businessSignatureNotice, invoiceAmountInWords, invoiceBankRows } from "../domain/invoice-footer";
 import { totalTax } from "@/lib/gst";
 import { calculateInvoice, configuredInvoiceNumber, invoiceNumberingKey, formatInvoiceAmount, invoiceAccent, invoiceDefaults, invoiceDecimal, invoiceDisplayDate, invoiceParties, invoiceQuantity, invoiceSupplyRegions, invoiceSupplyLabel, invoiceTemplates, invoiceTotalRows, invoiceUnits, type InvoiceDraft, type InvoiceFormat, type InvoicePreferences, type InvoiceLine, type InvoiceParty, type InvoiceTemplate } from "@/features/invoices/domain/invoice";
 import { todayInIndia, validDate, type PeriodKind } from "@/lib/period";
-import { invoiceDetailUrl, newInvoiceUrl, viewUrl, type InvoiceSection } from "@/lib/views";
+import { invoiceDetailUrl, newInvoiceUrl, viewUrl } from "@/lib/views";
 import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
 import { EntryForm } from "./entry-form";
 import { LedgerLink, useBusinessLedger, useLedger } from "@/app/ledger-context";
@@ -19,7 +19,6 @@ import { InitialPaymentFields } from "@/features/payments/initial-payment-fields
 import { initialPaymentDetails } from "@/features/payments/initial-payment";
 import { appPath } from "@/lib/app-path";
 import { saveTradingParty, type DirectoryParty } from "@/features/contacts/trading-party-actions";
-import { InvoiceConfiguration } from "@/features/invoices/configuration/invoice-configuration";
 import { useToast } from "@/app/toast";
 
 const steps = ["Details", "Parties", "Items", "Preview"];
@@ -32,7 +31,6 @@ type InvoiceWorkspaceProps = {
   activeBusinessId?: string;
   records: InvoiceRecord[];
   onSave: (record: InvoiceRecord, receipt?: Receipt, movements?: Movement[]) => void;
-  section?: InvoiceSection;
   startInvoice?: string;
   initialEditing: boolean;
   initialDraftsOnly: boolean;
@@ -42,12 +40,12 @@ type InvoiceWorkspaceProps = {
   onPreferencesChange: (businessId: string, value: InvoicePreferences) => void;
 };
 
-export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, section, startInvoice, initialEditing, initialDraftsOnly, initialType, period, preferences, onPreferencesChange }: InvoiceWorkspaceProps) {
+export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, startInvoice, initialEditing, initialDraftsOnly, initialType, period, preferences, onPreferencesChange }: InvoiceWorkspaceProps) {
   const [draftsOnly, setDraftsOnly] = useState(initialDraftsOnly);
   const [itemsPending, setItemsPending] = useState(false);
   const [search, setSearch] = useState("");
   const [listBusinessId, setListBusinessId] = useState(activeBusinessId);
-  const listLedger = useBusinessLedger(section === "configure" ? undefined : listBusinessId);
+  const listLedger = useBusinessLedger(listBusinessId);
   const active = startInvoice === "new" && activeBusinessId ? "new" :
     records.find((record) => record.id === startInvoice && record.businessId === activeBusinessId);
   const editing = initialEditing;
@@ -101,15 +99,6 @@ export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, 
   const recordTotal = (record: InvoiceRecord) => formatInvoiceAmount(
     record.ledgerSource?.total ?? calculateInvoice(record.draft).total, record.draft.format,
   );
-
-  if (section === "configure") {
-    const business = businesses.find(({ id }) => id === activeBusinessId);
-    return business ? <InvoiceConfiguration businessId={business.id} businessName={business.name} preferences={preferences[business.id] ?? invoiceDefaults}
-      onSave={(values) => onPreferencesChange(business.id, values)} /> : <>
-      <header className="builder-heading"><h1>Configure Invoice</h1></header>
-      <p className="panel muted">Add a business before configuring invoices.</p>
-    </>;
-  }
 
   if (active === "new" && !method) return <>
     <header className="builder-heading invoice-flow-heading"><h1>New invoice</h1>
@@ -455,6 +444,8 @@ function InvoiceEditor({ businesses, activeBusinessId, initial, initialType, pre
                 }}><CalendarDays aria-hidden /></button>
             </div>
           </div>
+          <label>Due date <input type="date" min={draft.date} value={draft.dueDate ?? ""}
+            onChange={(event) => update("dueDate", event.target.value || undefined)} /></label>
           <label>Supply type
             <select value={draft.interstate ? "inter" : "intra"} onChange={(event) => update("interstate", event.target.value === "inter")}>
               <option value="intra">Within state or UT</option><option value="inter">Interstate</option>
@@ -945,6 +936,7 @@ function InvoicePreview({ draft, totals, template }: {
       <div className="invoice-preview-meta">
         <h2>{draft.type === "SALE" ? "Tax invoice" : "Purchase invoice"}</h2>
         <p>Invoice no. {draft.number}</p><p>Issued {invoiceDisplayDate(draft.date)}</p>
+        {draft.dueDate && <p>Due {invoiceDisplayDate(draft.dueDate)}</p>}
       </div>
     </header>
     <div className="invoice-preview-parties">
@@ -979,6 +971,7 @@ function InvoicePreview({ draft, totals, template }: {
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {draft.signatureImage && <img className="invoice-signature-image" src={draft.signatureImage} alt="Authorised signature" />}
       <strong>Authorised signatory</strong>
+      {draft.signatureImage && <small className="business-signature-note">{businessSignatureNotice}</small>}
       </section>
     </div>}
     {draft.notes?.trim() && <section className="invoice-document-notes"><h3>Notes</h3><p className="invoice-address">{draft.notes.trim()}</p></section>}

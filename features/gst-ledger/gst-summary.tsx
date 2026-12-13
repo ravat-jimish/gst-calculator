@@ -1,12 +1,14 @@
+import type { ReactNode } from "react";
 import { ReceiptIndianRupee, ShoppingBag, Wallet, WalletCards, type LucideIcon } from "lucide-react";
-import { PrintReport } from "@/app/shell";
 import { heads, rupees, totalTax, type emptyTax } from "@/lib/gst";
 import type { PeriodKind } from "@/lib/period";
 
 type TaxAmounts = ReturnType<typeof emptyTax>;
 const taxLabels = { igst: "IGST", cgst: "CGST", state: "SGST / UTGST" };
 
-export function GstSummary({ payable, remaining, output, input, available, period }: {
+export function GstSummary({ payable, remaining, output, input, available, period, onInvoices, afterMetrics }: {
+  afterMetrics?: ReactNode;
+  onInvoices?: (scope: "output" | "itc") => void;
   payable: TaxAmounts; remaining: TaxAmounts; output: TaxAmounts; input: TaxAmounts; available: TaxAmounts; period: PeriodKind;
 }) {
   const taxBreakdown = [
@@ -17,15 +19,15 @@ export function GstSummary({ payable, remaining, output, input, available, perio
   ];
   return <>
     <div className="metrics gst-metrics">
-      <Metric title="Est. GST payable" amount={totalTax(payable)} icon={Wallet} accent />
-      <Metric title="Est. unused ITC" amount={totalTax(remaining)} icon={WalletCards} />
-      <Metric title="Sales GST" amount={totalTax(output)} icon={ReceiptIndianRupee} />
-      <Metric title="Purchase ITC" amount={totalTax(input)} icon={ShoppingBag} />
+      <Metric title="Estimated GST payable" amount={totalTax(payable)} icon={Wallet} accent />
+      <Metric title="Unused ITC" amount={totalTax(remaining)} icon={WalletCards} />
+      <Metric title="Sales GST" amount={totalTax(output)} icon={ReceiptIndianRupee} onClick={onInvoices && (() => onInvoices("output"))} />
+      <Metric title="Purchase ITC" amount={totalTax(input)} icon={ShoppingBag} onClick={onInvoices && (() => onInvoices("itc"))} />
     </div>
+    {afterMetrics}
     <section className="panel gst-tax-breakdown">
       <div className="section-heading">
         <h2>Tax breakdown</h2>
-        <PrintReport />
       </div>
       <div className="tax-grid gst-tax-cards">
         {heads.map((head) => <section className="tax-card" key={head}>
@@ -62,9 +64,10 @@ export function GstSummary({ payable, remaining, output, input, available, perio
   </>;
 }
 
-function Metric({ title, amount, icon: Icon, accent }: { title: string; amount: bigint; icon: LucideIcon; accent?: boolean }) {
+function Metric({ title, amount, icon: Icon, accent, onClick }: { title: string; amount: bigint; icon: LucideIcon; accent?: boolean; onClick?: () => void }) {
   return <section className={accent ? "metric accent" : "metric"}>
     <p><span className="metric-icon"><Icon aria-hidden /></span>{title}</p>
-    <strong>{rupees(amount)}</strong>
+    {onClick ? <button type="button" className="gst-metric-drill" onClick={onClick} aria-label={title + ", view invoices"}>{rupees(amount)}</button>
+      : <strong>{rupees(amount)}</strong>}
   </section>;
 }

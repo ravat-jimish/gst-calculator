@@ -28,6 +28,7 @@ export type Receivable = {
   type: InvoiceDraft["type"];
   number: string;
   date: string;
+  dueDate?: string;
   customer: string;
   customerKey: string;
   format?: InvoiceFormat;
@@ -64,7 +65,7 @@ export function buildReceivables(records: readonly InvoiceRecord[], businessRece
     for (const { invoiceId, amount } of receipt.allocations) paid.set(invoiceId, (paid.get(invoiceId) ?? 0n) + amount);
   }
   const invoices = records.filter((record) => record.businessId === businessId && record.status === "saved").map(({ id, draft, ledgerSource }) => ({
-    id, type: draft.type, number: draft.number, date: draft.date, customer: draft.client.name || "Unspecified party",
+    id, type: draft.type, number: draft.number, date: draft.date, dueDate: draft.dueDate, customer: draft.client.name || "Unspecified party",
     customerKey: invoiceCustomerKey(draft.client, id), format: draft.format,
     total: ledgerSource?.total ?? calculateInvoice(draft).total, paid: paid.get(id) ?? 0n,
   }));

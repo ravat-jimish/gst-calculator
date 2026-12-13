@@ -1,8 +1,8 @@
 import { appBasePath } from "@/lib/app-path";
-import { version } from "@/package.json";
+import packageInfo from "@/package.json";
 
 // The release is embedded so the browser can detect a new worker script.
-const worker = "const version = " + JSON.stringify(version) + ";\n" + String.raw`const workspacePath = new URL(self.registration.scope).pathname.replace(
+const worker = "const version = " + JSON.stringify(packageInfo.version) + ";\n" + String.raw`const workspacePath = new URL(self.registration.scope).pathname.replace(
   /\/$/,
   "",
 );

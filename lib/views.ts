@@ -6,7 +6,7 @@ export const viewLabels = {
   purchases: "Purchases",
   gst: "GST Summary",
   reports: "Reports",
-  invoice: "Invoice Builder",
+  invoice: "Invoices",
   payments: "Payments",
   items: "Inventory",
   "payment-history": "Payment history",
@@ -14,12 +14,12 @@ export const viewLabels = {
 };
 
 export const inventoryPath = "/inventory";
+export const invoiceSettingsPath = "/settings/invoices";
 
 export type View = keyof typeof viewLabels;
 
 export const invoiceSectionLabels = {
   create: "Invoices",
-  configure: "Configure Invoice",
   customers: "Customers",
   suppliers: "Suppliers",
 };
@@ -29,7 +29,7 @@ export function invoiceSectionUrl(section: InvoiceSection, business?: string, mo
   return workspacePath("invoice", undefined, section) ?? "/invoices";
 }
 
-export const settingsLabels = { profile: "Profile", business: "Business", security: "Security" };
+export const settingsLabels = { profile: "Profile", business: "Business", security: "Security", invoices: "Configure Invoice" };
 export type SettingsSection = keyof typeof settingsLabels;
 
 type WorkspaceRoute = { view: View; section?: SettingsSection; invoiceSection?: InvoiceSection; startInvoice?: string; invoiceType?: string; edit?: string; drafts?: string; recordPayment?: string; openOnly?: string; details?: string; security?: string };
@@ -51,7 +51,6 @@ const workspaceRoutes: Readonly<Record<string, WorkspaceRoute>> = {
   [inventoryPath]: { view: "items" },
   "/invoices": { view: "invoice", invoiceSection: "create" },
   "/invoices/new": { view: "invoice", invoiceSection: "create", startInvoice: "new" },
-  "/invoices/configure": { view: "invoice", invoiceSection: "configure" },
   "/payments": { view: "payments" },
   "/payments/history": { view: "payment-history" },
   "/reports": { view: "reports" },
@@ -61,9 +60,11 @@ const workspaceRoutes: Readonly<Record<string, WorkspaceRoute>> = {
   "/settings": { view: "settings", section: "profile" },
   "/settings/business": { view: "settings", section: "business" },
   "/settings/security": { view: "settings", section: "security" },
+  [invoiceSettingsPath]: { view: "settings", section: "invoices" },
 };
 
 export function matchWorkspacePath(path: string) {
+  if (path === "/invoices/configure") return workspaceRoutes[invoiceSettingsPath];
   if (Object.hasOwn(workspaceRoutes, path)) return workspaceRoutes[path];
   const invoice = /^\/invoices\/([^/]+)(\/edit)?$/.exec(path);
   const payment = /^\/payments\/record\/([^/]+)$/.exec(path);
@@ -94,6 +95,7 @@ export function outstandingPaymentsUrl(type: string) {
 }
 
 export function workspaceDestination(view: View, query: Record<string, string | undefined>, route?: WorkspaceRoute) {
+  if (view === "invoice" && query.invoiceSection === "configure") return invoiceSettingsPath;
   const section = Object.hasOwn(settingsLabels, query.section ?? "") ? query.section as SettingsSection : undefined;
   const invoiceSection = Object.hasOwn(invoiceSectionLabels, query.invoiceSection ?? "") ? query.invoiceSection as InvoiceSection : "create";
   if (view === "invoice" && invoiceSection === "create") {
@@ -136,6 +138,7 @@ export function workspaceTitle(query: { view?: string; section?: string; securit
   }
   if (view !== "settings") return `${viewLabels[view]} | ArthDesk`;
   const section = Object.hasOwn(settingsLabels, query.section ?? "") ? query.section as SettingsSection : "profile";
+  if (section === "invoices") return `${settingsLabels[section]} | ArthDesk`;
   if (section === "business" && query.details) return `${query.edit === "1" ? "Edit business" : "Business details"} | ArthDesk`;
   if (section === "security" && Object.hasOwn(securityLabels, query.security ?? "")) {
     return `${securityLabels[query.security as keyof typeof securityLabels]} | ArthDesk`;

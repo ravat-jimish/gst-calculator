@@ -7,15 +7,22 @@ import { Building2, IndianRupee, Plus } from "lucide-react";
 import { emptyTax, heads, invoiceAmounts, rupees, settle, totalTax } from "../lib/gst";
 import { reportingPeriod, todayInIndia } from "../lib/period";
 import { invoiceDetailUrl, newInvoiceUrl, invoiceSectionLabels, settingsLabels, viewLabels, viewUrl, workspaceDestination, workspaceTitle, type InvoiceSection, type SettingsSection, type View } from "../lib/views";
-import { GstSummary } from "@/features/gst-ledger/gst-summary";
+import { ActivityReport } from "@/features/reports/activity/activity-report";
+import { cashActivity, invoiceActivity } from "@/features/reports/activity/activity-data";
+import { AgeingReport } from "@/features/reports/ageing/ageing-report";
+import { GstWorkspace, type GstSection } from "@/features/gst-ledger/gst-workspace";
+import { PartyBalancesReport } from "@/features/reports/party/party-balances-report";
+import { PartyLedgerReport } from "@/features/reports/party/party-ledger-report";
 import { EntryList } from "@/features/gst-ledger/entry-list";
 import { OpeningCreditDialog } from "@/features/gst-ledger/opening-credit";
 import { BusinessForm } from "@/features/settings/business-form";
 import { calculateInvoice } from "@/features/invoices/domain/invoice";
-import { PrintReport, Shell } from "./shell";
+import { Shell } from "./shell";
+import { ReportIndex, type GeneratorReportKey } from "@/features/reports/report-index";
+import { ReportActions, ReportComparison } from "@/features/reports/report-actions";
 import { SettingsWorkspace } from "@/features/settings/settings-workspace";
 import { ScreenTitle } from "./screen-title";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { InvoiceBuilder } from "@/features/invoices/components/invoice-builder";
 import { buildReceivables } from "@/features/payments/receivables";
 import { TradingDirectory } from "@/features/contacts/trading-directory";
@@ -28,6 +35,7 @@ import { PeriodFilter } from "./period-filter";
 
 
 export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: { userName: string; phoneSandbox: boolean; invoiceBusinessId?: string }) {
+  const lastGstBusiness = useRef<string | undefined>(undefined);
   const [invoiceListRevision, setInvoiceListRevision] = useState(0);
   const params = useSearchParams();
   const { path: currentPath, route } = readWorkspacePath(usePathname());
@@ -45,6 +53,7 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
   const businesses = [...ledger.businesses.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const business = ledger.businesses.get(invoiceBusinessId || query.business || workspaceSelection?.businessId || "") ?? businesses[0];
   const businessId = business?.id;
+  const preferredGstPeriod = businessId ? ledger.invoicePreferences[businessId]?.gstReportingPeriod : undefined;
   const needsLedger = view !== "settings" && !(view === "invoice" && invoiceSection && invoiceSection !== "create");
   const businessLedger = useBusinessLedger(needsLedger && workspaceSelection ? businessId : undefined);
   const businessReceipts = businessId ? ledger.receipts.get(businessId) : undefined;
@@ -52,6 +61,10 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
   const receivables = useMemo(() => buildReceivables(needsReceivables ? invoiceRecords : [],
     needsReceivables ? businessReceipts?.values() ?? [] : [], businessId),
     [needsReceivables, invoiceRecords, businessReceipts, businessId]);
+  const activityEntries = businessId ? ledger.entries.get(businessId) : undefined;
+  const invoiceRows = useMemo(() => view === "reports" ? invoiceActivity(receivables, invoiceRecords, activityEntries) : [],
+    [view, receivables, invoiceRecords, activityEntries]);
+  const cashRows = useMemo(() => view === "reports" ? cashActivity(receivables) : [], [view, receivables]);
   const today = todayInIndia();
   const { kind: period, startMonth: month, start, end, label: periodLabel } = reportingPeriod(
     query.month ?? workspaceSelection?.month, query.month || query.period ? query.period : workspaceSelection?.period,
@@ -65,11 +78,14 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
   useEffect(() => {
     if (!workspaceSelection) return;
     const selectedBusiness = invoiceBusinessId ? workspaceSelection.businessId : businessId;
-    if (workspaceSelection.businessId !== selectedBusiness || workspaceSelection.month !== month || workspaceSelection.period !== period) {
-      rememberWorkspace({ businessId: selectedBusiness, month, period });
+    const enteringGst = view === "gst" && lastGstBusiness.current !== businessId;
+    lastGstBusiness.current = view === "gst" ? businessId : undefined;
+    const selectedPeriod = enteringGst && !query.period ? preferredGstPeriod ?? period : period;
+    if (workspaceSelection.businessId !== selectedBusiness || workspaceSelection.month !== month || workspaceSelection.period !== selectedPeriod) {
+      rememberWorkspace({ businessId: selectedBusiness, month, period: selectedPeriod });
     }
     if (normalizeHref) router.replace(normalizeHref);
-  }, [businessId, invoiceBusinessId, month, period, workspaceSelection, rememberWorkspace, normalizeHref, router]);
+  }, [businessId, invoiceBusinessId, month, period, workspaceSelection, rememberWorkspace, normalizeHref, router, view, query.period, preferredGstPeriod]);
   const needsGstTotals = view === "dashboard" || view === "gst" || view === "reports" || view === "sales" || view === "purchases";
   const businessEntries = needsGstTotals && business ? ledger.entries.get(business.id) : undefined;
   const entries = businessEntries ? [...businessEntries.values()]
@@ -89,7 +105,7 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
       if (entry.type === "SALE") output[head] += tax[head];
       if (entry.type === "PURCHASE" && entry.claimCredit) input[head] += tax[head];
     }
-    return { ...entry, invoiceRecordId: ledgerInvoiceIds.get(entry.id), totalPaise, gstPaise: totalTax(tax) };
+    return { ...entry, invoiceRecordId: ledgerInvoiceIds.get(entry.id), totalPaise, gstPaise: totalTax(tax), tax };
   });
   for (const record of needsGstTotals ? invoiceRecords : []) {
     const { draft } = record;
@@ -107,7 +123,7 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
     registered.push({
       id: record.id, invoiceRecordId: record.id, businessId: record.businessId, type: draft.type, invoice: draft.number,
       referenceName: draft.client.name, date, createdAt: date, taxablePaise: totals.taxable, inclusivePaise: null,
-      rateBps: 0, interstate: draft.interstate, claimCredit, hasInvoicePdf: false, totalPaise: totals.total, gstPaise: totalTax(tax),
+      rateBps: 0, interstate: draft.interstate, claimCredit, hasInvoicePdf: false, totalPaise: totals.total, gstPaise: totalTax(tax), tax,
     });
   }
   registered.sort((a, b) => +b.date - +a.date || +b.createdAt - +a.createdAt || b.id.localeCompare(a.id));
@@ -122,6 +138,18 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
   const purchases = registered.filter((entry) => entry.type === "PURCHASE");
   const entryType = view === "sales" ? "SALE" : view === "purchases" ? "PURCHASE" : null;
   const visibleEntries = entryType === "SALE" ? sales : purchases;
+
+  const generatedGst: Partial<Record<GeneratorReportKey, [GstSection, ("SALE" | "PURCHASE")?]>> = {
+    gstOverview: ["overview"], gstOutput: ["transactions", "SALE"], gstInput: ["transactions", "PURCHASE"],
+    gstParties: ["parties"], gstSettlement: ["settlement"], gstReview: ["reconcile"], gstPreparation: ["returns"],
+  };
+  const renderGst = (section?: GstSection, register?: "SALE" | "PURCHASE") => business && <GstWorkspace key={"gst:" + business.id + (section ?? "") + (register ?? "")} initialSection={section} initialRegister={register} business={business} period={period} periodLabel={periodLabel}
+          start={start.toISOString().slice(0, 10)} end={end.toISOString().slice(0, 10)} entries={registered}
+          records={invoiceRecords} opening={opening} output={output} input={input} available={available} payable={payable}
+          remaining={remaining} applyPeriod={(period) => rememberWorkspace({ businessId: business.id, month, period })}
+          openingControl={<OpeningCreditDialog businessId={business.id} month={month} period={period} periodLabel={periodLabel}
+            values={{ igst: rupees(opening.igst).replace(/[₹,]/g, ""), cgst: rupees(opening.cgst).replace(/[₹,]/g, ""),
+              state: rupees(opening.state).replace(/[₹,]/g, "") }} />} />;
 
   const financialView = view === "gst" || view === "reports";
 
@@ -143,12 +171,6 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
           </div>
         </div>
         <div className="workspace-header-actions">
-          {view === "gst" && business && workspaceSelection && businessLedger.status === "ready" && <OpeningCreditDialog key={business.id + month + period}
-            businessId={business.id} month={month} period={period} periodLabel={periodLabel} values={{
-              igst: rupees(opening.igst).replace(/[₹,]/g, ""),
-              cgst: rupees(opening.cgst).replace(/[₹,]/g, ""),
-              state: rupees(opening.state).replace(/[₹,]/g, ""),
-            }} />}
           <PeriodFilter key={period + month + view + business?.id} businessId={business?.id}
             view={view} month={month} initialKind={period} />
         </div>
@@ -165,7 +187,7 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
           ? <TradingDirectory key={invoiceSection} kind={invoiceSection === "suppliers" ? "SUPPLIER" : "CUSTOMER"} />
         : view === "invoice" ? <InvoiceBuilder key={`${business?.id ?? "new"}:${invoiceSection ?? ""}:${invoiceListRevision}:${query.startInvoice ?? ""}:${query.invoiceType ?? ""}:${query.edit ?? ""}:${query.drafts ?? ""}`} businesses={businesses} activeBusinessId={business?.id} records={invoiceRecords}
         startInvoice={invoiceDestination} initialEditing={query.edit === "1" || (!route && !!invoiceDestination && invoiceDestination !== "new")} initialDraftsOnly={query.drafts === "1"} initialType={query.invoiceType === "PURCHASE" ? "PURCHASE" : "SALE"} period={period}
-        section={invoiceSection} preferences={ledger.invoicePreferences}
+        preferences={ledger.invoicePreferences}
         onPreferencesChange={(id, preferences) => ledger.commit({ kind: "invoice-preferences", businessId: id, value: preferences })}
         onSave={(record, receipt, movements) => ledger.commit({ kind: "invoice", value: record, receipt, movements })} />
         : view === "settings" ? <SettingsWorkspace query={query} business={business} businesses={businesses}
@@ -176,7 +198,7 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
         {view === "dashboard" && <BusinessDashboard key={business.id} businessId={business.id} month={month} period={period}
           start={start.toISOString().slice(0, 10)} end={end.toISOString().slice(0, 10)}
           gstPayable={totalTax(payable)} unusedItc={totalTax(remaining)} records={invoiceRecords} data={receivables} />}
-        {view === "gst" && <GstSummary payable={payable} remaining={remaining} output={output} input={input} available={available} period={period} />}
+        {view === "gst" && renderGst()}
         {entryType && <>
             <div className="builder-footer">
               <Link className="home-link secondary" href={newInvoiceUrl(entryType)}>
@@ -186,29 +208,55 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
             <EntryList title={entryType === "SALE" ? "Sales invoices" : "Purchase invoices"} entries={visibleEntries} period={periodLabel}
               editHref={(entry) => entry.invoiceRecordId ? invoiceDetailUrl(entry.invoiceRecordId, true) : undefined} />
           </>}
-        {view === "reports" && <>
-          <section className="panel period-report">
-            <div className="section-heading">
-              <h2>Period report</h2>
-              <PrintReport />
-            </div>
-            <div className="tax-grid report-grid">
-              {([{ title: "Sales", items: sales }, { title: "Purchases", items: purchases }]).map(({ title, items }) =>
-                <section key={title} className="tax-card">
-                  <h3>{title}</h3>
-                  <dl>
-                    <div><dt>Entries</dt><dd>{items.length}</dd></div>
-                    <div><dt>Taxable value</dt><dd>{rupees(items.reduce((sum, item) => sum + item.taxablePaise, 0n))}</dd></div>
-                    <div><dt>GST</dt><dd>{rupees(items.reduce((sum, item) => sum + item.gstPaise, 0n))}</dd></div>
-                    <div className="period-report-total"><dt>Invoice total</dt><dd>{rupees(items.reduce((sum, item) => sum + item.totalPaise, 0n))}</dd></div>
-                  </dl>
-                </section>)}
-            </div>
-          </section>
-          <EntryList title="Period entries" entries={registered} period={periodLabel} className="report-entries" />
-          <InventoryReports key={business.id} businessId={business.id} start={start.toISOString().slice(0, 10)}
-            end={end.toISOString().slice(0, 10)} receivables={receivables} />
-        </>}
+        {view === "reports" && <ReportIndex businessName={business.name} render={(report) => {
+          const gst = generatedGst[report];
+          if (gst) return renderGst(...gst);
+          if (report === "balances") return <PartyBalancesReport key={business.id + periodLabel} businessName={business.name}
+            invoices={invoiceRows} payments={cashRows} start={start.toISOString().slice(0, 10)}
+            end={new Date(+end - 86_400_000).toISOString().slice(0, 10)} />;
+          if (report === "customerLedger" || report === "supplierLedger" || report === "statement" || report === "confirmation") {
+            return <PartyLedgerReport key={business.id + report + start.toISOString() + end.toISOString()} businessName={business.name}
+              invoices={invoiceRows} payments={cashRows}
+              direction={report === "customerLedger" ? "SALE" : report === "supplierLedger" ? "PURCHASE" : undefined}
+              confirmation={report === "confirmation"} signatureImage={ledger.invoicePreferences[business.id]?.signatureImage} start={start.toISOString().slice(0, 10)}
+              end={new Date(+end - 86_400_000).toISOString().slice(0, 10)} />;
+          }
+          if (report === "receivables" || report === "payables") {
+            return <AgeingReport key={business.id + report} type={report === "receivables" ? "SALE" : "PURCHASE"}
+              data={receivables} businessName={business.name} />;
+          }
+          if (report === "sales" || report === "cash") {
+            const kind = report === "sales" ? "invoices" : "cash";
+            return <ActivityReport key={business.id + kind + start.toISOString() + end.toISOString()} kind={kind}
+              rows={report === "sales" ? invoiceRows : cashRows} businessName={business.name}
+              start={start.toISOString().slice(0, 10)} end={new Date(+end - 86_400_000).toISOString().slice(0, 10)} />;
+          }
+          if (report === "inventory") {
+            return <InventoryReports key={"inventory:" + business.id} businessId={business.id} businessName={business.name}
+              start={start.toISOString().slice(0, 10)} end={end.toISOString().slice(0, 10)} receivables={receivables} />;
+          }
+          const groups = [{ label: "Sales", entries: sales }, { label: "Purchases", entries: purchases }].map(({ label, entries }) => ({
+            label, count: entries.length, total: entries.reduce((sum, entry) => sum + entry.totalPaise, 0n),
+            taxable: entries.reduce((sum, entry) => sum + entry.taxablePaise, 0n),
+            gst: entries.reduce((sum, entry) => sum + entry.gstPaise, 0n),
+          }));
+          return <section className="panel stack financial-report" id="gst-period-report">
+            <div className="section-heading"><h2>GST period report</h2><ReportActions id="gst-period-report" title="GST period report"
+              summary={[business.name, periodLabel, ...groups.map((group) =>
+                group.label + ": " + rupees(group.total) + " · GST " + rupees(group.gst))]} /></div>
+            <p>{business.name} · {periodLabel}</p>
+            <ReportComparison rows={groups.map((group) => ({ label: group.label, value: group.total, formatted: rupees(group.total) }))} />
+            <div className="tax-grid report-grid">{groups.map((group) => <section key={group.label} className="tax-card">
+              <h3>{group.label}</h3><dl>
+                <div><dt>Entries</dt><dd>{group.count}</dd></div>
+                <div><dt>Taxable value</dt><dd>{rupees(group.taxable)}</dd></div>
+                <div><dt>GST</dt><dd>{rupees(group.gst)}</dd></div>
+                <div><dt>Invoice total</dt><dd>{rupees(group.total)}</dd></div>
+              </dl>
+            </section>)}</div>
+            <EntryList title="Period entries" entries={registered} period={periodLabel} className="report-entries" />
+          </section>;
+        }} />}
       </>}
     </main>
   </>;

@@ -7,7 +7,10 @@ import { activeInvoiceMovements, marginBasisPoints, quantityText, roundRatio, st
 import type { Receivables } from "@/features/payments/receivables";
 import { useLedger } from "@/app/ledger-context";
 
-export function InventoryReports({ businessId, start, end, receivables }: {
+import { ReportActions, ReportComparison } from "../report-actions";
+
+export function InventoryReports({ businessId, businessName, start, end, receivables }: {
+  businessName: string;
   businessId: string; start: string; end: string; receivables: Receivables;
 }) {
   const [itemId, setItemId] = useState("");
@@ -59,8 +62,13 @@ export function InventoryReports({ businessId, start, end, receivables }: {
   const knownValuation = valuation.every((item) => item.value !== null);
   const stockValue = valuation.reduce((sum, item) => sum + (item.value ?? 0n), 0n);
 
-  return <section className="panel stack inventory-report">
-    <h2>Inventory and margins</h2>
+  return <section className="panel stack inventory-report financial-report" id="inventory-margin-report">
+    <div className="section-heading"><h2>Inventory and margins</h2><ReportActions id="inventory-margin-report" title="Inventory and margins"
+      summary={[businessName, start + " to " + new Date(Date.parse(end) - 86_400_000).toISOString().slice(0, 10),
+        "Item sales: " + rupees(revenue), "Item purchases: " + rupees(purchasesTotal),
+        "Current stock value: " + (knownValuation ? rupees(stockValue) : "Incomplete cost data")]} /></div>
+    <ReportComparison rows={[{ label: "Item sales", value: revenue, formatted: rupees(revenue) },
+      { label: "Item purchases", value: purchasesTotal, formatted: rupees(purchasesTotal) }]} />
     <div className="invoice-entry-fields report-filters" role="group" aria-label="Inventory report filters">
       <label>Invoice type<select value={view} onChange={(event) => { setView(event.target.value); setParty(""); }}>
         <option value="all">Sales and purchases</option><option value="SALE">Sales</option><option value="PURCHASE">Purchases</option>

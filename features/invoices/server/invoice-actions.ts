@@ -32,6 +32,8 @@ export async function persistInvoice(record: InvoiceRecord, initialPayment?: Ini
   if (!business) return "Business unavailable.";
   const { id, status, template } = record;
   const draft: InvoiceDraft = { ...record.draft, business: { name: business.name, gstin: business.gstin, address: business.address ?? "" } };
+  if (draft.dueDate && (!validDate(draft.dueDate) || draft.dueDate < draft.date)) return "Enter a due date on or after the invoice date.";
+  if (!draft.dueDate) delete draft.dueDate;
   delete draft.signatureImage;
   delete draft.bankDetails;
   if (draft.deliveryAddress !== undefined && (typeof draft.deliveryAddress !== "string" || draft.deliveryAddress.length > 500)) return "Check the delivery address.";

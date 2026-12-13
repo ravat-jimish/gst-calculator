@@ -53,6 +53,7 @@ export type InvoiceDraft = {
   type: "SALE" | "PURCHASE";
   number: string;
   date: string;
+  dueDate?: string;
   business: InvoiceParty;
   client: InvoiceParty;
   interstate: boolean;
@@ -136,6 +137,7 @@ export type InvoicePreferences = InvoiceFormat & {
   salesNumbering: InvoiceNumbering;
   purchaseNumbering: InvoiceNumbering;
   notes: string;
+  gstReportingPeriod?: "monthly" | "quarterly";
   signatureImage?: string;
   bankDetails?: InvoiceBank;
 };

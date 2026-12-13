@@ -1,4 +1,4 @@
-import { invoiceAmountInWords, invoiceBankRows } from "../domain/invoice-footer";
+import { businessSignatureNotice, invoiceAmountInWords, invoiceBankRows } from "../domain/invoice-footer";
 import { totalTax } from "@/lib/gst";
 import { palette } from "@/lib/palette";
 import { jsPDF } from "jspdf";
@@ -54,7 +54,8 @@ export function buildInvoicePdf(draft: InvoiceDraft, template: InvoiceTemplate) 
     font(10, ink);
     pdf.text("Invoice no. " + draft.number, right, 31, { align: "right" });
     pdf.text("Issued " + date, right, 36, { align: "right" });
-    const divider = Math.max(41, supplierEnd + 3);
+    if (draft.dueDate) pdf.text("Due " + invoiceDisplayDate(draft.dueDate), right, 41, { align: "right" });
+  const divider = Math.max(draft.dueDate ? 46 : 41, supplierEnd + 3);
     box(9, divider);
 
     const recipientEnd = drawParty(recipient, "Bill to", divider + 8);
@@ -123,8 +124,13 @@ export function buildInvoicePdf(draft: InvoiceDraft, template: InvoiceTemplate) 
   const noteLines: string[] = draft.notes?.trim() ? pdf.splitTextToSize(draft.notes.trim(), right - margin) : [];
   font(9, ink, true);
   const signerLines: string[] = pdf.splitTextToSize("For " + supplier.name, right - signatureX);
+  font(8, muted);
+  const signatureNoticeLines: string[] = draft.signatureImage
+    ? pdf.splitTextToSize(businessSignatureNotice, right - signatureX)
+    : [];
+  const signatureNoticeLineHeight = 4;
   const bankHeight = values.reduce((height, { lines }) => height + lines.length * 4.5 + 1, 7);
-  const sectionHeight = Math.max(bankHeight, signerLines.length * 4.5 + 31);
+  const sectionHeight = Math.max(bankHeight, signerLines.length * 4.5 + 31 + signatureNoticeLines.length * signatureNoticeLineHeight);
   const paymentHeight = draft.type === "SALE" ? sectionHeight : 0;
   const paymentReserve = draft.type === "SALE" ? paymentHeight + 6 : 0;
   const firstPageBottom = 20 + 7 + summaryHeight + 2 + paymentReserve + (noteLines.length ? 5 + noteLines.length * 4.5 : 0);
@@ -157,6 +163,10 @@ export function buildInvoicePdf(draft: InvoiceDraft, template: InvoiceTemplate) 
     pdf.setDrawColor(rule).line(right - 44, signatureY + 20, right, signatureY + 20);
     font(9, ink, true);
     pdf.text("Authorised signatory", right, signatureY + 26, { align: "right" });
+    font(8, muted);
+    signatureNoticeLines.forEach((line, index) => {
+      pdf.text(line, right, signatureY + 30 + index * signatureNoticeLineHeight, { align: "right" });
+    });
   }
 
   const tableTop = drawHeader();
