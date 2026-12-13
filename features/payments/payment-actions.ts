@@ -28,16 +28,18 @@ export async function recordReceipt(input: {
   const ids = allocations.map(({ invoiceId }) => invoiceId);
   if (new Set(ids).size !== ids.length) return "Allocate each invoice only once.";
 
+  const checkRecordedReceipt = (previous: Parameters<typeof toCachedReceipt>[0]) => {
+    const sameReceipt = previous.businessId === business.id && previous.receivedOn === date
+      && previous.reference === reference && previous.allocations.length === allocations.length
+      && allocations.every(({ invoiceId, amount }) => previous.allocations.some((line) =>
+        line.invoiceId === invoiceId && line.amountMinor === amount));
+    return sameReceipt ? toCachedReceipt(previous) : "This receipt was already recorded with different details. Refresh and check payment history.";
+  };
+
   try {
     return await db.$transaction(async (tx) => {
       const previous = await tx.paymentReceipt.findUnique({ where: { id }, select: cachedReceiptSelect });
-      if (previous) {
-        const sameReceipt = previous.businessId === business.id && previous.receivedOn === date
-          && previous.reference === reference && previous.allocations.length === allocations.length
-          && allocations.every(({ invoiceId, amount }) => previous.allocations.some((line) =>
-            line.invoiceId === invoiceId && line.amountMinor === amount));
-        return sameReceipt ? toCachedReceipt(previous) : "This receipt was already recorded with different details. Refresh and check payment history.";
-      }
+      if (previous) return checkRecordedReceipt(previous);
       const invoices = await tx.builtInvoice.findMany({
         where: { id: { in: ids }, businessId: business.id, status: "saved" },
         include: { allocations: { select: { amountMinor: true } } },
@@ -60,7 +62,14 @@ export async function recordReceipt(input: {
       return toCachedReceipt(receipt);
     }, { isolationLevel: "Serializable" });
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") return "Balances changed while saving. Refresh and review the allocation.";
+    if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2034" || error.code === "P2002")) {
+      // An identical submission may have committed while this transaction was running.
+      const previous = await db.paymentReceipt.findUnique({
+        where: { id, businessId: business.id }, select: cachedReceiptSelect,
+      }).catch(() => null);
+      if (previous) return checkRecordedReceipt(previous);
+      if (error.code === "P2034") return "Balances changed while saving. Refresh and review the allocation.";
+    }
     return "Could not record the receipt. Try again.";
   }
 }

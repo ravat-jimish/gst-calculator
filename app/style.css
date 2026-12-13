@@ -1312,13 +1312,15 @@ body:has(#main-content.dashboard) .ledger-backdrop-rupee {
 @container (min-width: 23rem) {
   .item-catalog-details { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-.payment-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .5rem; }
-.payment-filters[hidden] { display: none; }
-.payment-filters select { min-width: 0; }
+.list-filter-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .5rem; }
+.list-filter-panel[hidden] { display: none; }
+.list-filter-panel > label { min-width: 0; }
+.list-filter-panel :is(select, input) { min-width: 0; }
+.list-filter-toggle[aria-expanded="true"] { background: var(--selected-surface); border-color: var(--primary); color: var(--primary); }
 .payments-heading { flex-wrap: wrap; }
-.payment-heading-actions, .payment-filter-chips { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem; }
+.payment-heading-actions, .list-filter-summary { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem; }
 .payment-heading-actions { margin-left: auto; }
-.payment-filter-reset { min-height: 2rem; padding: .2rem .55rem; font-size: .75rem; }
+.list-filter-reset { min-height: 2rem; padding: .2rem .55rem; font-size: .75rem; }
 .payment-history-card { display: grid; gap: .75rem; }
 .payment-history-heading { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 38%); align-items: start; gap: .5rem; overflow-wrap: anywhere; }
 .payment-history-heading h2 { font-size: 1rem; }
@@ -1328,7 +1330,7 @@ body:has(#main-content.dashboard) .ledger-backdrop-rupee {
 .payment-history-allocations > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .25rem .75rem; padding-top: .35rem; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .payment-history-allocations dd { margin: 0 0 0 auto; text-align: end; font-variant-numeric: tabular-nums; }
 .payment-history-allocations dt { color: var(--muted); }
-.payment-filter-chips span, .payment-status {
+.list-filter-summary > span, .payment-status {
   max-width: 100%;
   padding: .2rem .55rem;
   border-radius: 1rem;
@@ -1431,9 +1433,22 @@ body:has(#main-content.dashboard) .ledger-backdrop-rupee {
 .invoice-index-heading { align-items: center; }
 .invoice-index-tools { display: flex; align-items: center; gap: .625rem; flex-wrap: wrap; min-width: 0; }
 .invoice-index-tools > button { white-space: nowrap; }
-.invoice-index-search { position: relative; flex: 1 1 13rem; }
+.invoice-index-search { position: relative; flex: 1 1 13rem; min-width: 0; }
 .invoice-index-search > svg { position: absolute; inset-inline-start: .75rem; inset-block-start: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; width: 1rem; height: 1rem; }
 .invoice-index-search input { padding-inline-start: 2.25rem; }
+.invoice-index-search:has(.list-search-clear) input { padding-inline-end: 2.5rem; }
+.invoice-index-search:has(.list-search-clear) input::-webkit-search-cancel-button { display: none; }
+.invoice-index-search .list-search-clear {
+  position: absolute;
+  inset-inline-end: .25rem;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  width: 2rem;
+  height: 2rem;
+  min-height: 2rem;
+  border-color: transparent;
+}
+.list-search-clear svg { width: 1rem; height: 1rem; }
 .invoice-index-filters { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .625rem 1rem; }
 .invoice-index-filter-group { display: flex; flex-wrap: wrap; gap: .375rem; }
 .invoice-index-filter-group button, .invoice-list-business select { min-height: 2.375rem; padding-block: .3rem; font-size: .875rem; }
@@ -1656,13 +1671,14 @@ details[open] > summary > .dropdown-chevron { rotate: 180deg; }
 .dashboard-tone-period { background: var(--surface); border-color: var(--border); --dashboard-icon: var(--info); }
 .dashboard-tone-gst { background: var(--surface); border-color: var(--border); --dashboard-icon: var(--primary); }
 .dashboard-tone-attention { background: var(--surface); border-color: var(--border); --dashboard-icon: var(--warning); --dashboard-icon-surface: var(--gold-light); }
-.dashboard-balance { display: grid; align-content: start; gap: .375rem; text-decoration: none; color: inherit; min-width: 0; padding: clamp(.7rem, 2vw, 1.25rem); }
+.dashboard-balance { container-type: inline-size; display: grid; align-content: start; gap: .375rem; text-decoration: none; color: inherit; min-width: 0; padding: clamp(.7rem, 2vw, 1.25rem); }
 .dashboard-balance:hover { border-color: var(--dashboard-icon); }
 .dashboard-balance .action-icon { color: var(--dashboard-icon); background: var(--dashboard-icon-surface, var(--neutral-highlight)); }
 .dashboard-balance-label { display: flex; align-items: center; gap: .4rem; font-size: .8125rem; font-weight: 700; }
 .dashboard-balance-label .action-icon { width: 1.5rem; height: 1.5rem; border-radius: .35rem; }
 .dashboard-balance-label svg { width: 1rem; height: 1rem; }
 .dashboard-balance-values { display: grid; min-width: 0; color: var(--heading); font-size: clamp(1.25rem, 3.25vw, 2.5rem); letter-spacing: -.04em; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dashboard-balance-values > strong { font-size: min(1em, max(.875rem, calc(166cqi / var(--amount-characters, 5)))); }
 .dashboard-balance > small, .dashboard-rows small { color: var(--muted); font-size: .75rem; }
 .business-dashboard-grid h2 { display: flex; align-items: center; gap: .4rem; font-size: 1rem; }
 .business-dashboard-grid h2 svg { color: var(--dashboard-icon, var(--primary)); background: var(--dashboard-icon-surface, var(--neutral-highlight)); width: 1.5rem; height: 1.5rem; padding: .2rem; border-radius: .35rem; }
@@ -1677,6 +1693,10 @@ details[open] > summary > .dropdown-chevron { rotate: 180deg; }
 .dashboard-rows a { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto; align-items: center; gap: .4rem; padding-block: .45rem; color: inherit; text-decoration: none; font-size: .85rem; overflow-wrap: anywhere; }
 .dashboard-rows a:hover strong { text-decoration: underline; }
 .dashboard-rows small { display: block; font-size: .75rem; }
+.dashboard-rows .dashboard-due-date { color: var(--muted); }
+.dashboard-rows .dashboard-due-date[data-due="overdue"] { color: var(--danger); }
+.dashboard-rows .dashboard-due-date[data-due="today"] { color: var(--warning); }
+.dashboard-attention-more { font-size: .8125rem; margin-block-start: .375rem; }
 .dashboard-row-amount { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
 .dashboard-rows svg { width: .9rem; height: .9rem; color: var(--muted); }
 
@@ -1783,14 +1803,6 @@ details[open] > summary > .dropdown-chevron { rotate: 180deg; }
 .invoice-stock-fields fieldset { min-width: 0; }
 .stock-margin p { margin: .15rem 0; }
 .stock-margin p[role="status"] { color: var(--warning); }
-
-.inventory-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
-.inventory-filters[hidden] { display: none; }
-.inventory-filters label { flex: 0 1 10.5rem; min-width: 0; }
-.inventory-filters :is(select, input) { width: 100%; min-width: 0; }
-@media (max-width: 40rem) {
-  .inventory-filters label { flex: 1 1 calc(50% - .5rem); }
-}
 
 .invoice-signature-block {
   display: grid;
@@ -1956,7 +1968,7 @@ details[open] > summary > .dropdown-chevron { rotate: 180deg; }
   .gst-workspace-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (min-width: 850px) {
-  .gst-workspace-tabs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .gst-workspace-tabs { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 }
 @page arth-report { size: A4 portrait; margin: 13mm; }
 @page arth-report-wide { size: A4 landscape; margin: 12mm; }
@@ -1997,6 +2009,9 @@ details[open] > summary > .dropdown-chevron { rotate: 180deg; }
 }
 .report-context { color: var(--muted); font-size: .875rem; }
 @media print { [data-print-financial-report] .report-context { color: #374640; } }
+
+.gst-filing-table { min-width: 52rem; }
+.gst-filing-table .gst-filing-amount { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .gst-print-context { display: none; }
 .gst-overview-report > .section-heading { align-items: center; }
 @media (max-width: 599px) {
@@ -2057,4 +2072,25 @@ details[open] > summary > .dropdown-chevron { rotate: 180deg; }
 .balance-confirmation-signature-space .invoice-signature-image { max-height: 3rem; max-width: 100%; }
 @media print {
   html:has([data-print-financial-report]) { background: #fff; }
+}
+
+.gstr2b-workspace .section-heading { align-items: center; flex-wrap: wrap; }
+.gstr2b-workspace .report-context { overflow-wrap: anywhere; }
+.gstr2b-workspace input[type="file"] { width: 100%; min-width: 0; }
+.gstr2b-workspace .gstr2b-upload label { min-width: 0; }
+.gstr2b-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.gstr2b-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .5rem; }
+.gstr2b-counts button { display: flex; justify-content: space-between; align-items: center; gap: .5rem; text-align: start; }
+.gstr2b-counts button[aria-pressed="true"] { background: var(--surface-subtle); color: var(--action); border-color: var(--action); }
+.gstr2b-notice { background: var(--surface-subtle); border: 1px solid var(--border); padding: .65rem .8rem; border-radius: .5rem; }
+.gstr2b-workspace .invoice-table-scroll { display: block; }
+.gstr2b-table { min-width: 44rem; }
+.gstr2b-table td { vertical-align: top; overflow-wrap: anywhere; }
+.gstr2b-workspace .gstr2b-table :is(th, td):last-child { text-align: start; }
+.gstr2b-workspace .gstr2b-table td:first-child { white-space: normal; }
+.gstr2b-table summary { cursor: pointer; margin-top: .35rem; }
+.gstr2b-compare { display: grid; grid-template-columns: minmax(5rem, 1fr) repeat(2, minmax(5rem, auto)); gap: .25rem .5rem; margin-top: .35rem; font-size: .8125rem; }
+.gstr2b-comparison-row { display: contents; }
+@media (max-width: 540px) {
+  .gstr2b-workspace .gstr2b-upload { display: grid; grid-template-columns: minmax(0, 1fr); }
 }

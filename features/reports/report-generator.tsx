@@ -16,7 +16,7 @@ export function ReportGenerator<Key extends string>({ options, render, businessN
   const [revision, setRevision] = useState(0);
   const [feedback, setFeedback] = useState("");
   const preview = useRef<HTMLDivElement>(null);
-  function download(id: string) {
+  function download(id: string, filename: string) {
     const report = document.getElementById(id);
     if (!report || !preview.current?.contains(report)) return;
     setFeedback("");
@@ -42,7 +42,7 @@ export function ReportGenerator<Key extends string>({ options, render, businessN
       setFeedback("Select the report filters to load records before downloading.");
       return;
     }
-    downloadReportCsv("arthdesk-" + report.id + ".csv", rows);
+    downloadReportCsv(filename + ".csv", rows);
   }
 
   return <>

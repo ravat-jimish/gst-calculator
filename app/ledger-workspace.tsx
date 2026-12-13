@@ -20,6 +20,7 @@ import { calculateInvoice } from "@/features/invoices/domain/invoice";
 import { Shell } from "./shell";
 import { ReportIndex, type GeneratorReportKey } from "@/features/reports/report-index";
 import { ReportActions, ReportComparison } from "@/features/reports/report-actions";
+import { documentName, lastDayOfPeriod } from "@/lib/document-name";
 import { SettingsWorkspace } from "@/features/settings/settings-workspace";
 import { ScreenTitle } from "./screen-title";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -180,7 +181,7 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
         : businessLedger.status === "error" ? <section className="panel stack">
           <p role="alert">Could not load this business’s ledger.</p>
           <div><button type="button" onClick={businessLedger.retry}>Retry</button></div>
-        </section> : view === "items" ? <InventoryWorkspace businessId={business?.id} /> : paymentsView ? <Payments key={`${business?.id}:${query.invoiceType ?? ""}:${query.openOnly ?? ""}:${query.recordPayment ?? ""}`} business={business} invoiceRecords={invoiceRecords} data={receivables}
+        </section> : view === "items" ? <InventoryWorkspace businessId={business?.id} /> : paymentsView ? <Payments key={`${view}:${business?.id}:${query.invoiceType ?? ""}:${query.openOnly ?? ""}:${query.recordPayment ?? ""}`} business={business} invoiceRecords={invoiceRecords} data={receivables}
         initialType={query.invoiceType} openOnly={query.openOnly === "1"} recordPayment={query.recordPayment}
         history={view === "payment-history"} navigationHref={viewUrl(view === "payments" ? "payment-history" : "payments", business?.id, month, undefined, period)} />
         : view === "invoice" && (invoiceSection === "customers" || invoiceSection === "suppliers")
@@ -242,6 +243,7 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
           }));
           return <section className="panel stack financial-report" id="gst-period-report">
             <div className="section-heading"><h2>GST period report</h2><ReportActions id="gst-period-report" title="GST period report"
+              filename={documentName(business.name, "GST-PERIOD-REPORT", start.toISOString().slice(0, 10), lastDayOfPeriod(end.toISOString().slice(0, 10)))}
               summary={[business.name, periodLabel, ...groups.map((group) =>
                 group.label + ": " + rupees(group.total) + " · GST " + rupees(group.gst))]} /></div>
             <p>{business.name} · {periodLabel}</p>

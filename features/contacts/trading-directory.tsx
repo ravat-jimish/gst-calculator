@@ -1,11 +1,12 @@
 "use client";
 
-import { Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { deleteTradingParty, saveTradingParty, type DirectoryParty, type TradingPartyKind } from "./trading-party-actions";
 import { useLedger } from "@/app/ledger-context";
 import { LoadingLabel } from "@/app/loading-indicator";
 import { useToast } from "@/app/toast";
+import { ListFilterPanel, ListFilterSummary, ListFilterToggle, ListSearch } from "@/app/list-controls";
 
 type DirectoryDialog = { mode: "add" } | { mode: "edit" | "delete"; contact: DirectoryParty };
 
@@ -16,11 +17,14 @@ export function TradingDirectory({ kind }: { kind: TradingPartyKind }) {
   const contacts = directories[kind];
   const [dialog, setDialog] = useState<DirectoryDialog>();
   const [search, setSearch] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [registration, setRegistration] = useState("");
   const toast = useToast();
 
   const query = search.trim().toLowerCase();
   const orderedContacts = [...contacts.values()].filter(({ name, gstin, address }) =>
-    [name, gstin, address].some((value) => value.toLowerCase().includes(query)))
+    (!registration || (registration === "with") === Boolean(gstin.trim()))
+    && [name, gstin, address].some((value) => value.toLowerCase().includes(query)))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const contactActions = (contact: DirectoryParty) => <div className="invoice-list-actions directory-row-actions">
@@ -34,17 +38,21 @@ export function TradingDirectory({ kind }: { kind: TradingPartyKind }) {
     <header className="builder-heading invoice-index-heading">
       <h1>{label}s</h1>
       <div className="invoice-index-tools directory-tools">
-        {contacts.size > 0 && <label className="invoice-index-search">
-          <span className="visually-hidden">Search {plural}</span>
-          <Search aria-hidden />
-          <input type="search" placeholder="Name, GSTIN, or address"
-            value={search} onChange={(event) => setSearch(event.target.value)} />
-        </label>}
+        <ListSearch label={`Search ${plural}`} placeholder="Name, GSTIN, or address" value={search} onChange={setSearch} />
+        <ListFilterToggle id="directory-filter-panel" open={filtersOpen} label={`${label} filters`} onToggle={() => setFiltersOpen(!filtersOpen)} />
         <button type="button" className="button-with-icon" onClick={() => setDialog({ mode: "add" })}>
           <Plus aria-hidden /> Add {label.toLowerCase()}
         </button>
       </div>
     </header>
+    <ListFilterSummary label={`Current ${label.toLowerCase()} filters`} onReset={() => { setSearch(""); setRegistration(""); }}>
+      <span>{registration === "with" ? "With GSTIN" : registration === "without" ? "Without GSTIN" : `All ${plural}`}</span>
+    </ListFilterSummary>
+    <ListFilterPanel id="directory-filter-panel" open={filtersOpen} label={`${label} filters`}>
+      <label>GSTIN<select value={registration} onChange={(event) => setRegistration(event.target.value)}>
+        <option value="">{`All ${plural}`}</option><option value="with">With GSTIN</option><option value="without">Without GSTIN</option>
+      </select></label>
+    </ListFilterPanel>
     {orderedContacts.length ? <>
       <ul className="invoice-records invoice-mobile-records" aria-label={`${label} directory`}>
         {orderedContacts.map((contact) => <li className="panel directory-card" key={contact.id}>
@@ -71,10 +79,8 @@ export function TradingDirectory({ kind }: { kind: TradingPartyKind }) {
           </tr>)}</tbody>
         </table>
       </div>
-    </> : contacts.size ? <div className="panel invoice-index-state">
-      <p role="status">No {plural} match your search.</p>
-      <button type="button" className="text-button" onClick={() => setSearch("")}>Clear search</button>
-    </div> : <p className="panel invoice-index-state muted" role="status">
+    </> : contacts.size ? <p className="panel invoice-index-state muted" role="status">No {plural} match your search or filters.</p>
+      : <p className="panel invoice-index-state muted" role="status">
       Add your first {label.toLowerCase()}. Your {plural} are shared across your businesses.
     </p>}
     {dialog && <DirectoryEditor kind={kind} label={label.toLowerCase()} dialog={dialog} onClose={() => setDialog(undefined)} onSave={(contact) => {

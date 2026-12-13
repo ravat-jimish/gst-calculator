@@ -5,6 +5,7 @@ import { LedgerLink } from "@/app/ledger-context";
 import { invoiceDefaults, formatInvoiceAmount, invoiceDisplayDate } from "@/features/invoices/domain/invoice";
 import { businessSignatureNotice, invoiceAmountInWords } from "@/features/invoices/domain/invoice-footer";
 import { todayInIndia } from "@/lib/period";
+import { documentName } from "@/lib/document-name";
 import { invoiceDetailUrl } from "@/lib/views";
 import { ReportActions, ReportComparison } from "../report-actions";
 import { downloadReportCsv } from "../csv-export";
@@ -32,6 +33,8 @@ export function PartyLedgerReport({ invoices, payments, businessName, start, end
   const money = (value: bigint) => formatInvoiceAmount(value, format);
   const balance = (value: bigint) => value < 0n ? money(-value) + " Cr." : value > 0n ? money(value) + " Dr." : money(0n);
   const title = confirmation ? "Balance confirmation" : type === "SALE" ? "Customer general ledger" : "Supplier general ledger";
+  const filename = documentName(businessName, confirmation ? "BALANCE-CONFIRMATION" : direction ? "LEDGER" : "STATEMENT",
+    confirmation ? through : from, through, selected?.[1]);
   const id = "party-ledger-report";
   const dateLabel = invoiceDisplayDate(through);
   const period = invoiceDisplayDate(from) + " to " + dateLabel;
@@ -40,7 +43,7 @@ export function PartyLedgerReport({ invoices, payments, businessName, start, end
     : ledger.balance < 0n ? "Amount owed to " + selected?.[1] : "No outstanding balance";
   const heading = ["Date", "Narration", "Document", "Book", "Debit", "Credit", "Balance"];
   const narration = (payment: boolean) => payment ? type === "SALE" ? "Payment received" : "Payment made" : type === "SALE" ? "Sales invoice" : "Purchase invoice";
-  const csv = () => downloadReportCsv("arthdesk-party-ledger.csv", [
+  const csv = () => downloadReportCsv(filename + ".csv", [
     [title, businessName, selected?.[1] ?? "", code, period], heading,
     [from, "Opening from recorded transactions", "", "", "", "", balance(ledger.opening)],
     ...ledger.rows.map((row) => [row.date, narration(row.payment), row.reference || row.invoices.map(({ number }) => number).join(", "),
@@ -49,7 +52,7 @@ export function PartyLedgerReport({ invoices, payments, businessName, start, end
     [through, "Closing balance", "", "", money(ledger.debitTotal), money(ledger.creditTotal), balance(ledger.balance)],
   ]);
   return <section className="panel stack financial-report" id={id}>
-    <div className="section-heading"><h2>{title}</h2>{valid && <ReportActions id={id} title={title}
+    <div className="section-heading"><h2>{title}</h2>{valid && <ReportActions id={id} title={title} filename={filename}
       summary={confirmation
         ? [businessName, "To " + selected?.[1], "Balance as of " + dateLabel, confirmationLabel + ": " + money(confirmationAmount),
           "Please confirm this balance or let us know if your records differ."]

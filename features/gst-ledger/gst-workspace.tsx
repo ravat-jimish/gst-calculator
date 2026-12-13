@@ -4,13 +4,17 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ClipboardCheck, ReceiptText, Wallet } from "lucide-react";
 import { ReportActions } from "@/features/reports/report-actions";
 import { heads, rupees, totalTax, type emptyTax } from "@/lib/gst";
+import { documentName, lastDayOfPeriod } from "@/lib/document-name";
 import { activityPeriod } from "@/features/reports/activity/activity-data";
 import { invoiceDisplayDate } from "@/features/invoices/domain/invoice";
-import type { PeriodKind } from "@/lib/period";
+import { validMonth, type PeriodKind } from "@/lib/period";
 import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
 import { GstRegister, type GstBookEntry } from "./gst-register";
 import { GstReview, GstReportingSettings } from "./gst-review";
 import { GstSummary } from "./gst-summary";
+import { GstFilingWorkspace } from "./filing/filing-workspace";
+
+import { Gstr2bWorkspace } from "./reconciliation/workspace";
 
 const sections = {
   overview: "Overview",
@@ -19,6 +23,7 @@ const sections = {
   settlement: "Settlement",
   reconcile: "Review invoices",
   returns: "Return preparation",
+  gstr2b: "GSTR-2B",
 } as const;
 export type GstSection = keyof typeof sections;
 type TaxAmounts = ReturnType<typeof emptyTax>;
@@ -42,6 +47,7 @@ export function GstWorkspace({ business, period, periodLabel, start, end, entrie
     if (window.location.hash.startsWith("#gst-") && Object.hasOwn(sections, key)) setSection(key as GstSection);
   }, [initialSection]);
   const { id, name, gstin } = business;
+  const lastDay = lastDayOfPeriod(end);
   const taxHeads = { igst: "IGST", cgst: "CGST", state: "SGST / UTGST" };
   const outward = entries.filter((row) => row.type === "SALE");
   const inward = entries.filter((row) => row.type === "PURCHASE");
@@ -66,6 +72,7 @@ export function GstWorkspace({ business, period, periodLabel, start, end, entrie
     </nav>
     {section === "overview" && <section className="financial-report gst-overview-report stack" id="gst-overview-report">
       <div className="section-heading"><h2>GST overview</h2><ReportActions id="gst-overview-report" title="GST overview"
+        filename={documentName(name, "GST-OVERVIEW", start, lastDay)}
         summary={[name, gstin, periodLabel, "Estimated payable " + rupees(totalTax(payable)),
           "Sales GST " + rupees(totalTax(output)), "Purchase ITC " + rupees(totalTax(input))]} /></div>
       <p className="report-context"><span className="gst-print-context">{name} · {gstin} · {periodLabel} · </span>Books estimate</p>
@@ -101,12 +108,13 @@ export function GstWorkspace({ business, period, periodLabel, start, end, entrie
       <div className="financial-controls"><GstReportingSettings key={id} businessId={id} gstin={gstin} onApply={applyPeriod} /></div>
     </section>}
     {section === "transactions" && <GstRegister key={register} initial={register} entries={entries} records={records}
-      businessName={name} gstin={gstin} period={periodLabel} />}
+      businessName={name} gstin={gstin} period={periodLabel} start={start} lastDay={lastDay} />}
     {section === "parties" && <GstRegister byParty entries={entries} records={records}
-      businessName={name} gstin={gstin} period={periodLabel} />}
+      businessName={name} gstin={gstin} period={periodLabel} start={start} lastDay={lastDay} />}
     {section === "settlement" && <section className="panel stack financial-report" id="gst-settlement">
       <div className="section-heading"><h2>Tax settlement estimate</h2>
-        <ReportActions id="gst-settlement" title="GST settlement estimate" summary={[name, gstin, periodLabel,
+        <ReportActions id="gst-settlement" title="GST settlement estimate" filename={documentName(name, "GST-SETTLEMENT", start, lastDay)}
+          summary={[name, gstin, periodLabel,
           "Opening credit: " + rupees(totalTax(opening)), "Estimated payable: " + rupees(totalTax(payable))]} />
       </div>
       <p>{name} · {gstin} · {periodLabel}</p>
@@ -123,24 +131,11 @@ export function GstWorkspace({ business, period, periodLabel, start, end, entrie
       </table></div>
     </section>}
     {section === "reconcile" && review}
+    {section === "gstr2b" && <Gstr2bWorkspace business={business} defaultPeriod={validMonth(period === "monthly" ? start.slice(0, 7) : undefined)} />}
     {section === "returns" && <>
-      <section className="panel stack financial-report" id="gst-preparation">
-        <div className="section-heading"><h2>Return preparation</h2>
-          <ReportActions id="gst-preparation" title="GST books preparation summary"
-            summary={[name, gstin, periodLabel, "Output GST: " + rupees(totalTax(output)), "Purchase ITC in books: " + rupees(totalTax(input))]} /></div>
-        <p>{name} · {gstin} · {periodLabel}</p>
-        <p className="muted">Books summary for review before filing.</p>
-        <div className="tax-grid">
-          <section className="tax-card"><h3>GSTR-1 preparation</h3><p>{outward.length} outward invoices · {rupees(totalTax(output))} output GST</p>
-            <button type="button" className="secondary financial-controls" onClick={() => openRegister("SALE")}>Review outward invoices</button></section>
-          <section className="tax-card"><h3>GSTR-2B review</h3><p>{inward.length} inward invoices in books</p>
-            <button type="button" className="secondary financial-controls" onClick={() => openRegister("PURCHASE")}>Review inward invoices</button></section>
-          <section className="tax-card"><h3>GSTR-3B preparation</h3><p>{rupees(totalTax(payable))} estimated payable</p>
-            <button type="button" className="secondary financial-controls" onClick={() => setSection("settlement")}>Review settlement estimate</button></section>
-        </div>
-        <button type="button" className="secondary financial-controls" aria-expanded={returnPrep} onClick={() => setReturnPrep((current) => !current)}>
-          {returnPrep ? "Hide invoice checks" : "Review invoice checks"}</button>
-      </section>
+      <GstFilingWorkspace businessName={name} gstin={gstin} start={start} end={end} period={period} periodLabel={periodLabel}
+        entries={entries} records={records} opening={opening} payable={payable}
+        reviewOpen={returnPrep} onReview={() => setReturnPrep((current) => !current)} />
       {returnPrep && review}
     </>}
   </>;

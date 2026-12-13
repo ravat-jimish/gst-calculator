@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { LedgerLink } from "@/app/ledger-context";
 import { todayInIndia } from "@/lib/period";
+import { documentName } from "@/lib/document-name";
 import { invoiceDetailUrl } from "@/lib/views";
 import { formatInvoiceAmount, invoiceDefaults, invoiceDisplayDate, type InvoiceCurrency } from "@/features/invoices/domain/invoice";
 import type { Receivables } from "@/features/payments/receivables";
@@ -35,6 +36,7 @@ export function AgeingReport({ data, businessName, type }: { data: Receivables; 
   const partyName = parties.find(([key]) => key === selectedParty)?.[1];
   const statusLabel = status === "unpaid" ? "Unpaid" : status === "partial" ? "Partially paid" : "";
   const title = type === "SALE" ? "Receivables ageing" : "Payables ageing";
+  const filename = documentName(businessName, type === "SALE" ? "RECEIVABLES-AGEING" : "PAYABLES-AGEING", asOf, asOf, partyName);
   function drillDown(next: string) {
     setBucket(next);
     document.getElementById("ageing-invoices")?.focus();
@@ -42,7 +44,7 @@ export function AgeingReport({ data, businessName, type }: { data: Receivables; 
 
   return <section className="panel stack financial-report" id="ageing-report">
     <div className="section-heading"><h2>{title}</h2>
-      <ReportActions id="ageing-report" title={title} summary={[businessName, "As of " + invoiceDisplayDate(asOf),
+      <ReportActions id="ageing-report" title={title} filename={filename} summary={[businessName, "As of " + invoiceDisplayDate(asOf),
         ...[partyName, statusLabel].filter((value): value is string => Boolean(value)),
         (bucket || "Outstanding invoices") + ": " + amount(visibleTotal), visible.length + " invoices"]} />
     </div>

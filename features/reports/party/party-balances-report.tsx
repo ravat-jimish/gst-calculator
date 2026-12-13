@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { formatInvoiceAmount, invoiceDefaults, invoiceDisplayDate } from "@/features/invoices/domain/invoice";
 import { todayInIndia } from "@/lib/period";
+import { documentName } from "@/lib/document-name";
 import { ReportActions } from "../report-actions";
 import { downloadReportCsv } from "../csv-export";
 import type { ActivityRow } from "../activity/activity-data";
@@ -44,8 +45,9 @@ export function PartyBalancesReport({ invoices, payments, businessName, start, e
     { ...invoiceDefaults, currency }) + (value < 0n ? " Cr." : value > 0n ? " Dr." : "");
   const period = invoiceDisplayDate(from) + " to " + invoiceDisplayDate(asOf);
   const title = "Opening & closing balances";
+  const filename = documentName(businessName, direction === "SALE" ? "CUSTOMER-BALANCES" : "SUPPLIER-BALANCES", from, asOf);
   return <section className="panel stack financial-report" id="party-balances">
-    <div className="section-heading"><h2>{title}</h2><ReportActions id="party-balances" title={title}
+    <div className="section-heading"><h2>{title}</h2><ReportActions id="party-balances" title={title} filename={filename}
       summary={[businessName, period, ...[...totals].map(([code, value]) =>
         code + " closing balance: " + format(value.closing, code))]} /></div>
     <p>{businessName} · {period} · {direction === "SALE" ? "Customers" : "Suppliers"}</p>
@@ -57,7 +59,7 @@ export function PartyBalancesReport({ invoices, payments, businessName, start, e
       <label>As of<input type="date" value={asOf} min={from} onChange={(event) => { if (event.target.value) setAsOf(event.target.value); }} /></label>
       <label>Party<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
       <label className="checkbox"><input type="checkbox" checked={includeZero} onChange={(event) => setIncludeZero(event.target.checked)} /> Include zero balances</label>
-      <button type="button" className="secondary report-local-csv" onClick={() => downloadReportCsv("arthdesk-party-balances.csv", [
+      <button type="button" className="secondary report-local-csv" onClick={() => downloadReportCsv(filename + ".csv", [
         ["Party", "Currency", "Opening balance", "Period movement", "Closing balance"],
         ...rows.map(([, row]) => [row.party, row.currency, format(row.opening, row.currency), format(row.movement, row.currency), format(row.opening + row.movement, row.currency)]),
       ])}>Download CSV</button>

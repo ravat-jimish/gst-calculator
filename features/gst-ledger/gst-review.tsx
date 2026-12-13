@@ -10,6 +10,7 @@ import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
 import { saveInvoicePreferences } from "@/features/invoices/configuration/invoice-preference-actions";
 import { invoiceCustomerKey } from "@/features/payments/receivables";
 import { ReportActions } from "@/features/reports/report-actions";
+import { documentName, lastDayOfPeriod } from "@/lib/document-name";
 
 const issues = {
   supplierGstin: "Supplier GSTIN missing",
@@ -67,7 +68,8 @@ export function GstReview({ records, entries, businessId, businessName, gstin, s
   const visible = drill ? drillRows : matched.filter(({ flags }) => issue === "all" || (issue === "queue" ? flags.length : flags.includes(issue)));
   return <section className="panel stack financial-report" id="gst-review" tabIndex={-1}>
     <div className="section-heading"><h2>GST review queue</h2>
-      <ReportActions id="gst-review" title="GST review queue" summary={[businessName, gstin, periodLabel,
+      <ReportActions id="gst-review" title="GST review queue" filename={documentName(businessName, "GST-INVOICE-REVIEW", start, lastDayOfPeriod(end))}
+        summary={[businessName, gstin, periodLabel,
         visible.length + " invoices in the selected view", flagged.length + " flagged invoices"]} /></div>
     <p>{businessName} · {gstin} · {periodLabel}</p>
     <p className="muted">Review flags before filing. Unclaimed ITC may be intentional.</p>

@@ -9,18 +9,19 @@ import { downloadReportCsv } from "@/features/reports/csv-export";
 import { ReportActions, ReportComparison } from "@/features/reports/report-actions";
 import { emptyTax, heads, rupees, totalTax } from "@/lib/gst";
 import { invoiceDetailUrl } from "@/lib/views";
+import { documentName } from "@/lib/document-name";
 
 export type GstBookEntry = {
   id: string; invoiceRecordId?: string; invoice: string; referenceName?: string | null; date: Date; type: "SALE" | "PURCHASE";
   taxablePaise: bigint; gstPaise: bigint; totalPaise: bigint; claimCredit: boolean; tax: ReturnType<typeof emptyTax>;
-  rateBps: number;
+  rateBps: number; interstate: boolean;
 };
 
 const numeric = (amount: bigint) => amount.toString();
 const tableHeaders = ["Date", "Invoice", "Party", "GSTIN", "Taxable", "CGST", "SGST / UTGST", "IGST", "GST", "Total", "Books status"];
 
-export function GstRegister({ entries, records, businessName, gstin, period, byParty, initial }: {
-  entries: GstBookEntry[]; records: InvoiceRecord[]; businessName: string; gstin: string; period: string;
+export function GstRegister({ entries, records, businessName, gstin, period, start, lastDay, byParty, initial }: {
+  entries: GstBookEntry[]; records: InvoiceRecord[]; businessName: string; gstin: string; period: string; start: string; lastDay: string;
   byParty?: boolean; initial?: "SALE" | "PURCHASE" | "itc";
 }) {
   const [direction, setDirection] = useState<"SALE" | "PURCHASE">(initial === "itc" ? "PURCHASE" : initial ?? "SALE");
@@ -57,12 +58,16 @@ export function GstRegister({ entries, records, businessName, gstin, period, byP
   }
   const total = visible.reduce((sum, row) => ({ taxable: sum.taxable + row.taxablePaise, gst: sum.gst + row.gstPaise }), { taxable: 0n, gst: 0n });
   const title = byParty ? "Party-wise GST" : direction === "SALE" ? "Output GST register" : "Input GST register";
+  const purpose = byParty ? direction === "SALE" ? "GST-CUSTOMERS" : "GST-SUPPLIERS"
+    : direction === "SALE" ? "GST-OUTPUT-REGISTER" : "GST-INPUT-REGISTER";
+  const filename = documentName(businessName, purpose, start, lastDay, groups.get(party)?.name);
   const id = byParty ? "gst-party-report" : "gst-transaction-register";
   const status = (row: typeof visible[number]) => direction === "SALE"
     ? row.reverseCharge ? "Reverse charge" : "Recorded" : row.claimCredit ? "ITC recorded" : "ITC not recorded";
   return <section className="panel stack financial-report" id={id}>
     <div className="section-heading"><h2>{title}</h2>
-      <ReportActions id={id} title={title} summary={[businessName, gstin, period, "Taxable: " + rupees(total.taxable), "GST: " + rupees(total.gst)]} /></div>
+      <ReportActions id={id} title={title} filename={filename}
+        summary={[businessName, gstin, period, "Taxable: " + rupees(total.taxable), "GST: " + rupees(total.gst)]} /></div>
     <p>{businessName} · {gstin} · {period} · Invoice date</p>
     <div className="financial-filters financial-controls">
       <label>{byParty ? "Party type" : "Register"}<select value={direction} onChange={(event) => {
@@ -75,7 +80,7 @@ export function GstRegister({ entries, records, businessName, gstin, period, byP
         <option value="">All rates</option>{rates.map((value) => <option value={value} key={value}>{value}%</option>)}</select></label>
       {direction === "PURCHASE" && <label>ITC in books<select value={claim} onChange={(event) => { setClaim(event.target.value); setParty(""); }}>
         <option value="">All purchases</option><option value="claimed">ITC recorded</option><option value="other">ITC not recorded</option></select></label>}
-      <button type="button" className="secondary report-local-csv" onClick={() => downloadReportCsv(id + ".csv", [
+      <button type="button" className="secondary report-local-csv" onClick={() => downloadReportCsv(filename + ".csv", [
         [...tableHeaders.slice(0, 4), "Taxable (paise)", "CGST (paise)", "SGST / UTGST (paise)", "IGST (paise)", "GST (paise)", "Total (paise)", "Books status", "Place of supply", "GST rates"],
         ...visible.map((row) => [row.date.toISOString().slice(0, 10), row.invoice, row.party, row.gstin, numeric(row.taxablePaise),
           numeric(row.tax.cgst), numeric(row.tax.state), numeric(row.tax.igst), numeric(row.gstPaise), numeric(row.totalPaise), status(row), row.place, row.rates.join(", ")]),

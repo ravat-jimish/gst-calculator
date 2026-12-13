@@ -3,7 +3,7 @@
 import { InstallAction } from "@/features/pwa/install";
 import { useToast } from "./toast";
 
-import { Building2, ChartNoAxesCombined, CircleUserRound, FileText, LayoutDashboard, Menu, Package, Printer, ReceiptIndianRupee, ShieldCheck, Wallet, Settings, UsersRound, X } from "lucide-react";
+import { Building2, ChartNoAxesCombined, CircleUserRound, FileText, LayoutDashboard, Menu, Package, ReceiptIndianRupee, ShieldCheck, Wallet, Settings, UsersRound, X } from "lucide-react";
 import { BrandMark } from "./brand-mark";
 import PublicLink from "next/link";
 import { LedgerLink as Link, useLedger } from "./ledger-context";
@@ -160,10 +160,4 @@ export function Shell({ userName, businesses, business, view, month, period, set
       {navigation("drawer")}
     </dialog>
   </>;
-}
-
-export function PrintReport() {
-  return <button className="secondary button-with-icon" type="button" onClick={() => window.print()}>
-    <Printer aria-hidden /> Print report
-  </button>;
 }

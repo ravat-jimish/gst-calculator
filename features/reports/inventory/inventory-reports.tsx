@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { rupees } from "@/lib/gst";
-import { invoiceDecimal, invoiceQuantity } from "@/features/invoices/domain/invoice";
+import { documentName, lastDayOfPeriod } from "@/lib/document-name";
+import { invoiceDecimal, invoiceDisplayDate, invoiceQuantity } from "@/features/invoices/domain/invoice";
 import { activeInvoiceMovements, marginBasisPoints, quantityText, roundRatio, stockBalance } from "@/features/inventory/stock/stock-calculations";
 import type { Receivables } from "@/features/payments/receivables";
 import { useLedger } from "@/app/ledger-context";
@@ -61,15 +62,23 @@ export function InventoryReports({ businessId, businessName, start, end, receiva
     .map((item) => stockBalance(movements, item.id));
   const knownValuation = valuation.every((item) => item.value !== null);
   const stockValue = valuation.reduce((sum, item) => sum + (item.value ?? 0n), 0n);
+  const lastDay = lastDayOfPeriod(end);
+  const item = items.get(itemId);
+  const detail = [item?.sku || item?.name, party].filter(Boolean).join("-");
+  const filename = documentName(businessName, "INVENTORY-MARGINS", start, lastDay, detail);
+  const reportScope = [businessName, invoiceDisplayDate(start) + " to " + invoiceDisplayDate(lastDay),
+    view === "SALE" ? "Sales" : view === "PURCHASE" ? "Purchases" : "Sales and purchases", item?.name, party]
+    .filter((value): value is string => Boolean(value));
 
   return <section className="panel stack inventory-report financial-report" id="inventory-margin-report">
-    <div className="section-heading"><h2>Inventory and margins</h2><ReportActions id="inventory-margin-report" title="Inventory and margins"
-      summary={[businessName, start + " to " + new Date(Date.parse(end) - 86_400_000).toISOString().slice(0, 10),
+    <div className="section-heading"><h2>Inventory and margins</h2><ReportActions id="inventory-margin-report" title="Inventory and margins" filename={filename}
+      summary={[...reportScope,
         "Item sales: " + rupees(revenue), "Item purchases: " + rupees(purchasesTotal),
         "Current stock value: " + (knownValuation ? rupees(stockValue) : "Incomplete cost data")]} /></div>
     <ReportComparison rows={[{ label: "Item sales", value: revenue, formatted: rupees(revenue) },
       { label: "Item purchases", value: purchasesTotal, formatted: rupees(purchasesTotal) }]} />
-    <div className="invoice-entry-fields report-filters" role="group" aria-label="Inventory report filters">
+    <p className="report-context">{reportScope.join(" · ")}</p>
+    <div className="invoice-entry-fields report-filters financial-controls" role="group" aria-label="Inventory report filters">
       <label>Invoice type<select value={view} onChange={(event) => { setView(event.target.value); setParty(""); }}>
         <option value="all">Sales and purchases</option><option value="SALE">Sales</option><option value="PURCHASE">Purchases</option>
       </select></label>

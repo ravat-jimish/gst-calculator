@@ -4,9 +4,12 @@ import { createContext, useContext, useId, useRef, useState } from "react";
 import { FileDown, Mail, Printer, X } from "lucide-react";
 import { printFinancialReport } from "./print-financial-report";
 
-export const ReportExportContext = createContext<((id: string) => void) | null>(null);
+export const ReportExportContext = createContext<((id: string, filename: string) => void) | null>(null);
 
-export function ReportActions({ id, title, summary }: { id: string; title: string; summary: string[] }) {
+export function ReportActions({ id, title, summary, filename, onDownloadPdf, onDownloadCsv, pdfPending }: {
+  id: string; title: string; summary: string[]; filename: string;
+  onDownloadPdf?: () => void; onDownloadCsv?: () => void; pdfPending?: boolean;
+}) {
   const downloadCsv = useContext(ReportExportContext);
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -21,10 +24,12 @@ export function ReportActions({ id, title, summary }: { id: string; title: strin
   }
 
   return <div className="report-actions financial-controls">
-    <button type="button" className="secondary button-with-icon" onClick={() => printFinancialReport(id)}>
+    {onDownloadPdf ? <button type="button" className="secondary button-with-icon" disabled={pdfPending} onClick={onDownloadPdf}>
+      <FileDown aria-hidden /> {pdfPending ? "Preparing PDF…" : "Download PDF"}
+    </button> : <button type="button" className="secondary button-with-icon" onClick={() => printFinancialReport(id, filename)}>
       <Printer aria-hidden /> Print / Save as PDF
-    </button>
-    {downloadCsv && <button type="button" className="secondary button-with-icon" onClick={() => downloadCsv(id)}>
+    </button>}
+    {(onDownloadCsv || downloadCsv) && <button type="button" className="secondary button-with-icon" onClick={onDownloadCsv ?? (() => downloadCsv?.(id, filename))}>
       <FileDown aria-hidden /> Download CSV
     </button>}
     <button type="button" className="secondary button-with-icon" onClick={openEmail}><Mail aria-hidden /> Email summary</button>

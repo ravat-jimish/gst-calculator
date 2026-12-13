@@ -149,8 +149,22 @@ model Business {
   paymentReceipts PaymentReceipt[]
   stockMovements StockMovement[]
   stockLevels StockLevel[]
+  gstr2bImports Gstr2bImport[]
 
   @@unique([ownerId, gstin])
+}
+
+model Gstr2bImport {
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  gstin       String
+  period      String
+  digest      String
+  fileName    String
+  statement   Json
+  importedAt  DateTime @default(now())
+
+  @@id([businessId, gstin, period])
 }
 
 model StockLevel {

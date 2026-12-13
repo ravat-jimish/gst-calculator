@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { LedgerLink } from "@/app/ledger-context";
 import { invoiceDefaults, formatInvoiceAmount, invoiceDisplayDate, type InvoiceCurrency } from "@/features/invoices/domain/invoice";
 import { invoiceDetailUrl } from "@/lib/views";
+import { documentName } from "@/lib/document-name";
 import { ReportActions } from "../report-actions";
 import { activityPeriod, activityTimeline, type ActivityRow } from "./activity-data";
 
@@ -36,7 +37,9 @@ export function ActivityReport({ kind, rows, businessName, start, end }: {
   const parties = [...new Map(currencyRows.map((row) => [row.partyKey, row.party]))].sort((a, b) => a[1].localeCompare(b[1]));
   const selectedParty = parties.some(([key]) => key === party) ? party : "";
   const term = search.trim().toLowerCase();
-  const filterNotes = [parties.find(([key]) => key === selectedParty)?.[1], term ? "Search “" + search.trim() + "”" : ""].filter((value): value is string => Boolean(value));
+  const partyName = parties.find(([key]) => key === selectedParty)?.[1];
+  const filterNotes = [partyName, term ? "Search “" + search.trim() + "”" : ""].filter((value): value is string => Boolean(value));
+  const filename = documentName(businessName, cash ? "CASH-IN-VS-OUT" : "SALES-VS-PURCHASES", from, to, partyName);
   const matched = currencyRows.filter((row) => (!selectedParty || selectedParty === row.partyKey) && (!term
     || [row.party, row.reference, ...row.invoices.map((invoice) => invoice.number)].some((value) => value.toLowerCase().includes(term))));
   const timeline = activityTimeline(matched, from, to, grouping);
@@ -60,7 +63,7 @@ export function ActivityReport({ kind, rows, businessName, start, end }: {
 
   return <section className="panel stack financial-report" id={id}>
     <div className="section-heading"><h2>{title}</h2>
-      <ReportActions id={id} title={title} summary={[businessName, invoiceDisplayDate(from) + " to " + invoiceDisplayDate(to), ...filterNotes,
+      <ReportActions id={id} title={title} filename={filename} summary={[businessName, invoiceDisplayDate(from) + " to " + invoiceDisplayDate(to), ...filterNotes,
         labels.SALE + ": " + amount(totals.SALE), labels.PURCHASE + ": " + amount(totals.PURCHASE),
         ...(direction ? [labels[direction] + (selectedPeriod ? " · " + periodName(selectedPeriod) : "") + ": " + amount(total)] : [])]} /></div>
     <p className="report-context">{[businessName, invoiceDisplayDate(from) + " to " + invoiceDisplayDate(to), selectedCurrency, ...filterNotes].join(" · ")}</p>

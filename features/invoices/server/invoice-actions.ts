@@ -106,9 +106,9 @@ export async function persistInvoice(record: InvoiceRecord, initialPayment?: Ini
       }
       if (existing) await tx.builtInvoice.update({ where: { id }, data });
       else await tx.builtInvoice.create({ data: { id, ...data } });
+      const legacyWithoutStockDate = editSaved && Boolean(previousDraft?.trackStock) && !previousDraft?.stockDate && !draft.stockDate;
       const movements = status === "saved" && (draft.trackStock || previousDraft?.trackStock)
-        && !(editSaved && previousDraft?.trackStock && !previousDraft.stockDate && !draft.stockDate)
-        ? await postInvoiceStock(tx, business, id, draft) : undefined;
+        ? await postInvoiceStock(tx, business, id, draft, legacyWithoutStockDate) : undefined;
       const receipt = await createInitialReceipt(tx, business.id, id, payment);
       let preferences: InvoicePreferences | undefined;
       if (!editSaved && status === "saved" && generatedSequence !== undefined && Number.isSafeInteger(generatedSequence)) {

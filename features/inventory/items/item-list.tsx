@@ -1,6 +1,7 @@
 "use client";
 
 import { Pencil, Plus, Trash2 } from "lucide-react";
+import { useMemo } from "react";
 import { useLedger } from "@/app/ledger-context";
 import { rupees } from "@/lib/gst";
 import { invoiceQuantity, invoiceUnits } from "@/features/invoices/domain/invoice";
@@ -33,7 +34,15 @@ export function ItemList({ businessId, movements, catalog, query, itemFilters, o
       stock.set(line.catalogItemId, (stock.get(line.catalogItemId) ?? 0n) + quantity);
     }
   }
-  const balances = new Map([...items.keys()].map((id) => [id, stockBalance(movements, id)]));
+  const balances = useMemo(() => {
+    const byItem = new Map<string, Movement[]>();
+    for (const movement of movements) {
+      const history = byItem.get(movement.itemId) ?? [];
+      history.push(movement);
+      byItem.set(movement.itemId, history);
+    }
+    return new Map([...items.keys()].map((id) => [id, stockBalance(byItem.get(id) ?? [], id)]));
+  }, [items, movements]);
   const low = (item: CatalogItem) => {
     const threshold = stockLevels.get(`${businessId}:${item.id}`)?.reorderAtMilli;
     return item.trackInventory && threshold !== undefined && balances.get(item.id)!.quantity <= threshold;
