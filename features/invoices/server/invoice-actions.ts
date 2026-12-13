@@ -32,11 +32,17 @@ export async function persistInvoice(record: InvoiceRecord, initialPayment?: Ini
   if (!business) return "Business unavailable.";
   const { id, status, template } = record;
   const draft: InvoiceDraft = { ...record.draft, business: { name: business.name, gstin: business.gstin, address: business.address ?? "" } };
+  delete draft.signatureImage;
+  delete draft.bankDetails;
+  if (draft.deliveryAddress !== undefined && (typeof draft.deliveryAddress !== "string" || draft.deliveryAddress.length > 500)) return "Check the delivery address.";
   if (!uuid.test(id) || !Object.hasOwn(invoiceTemplates, template) || !["draft", "saved"].includes(status)
     || !["SALE", "PURCHASE"].includes(draft.type) || !Array.isArray(draft.lines)) return "Invalid invoice.";
   if (status === "saved" && (!validDate(draft.date) || !/^[A-Za-z0-9/\-]{1,16}$/.test(draft.number)
     || !draft.client.name.trim() || !draft.client.address.trim() || !draft.placeOfSupply || !draft.lines.length)) {
     return "Complete the invoice details before saving.";
+  }
+  if (status === "saved" && draft.type === "SALE" && !editSaved && !draft.business.address.trim()) {
+    return "Add the supplier address in business settings before issuing this invoice.";
   }
   if (status === "saved") {
     const lines = parseStockLines(JSON.stringify(draft.lines));
@@ -76,6 +82,11 @@ export async function persistInvoice(record: InvoiceRecord, initialPayment?: Ini
         if (editError) return editError;
       }
       const previousDraft = existing?.document as InvoiceDraft | undefined;
+      if (draft.type === "SALE" && status === "saved") {
+        const footer = existing?.status === "saved" ? previousDraft : readInvoicePreferences(business.invoicePreferences);
+        if (footer?.signatureImage) draft.signatureImage = footer.signatureImage;
+        if (footer?.bankDetails) draft.bankDetails = footer.bankDetails;
+      }
       draft.postedToGst = status === "saved" && (draft.format?.currency ?? "INR") === "INR" &&
         (!editSaved || Boolean(previousDraft?.postedToGst));
       if (status === "saved" && draft.lines.some((line) => line.catalogItemId)) {

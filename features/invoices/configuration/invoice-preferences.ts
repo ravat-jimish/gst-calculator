@@ -1,3 +1,4 @@
+import { invoiceBankFields, type InvoiceBank } from "../domain/invoice-footer";
 import { configuredInvoiceNumber, invoiceCurrencies, invoiceDefaults, invoiceTemplates, type InvoicePreferences, type InvoiceNumbering, type InvoiceDraft } from "@/features/invoices/domain/invoice";
 
 export const invoicePreferenceGroups = {
@@ -6,6 +7,8 @@ export const invoicePreferenceGroups = {
   currency: ["currency", "grouping"],
   template: ["template", "customAccent"],
   notes: ["notes"],
+  signature: ["signatureImage"],
+  bank: ["bankDetails"],
   delivery: ["paper", "delivery"],
 } as const satisfies Record<string, readonly (keyof InvoicePreferences)[]>;
 
@@ -33,9 +36,18 @@ export function parseInvoicePreferences(value: unknown): InvoicePreferences | nu
   const salesNumbering = parseNumbering(p.salesNumbering) ?? legacy;
   const purchaseNumbering = parseNumbering(p.purchaseNumbering) ?? legacy;
   if (!salesNumbering || !purchaseNumbering) return null;
-  const { currency, template, grouping, paper, delivery, notes, customAccent } = p;
+  const bankDetails: InvoiceBank = {};
+  for (const key of Object.keys(invoiceBankFields) as (keyof InvoiceBank)[]) {
+    const value = p.bankDetails?.[key];
+    if (value !== undefined && (typeof value !== "string" || value.length > 100 || /[\r\n]/.test(value))) return null;
+    if (value?.trim()) bankDetails[key] = value.trim();
+  }
+  const { currency, template, grouping, paper, delivery, notes, customAccent, signatureImage } = p;
   return { currency, template, grouping, paper, delivery, notes,
     salesNumbering: { ...salesNumbering }, purchaseNumbering: { ...purchaseNumbering },
+    ...(typeof signatureImage === "string" && signatureImage.length <= 180_000
+      && /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(signatureImage) ? { signatureImage } : {}),
+    ...(Object.keys(bankDetails).length ? { bankDetails } : {}),
     ...(customAccent === undefined ? {} : { customAccent }) };
 }
 

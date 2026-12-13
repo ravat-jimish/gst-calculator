@@ -1,5 +1,6 @@
 "use server";
 
+import { loadImage } from "@napi-rs/canvas";
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -13,6 +14,18 @@ export async function saveInvoicePreferences(businessId: string, group: InvoiceP
   if (!values || typeof businessId !== "string" || !Object.hasOwn(invoicePreferenceGroups, group)) return "Check the invoice settings and try again.";
 
   try {
+    if (group === "signature" && values.signatureImage) {
+      const png = Buffer.from(values.signatureImage.slice("data:image/png;base64,".length), "base64");
+      if (png.length < 24 || png.toString("ascii", 12, 16) !== "IHDR"
+        || png.readUInt32BE(16) > 480 || png.readUInt32BE(20) > 160) {
+        return "Choose a valid signature image.";
+      }
+      try {
+        await loadImage(png);
+      } catch {
+        return "Choose a valid signature image.";
+      }
+    }
     return await db.$transaction(async (tx) => {
       const where = { id: businessId, ownerId: session.user.id };
       const business = await tx.business.findUnique({ where, select: { invoicePreferences: true } });

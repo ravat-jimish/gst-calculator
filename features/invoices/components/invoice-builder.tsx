@@ -3,7 +3,9 @@
 import { ArrowLeft, ArrowRight, Building2, CalendarDays, ChevronDown, CloudUpload, Dice5, Download, Eye, FileText, Package, Pencil, Plus, Search, Share2, Trash2, UserRound, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { businessDetailsUrl, type BusinessDetails } from "@/lib/business";
-import { calculateInvoice, configuredInvoiceNumber, invoiceNumberingKey, formatInvoiceAmount, invoiceAccent, invoiceDefaults, invoiceDecimal, invoiceDisplayDate, invoiceParties, invoiceQuantity, invoiceSupplyRegions, invoiceTemplates, invoiceTotalRows, invoiceUnits, type InvoiceDraft, type InvoiceFormat, type InvoicePreferences, type InvoiceLine, type InvoiceParty, type InvoiceTemplate } from "@/features/invoices/domain/invoice";
+import { invoiceAmountInWords, invoiceBankRows } from "../domain/invoice-footer";
+import { totalTax } from "@/lib/gst";
+import { calculateInvoice, configuredInvoiceNumber, invoiceNumberingKey, formatInvoiceAmount, invoiceAccent, invoiceDefaults, invoiceDecimal, invoiceDisplayDate, invoiceParties, invoiceQuantity, invoiceSupplyRegions, invoiceSupplyLabel, invoiceTemplates, invoiceTotalRows, invoiceUnits, type InvoiceDraft, type InvoiceFormat, type InvoicePreferences, type InvoiceLine, type InvoiceParty, type InvoiceTemplate } from "@/features/invoices/domain/invoice";
 import { todayInIndia, validDate, type PeriodKind } from "@/lib/period";
 import { invoiceDetailUrl, newInvoiceUrl, viewUrl, type InvoiceSection } from "@/lib/views";
 import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
@@ -343,6 +345,8 @@ function InvoiceEditor({ businesses, activeBusinessId, initial, initialType, pre
   const trackStock = tracksItems && (details.trackStock ?? !editingSaved);
   const draft: InvoiceDraft = {
     ...details,
+    bankDetails: details.type === "SALE" ? (editingSaved ? details.bankDetails : defaults.bankDetails) : undefined,
+    signatureImage: details.type === "SALE" ? (editingSaved ? details.signatureImage : defaults.signatureImage) : undefined,
     trackStock,
     stockDate: trackStock && !initial?.draft.trackStock ? details.stockDate || todayInIndia() : details.stockDate,
     number: details.number || (numbering.autoIncrement ? suggestedNumber : ""),
@@ -456,20 +460,22 @@ function InvoiceEditor({ businesses, activeBusinessId, initial, initialType, pre
               <option value="intra">Within state or UT</option><option value="inter">Interstate</option>
             </select>
           </label>
-          <label>Place of supply
-            <select required value={draft.placeOfSupply} onChange={(event) => update("placeOfSupply", event.target.value)}>
-              <option value="" disabled>Select state or UT</option>
-              {Object.entries(invoiceSupplyRegions).map(([group, regions]) => (
-                <optgroup key={group} label={group}>
-                  {regions.map((region) => <option key={region} value={region}>{region}</option>)}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-          <label className="checkbox builder-reverse-charge">
-            <input type="checkbox" checked={draft.reverseCharge} onChange={(event) => update("reverseCharge", event.target.checked)} />
-            Reverse charge
-          </label>
+          <div className="builder-supply-row">
+            <label>Place of supply
+              <select required value={draft.placeOfSupply} onChange={(event) => update("placeOfSupply", event.target.value)}>
+                <option value="" disabled>Select state or UT</option>
+                {Object.entries(invoiceSupplyRegions).map(([group, regions]) => (
+                  <optgroup key={group} label={group}>
+                    {regions.map((region) => <option key={region} value={region}>{region}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+            <label className="checkbox builder-reverse-charge">
+              <input type="checkbox" checked={draft.reverseCharge} onChange={(event) => update("reverseCharge", event.target.checked)} />
+              Reverse charge
+            </label>
+          </div>
         </div>
       </section>}
       {step === 1 && <div className="builder-parties">
@@ -490,6 +496,8 @@ function InvoiceEditor({ businesses, activeBusinessId, initial, initialType, pre
         </section>
         <PartyForm title={draft.type === "SALE" ? "Customer" : "Supplier"} party={draft.client} supplier={draft.type === "PURCHASE"}
           editing={editingParty} onEdit={setEditingParty} onChange={(party) => update("client", party)} />
+        <label>Delivery address, if different from billing<textarea rows={2} maxLength={500} value={draft.deliveryAddress ?? ""}
+          onChange={(event) => update("deliveryAddress", event.target.value)} /></label>
       </div>}
       {step === 2 && <section className="panel stack">
         <div className="builder-row">
@@ -942,36 +950,37 @@ function InvoicePreview({ draft, totals, template }: {
     <div className="invoice-preview-parties">
       <PreviewParty label="Bill to" party={recipient} />
       <dl className="invoice-supply">
-        <div><dt>Place of supply</dt><dd>{draft.placeOfSupply}</dd></div>
+        <div className="invoice-supply-wide"><dt>Place of supply</dt><dd>{invoiceSupplyLabel(draft.placeOfSupply)}</dd></div>
         <div><dt>Supply type</dt><dd>{draft.interstate ? "Interstate" : "Within state or UT"}</dd></div>
         <div><dt>Reverse charge</dt><dd>{draft.reverseCharge ? "Yes" : "No"}</dd></div>
+        {draft.deliveryAddress?.trim() && <div className="invoice-supply-wide"><dt>Delivery address</dt><dd className="invoice-address">{draft.deliveryAddress.trim()}</dd></div>}
       </dl>
     </div>
-    <ul className="invoice-records invoice-document-lines" aria-label="Invoice line items">
-      {totals.lines.map((line) => <li key={line.id}>
-        <div className="invoice-document-line-heading">
-          <strong>{line.description}</strong>
-          <strong>{formatInvoiceAmount(line.totalPaise, draft.format)}</strong>
-        </div>
-        <dl>
-          <div><dt>HSN/SAC</dt><dd>{line.hsn || "–"}</dd></div>
-          <div><dt>Qty / unit</dt><dd>{line.quantity} {line.unit}</dd></div>
-          <div><dt>Unit price</dt><dd>{formatInvoiceAmount(invoiceDecimal(line.price) ?? 0n, draft.format)}</dd></div>
-          <div><dt>GST</dt><dd>{line.rate}%</dd></div>
-          <div><dt>Taxable</dt><dd>{formatInvoiceAmount(line.taxablePaise, draft.format)}</dd></div>
-        </dl>
-      </li>)}
-    </ul>
     <div className="invoice-document-table" role="region" tabIndex={0} aria-label="Invoice line items">
       <table className="builder-table">
-        <thead><tr>{["Description", "HSN/SAC", "Qty / unit", "Unit price", "GST", "Taxable", "Total"].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+        <thead><tr>{["Description", "HSN/SAC", "Qty / unit", "Unit price", "GST", "Total"].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
         <tbody>{totals.lines.map((line) => <tr key={line.id}>
           <td>{line.description}</td><td>{line.hsn || "–"}</td><td>{line.quantity} {line.unit}</td><td>{formatInvoiceAmount(invoiceDecimal(line.price) ?? 0n, draft.format)}</td>
-          <td>{line.rate}%</td><td>{formatInvoiceAmount(line.taxablePaise, draft.format)}</td><td>{formatInvoiceAmount(line.totalPaise, draft.format)}</td>
+          <td>{line.rate}%<br />{formatInvoiceAmount(totalTax(line.tax), draft.format)}</td><td>{formatInvoiceAmount(line.totalPaise, draft.format)}</td>
         </tr>)}</tbody>
       </table>
     </div>
-    <InvoiceTotals totals={totals} reverseCharge={draft.reverseCharge} format={draft.format} />
+    <div className="invoice-footer-row">
+      <section className="invoice-footer-words"><h3>Amount in words</h3><p>{invoiceAmountInWords(totals.total, draft.format)}</p></section>
+      <InvoiceTotals totals={totals} reverseCharge={draft.reverseCharge} format={draft.format} />
+    </div>
+    {draft.type === "SALE" && <div className="invoice-footer-row invoice-footer-payment">
+      {invoiceBankRows(draft.bankDetails).length > 0 && <section className="invoice-footer-bank">
+        <h3>Bank and payment details</h3>
+        <dl>{invoiceBankRows(draft.bankDetails).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      </section>}
+      <section className="invoice-signature-block">
+      <p>For {supplier.name}</p>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {draft.signatureImage && <img className="invoice-signature-image" src={draft.signatureImage} alt="Authorised signature" />}
+      <strong>Authorised signatory</strong>
+      </section>
+    </div>}
     {draft.notes?.trim() && <section className="invoice-document-notes"><h3>Notes</h3><p className="invoice-address">{draft.notes.trim()}</p></section>}
   </article>;
 }
