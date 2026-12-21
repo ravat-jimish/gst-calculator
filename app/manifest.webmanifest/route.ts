@@ -1,11 +1,12 @@
+import { brandName } from "@/lib/brand";
 import type { MetadataRoute } from "next";
 import { appPath } from "@/lib/app-path";
 import { palette } from "@/lib/palette";
 
 const manifest: MetadataRoute.Manifest = {
   id: appPath("/"),
-  name: "ArthDesk",
-  short_name: "ArthDesk",
+  name: brandName,
+  short_name: brandName,
   description: "Manage invoices, payments, inventory and GST.",
   lang: "en-IN",
   scope: appPath("/"),
@@ -21,5 +22,5 @@ const manifest: MetadataRoute.Manifest = {
 };
 
 export function GET() {
-  return Response.json(manifest, { headers: { "Content-Type": "application/manifest+json" } });
+  return Response.json(manifest, { headers: { "Content-Type": "application/manifest+json", "Cache-Control": "no-cache" } });
 }

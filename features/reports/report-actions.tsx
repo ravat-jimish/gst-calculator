@@ -19,7 +19,7 @@ export function ReportActions({ id, title, summary, filename, onDownloadPdf, onD
   function openEmail() {
     const [business, ...details] = summary;
     setRecipient("");
-    setBody([business, "", title, ...details, "", "Prepared in ArthDesk"].join("\n"));
+    setBody([business, "", title, ...details, "", "Prepared in LekhaVahi"].join("\n"));
     dialog.current?.showModal();
   }
 
@@ -42,7 +42,7 @@ export function ReportActions({ id, title, summary, filename, onDownloadPdf, onD
         event.preventDefault();
         dialog.current?.close();
         window.location.href = "mailto:" + encodeURIComponent(recipient.trim()) + "?subject="
-          + encodeURIComponent(title + " | " + (summary[0] || "ArthDesk")) + "&body=" + encodeURIComponent(body);
+          + encodeURIComponent(title + " | " + (summary[0] || "LekhaVahi")) + "&body=" + encodeURIComponent(body);
       }}>
         <label>To <input type="email" autoComplete="email" value={recipient} onChange={(event) => setRecipient(event.target.value)} /></label>
         <label>Message<textarea rows={8} value={body} onChange={(event) => setBody(event.target.value)} /></label>

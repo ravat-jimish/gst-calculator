@@ -8,11 +8,11 @@ export function buildFilingPdf(report: FilingDocument, context: string, document
   const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
   const margin = 12;
-  pdf.setProperties({ title: report.title, creator: "ArthDesk" });
+  pdf.setProperties({ title: report.title, creator: "LekhaVahi" });
   pdf.setFont("helvetica", "normal").setFontSize(9);
   const wrap = (value: string): string[] => pdf.splitTextToSize(value, width - 2 * margin);
   const details = wrap(context + " | Amounts in INR");
-  const notice = wrap((documentLabel === "Filing worksheet" ? "Filing worksheet from ArthDesk books. " : documentLabel + ". ") + report.note);
+  const notice = wrap((documentLabel === "Filing worksheet" ? "Filing worksheet from LekhaVahi books. " : documentLabel + ". ") + report.note);
   const tableTop = 32 + (details.length + notice.length) * 4;
   autoTable(pdf, {
     margin: { left: margin, right: margin, top: tableTop, bottom: 15 },
@@ -38,7 +38,7 @@ export function buildFilingPdf(report: FilingDocument, context: string, document
   const pages = pdf.getNumberOfPages();
   for (let page = 1; page <= pages; page++) {
     pdf.setPage(page).setFont("helvetica", "normal").setFontSize(8).setTextColor(palette.secondaryInk);
-    pdf.text("ArthDesk | " + documentLabel, margin, height - 8);
+    pdf.text("LekhaVahi | " + documentLabel, margin, height - 8);
     pdf.text(page + " / " + pages, width - margin, height - 8, { align: "right" });
   }
   return pdf;

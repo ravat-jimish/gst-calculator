@@ -1,3 +1,4 @@
+import { brandName } from "./brand";
 import { randomUUID } from "node:crypto";
 import { prismaAdapter } from "@better-auth/prisma-adapter";
 import { betterAuth } from "better-auth";
@@ -19,7 +20,7 @@ async function recordLegalAcceptance(userId: string, method: "email_signup" | "e
 }
 
 export const auth = betterAuth({
-  appName: "ArthDesk",
+  appName: brandName,
   basePath: authBasePath,
   baseURL: process.env.BETTER_AUTH_URL ? new URL(process.env.BETTER_AUTH_URL).origin : undefined,
   trustedOrigins: trustedAuthOrigins,
@@ -109,7 +110,7 @@ export const auth = betterAuth({
     requireVerification: true,
     signUpOnVerification: {
       getTempEmail: () => randomUUID() + phoneOnlyEmailSuffix,
-      getTempName: () => "ArthDesk user",
+      getTempName: () => `${brandName} user`,
     },
   }), emailOTP({
     expiresIn: 600,

@@ -4,10 +4,10 @@ import { after } from "next/server";
 type EmailKind = "verify" | "reset" | "approveChange" | "linkCode";
 
 const content = {
-  verify: { subject: "Verify your email for ArthDesk", title: "Verify your email", intro: "Confirm this email address to use it with your ArthDesk account.", button: "Verify email" },
-  reset: { subject: "Set or reset your ArthDesk password", title: "Set or reset your password", intro: "Use the secure link below to choose a password for your ArthDesk account.", button: "Choose a password" },
-  approveChange: { subject: "Approve your ArthDesk email change", title: "Approve your email change", intro: "Approve this request from your current email address. We’ll then send a verification link to your new address.", button: "Approve change" },
-  linkCode: { subject: "Your ArthDesk email verification code", title: "Verify your email address", intro: "Enter this code in ArthDesk to link this email to your account.", button: "" },
+  verify: { subject: "Verify your email for LekhaVahi", title: "Verify your email", intro: "Confirm this email address to use it with your LekhaVahi account.", button: "Verify email" },
+  reset: { subject: "Set or reset your LekhaVahi password", title: "Set or reset your password", intro: "Use the secure link below to choose a password for your LekhaVahi account.", button: "Choose a password" },
+  approveChange: { subject: "Approve your LekhaVahi email change", title: "Approve your email change", intro: "Approve this request from your current email address. We’ll then send a verification link to your new address.", button: "Approve change" },
+  linkCode: { subject: "Your LekhaVahi email verification code", title: "Verify your email address", intro: "Enter this code in LekhaVahi to link this email to your account.", button: "" },
 };
 
 function escapeHtml(value: string) {
@@ -22,7 +22,7 @@ export function queueAuthEmail(kind: EmailKind, to: string, action: string, newE
   const text = [title, intro, account, action, expiry, ignore].filter(Boolean).join("\n\n");
   const html = `<!doctype html><html lang="en"><body style="margin:0;background:${palette.background};color:${palette.carbon};font:16px/1.5 Arial,sans-serif">
     <div style="max-width:520px;margin:0 auto;padding:30px 16px">
-      <div style="background:${palette.jade};color:${palette.white};border-radius:14px 14px 0 0;padding:18px 24px;font-weight:bold">ArthDesk</div>
+      <div style="background:${palette.jade};color:${palette.white};border-radius:14px 14px 0 0;padding:18px 24px;font-weight:bold">LekhaVahi</div>
       <div style="background:${palette.white};border:1px solid ${palette.border};border-top:0;border-radius:0 0 14px 14px;padding:24px">
         <h1 style="margin:0 0 12px;font-size:24px">${title}</h1>
         <p>${intro}</p>${account ? `<p>${escapeHtml(account)}</p>` : ""}

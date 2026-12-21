@@ -1,3 +1,4 @@
+import { brandName } from "../lib/brand";
 import localFont from "next/font/local";
 import type { Metadata } from "next";
 import type { CSSProperties, ReactNode } from "react";
@@ -15,7 +16,8 @@ import "@/features/inventory/barcodes/barcode.css";
 const manrope = localFont({ src: "./fonts/manrope-latin.woff2", weight: "200 800", display: "swap", variable: "--font-manrope" });
 
 export const metadata: Metadata = {
-  title: "ArthDesk",
+  title: brandName,
+  applicationName: brandName,
   icons: {
     icon: [
       { url: appPath("/favicon-16.png"), type: "image/png", sizes: "16x16" },
@@ -28,10 +30,11 @@ export const metadata: Metadata = {
 };
 
 export default function Layout({ children }: { children: ReactNode }) {
-  return <html lang="en-IN" className={manrope.variable} style={paletteVariables as CSSProperties}>
+  return <html lang="en-IN" className={manrope.variable} style={{ ...paletteVariables, "--brand-name": JSON.stringify(brandName) } as CSSProperties}>
     <head>
       {/* Keep the install manifest in the head when route metadata is streamed. */}
       <link rel="manifest" href={appPath("/manifest.webmanifest")} />
+      <meta name="apple-mobile-web-app-title" content={brandName} />
       <meta name="apple-mobile-web-app-capable" content="yes" />
       <meta name="apple-mobile-web-app-status-bar-style" content="black" />
       <AppleLaunchImages />

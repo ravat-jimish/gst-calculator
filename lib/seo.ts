@@ -1,8 +1,9 @@
+import { brandName } from "./brand";
 import type { Metadata } from "next";
 import { appPath } from "./app-path";
 
-export const siteName = "ArthDesk";
-export const homeTitle = "ArthDesk for Indian Businesses";
+export const siteName = brandName;
+export const homeTitle = `${brandName} for Indian Businesses`;
 export const homeDescription = "Track GST on sales and purchases, manage multiple GST registrations, and estimate GST payable and input tax credit in one ledger.";
 const siteOrigin = process.env.GST_LEDGER_CANONICAL_ORIGIN || "https://app.jimishravat.in";
 

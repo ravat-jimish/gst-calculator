@@ -126,7 +126,7 @@ export function buildFilingDocument(key: FilingKey, entries: GstBookEntry[], rec
       ["Inward supplies marked reverse charge", purchases.filter(reverseCharge)],
       ["Purchases with ITC marked for claim", purchases.filter(({ claimCredit }) => claimCredit)],
     ] as const).map(([label, rows]) => [label, String(rows.length), ...totals(rows)]),
-    ["Opening credit in ArthDesk", "", "", ...taxCells(settlement.opening)],
+    ["Opening credit in LekhaVahi", "", "", ...taxCells(settlement.opening)],
     ["Estimated payable from books", "", "", ...taxCells(settlement.payable)]],
   };
 }

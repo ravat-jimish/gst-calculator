@@ -24,10 +24,10 @@ export type WorkspacePageProps = {
 
 export async function generateMetadata({ searchParams }: WorkspacePageProps): Promise<Metadata> {
   const [query, session] = await Promise.all([searchParams, getSession()]);
-  if (session) return { title: workspaceTitle(query), description: "Your ArthDesk workspace.", robots: privateMetadata };
+  if (session) return { title: workspaceTitle(query), description: "Your LekhaVahi workspace.", robots: privateMetadata };
   if (query.auth || query.forgot || query.verified || query.error || query.view || query.business || query.section ||
       query.details || query.invoiceSection || query.edit || query.security || query.month || query.period || query.saved) {
-    return { title: query.forgot === "1" ? "Request a password reset | ArthDesk" : "Sign in | ArthDesk", robots: privateMetadata };
+    return { title: query.forgot === "1" ? "Request a password reset | LekhaVahi" : "Sign in | LekhaVahi", robots: privateMetadata };
   }
   return publicMetadata("/", homeTitle, homeDescription);
 }
@@ -82,7 +82,7 @@ export async function WorkspaceLayout({ children }: { children: ReactNode }) {
 }
 
 export function inventoryMetadata(): Metadata {
-  return { title: "Inventory | ArthDesk", robots: privateMetadata };
+  return { title: "Inventory | LekhaVahi", robots: privateMetadata };
 }
 
 

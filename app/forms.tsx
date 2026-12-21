@@ -88,8 +88,8 @@ export function LoginForm({ phoneSandbox, startWithEmail, startWithReset, verifi
 
   return (
     <>
-      <ScreenTitle title={forgot ? "Request a password reset | ArthDesk" : signup ? "Create an account | ArthDesk"
-        : emailMode || startWithReset ? "Sign in | ArthDesk" : homeTitle} />
+      <ScreenTitle title={forgot ? "Request a password reset | LekhaVahi" : signup ? "Create an account | LekhaVahi"
+        : emailMode || startWithReset ? "Sign in | LekhaVahi" : homeTitle} />
       <h1 id="auth-heading">{heading}</h1>
       {verification === "error" && !forgot && verificationRequired && <p role="alert" className="auth-feedback error">This verification link is invalid or expired.</p>}
       {emailMode ? <form method="post" onSubmit={submit} className="auth-form">

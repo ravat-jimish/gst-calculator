@@ -1,3 +1,4 @@
+import { releaseVersionHeader } from "./lib/brand";
 import type { NextConfig } from "next";
 import packageInfo from "./package.json";
 import { appBasePath } from "./lib/app-path";
@@ -9,7 +10,7 @@ const config: NextConfig = {
   async headers() {
     return [
       { source: "/api/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
-      { source: "/", headers: [{ key: "X-ArthDesk-Version", value: packageInfo.version }] },
+      { source: "/", headers: [{ key: releaseVersionHeader, value: packageInfo.version }] },
     ];
   },
   experimental: {

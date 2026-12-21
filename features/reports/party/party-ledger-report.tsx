@@ -97,7 +97,7 @@ export function PartyLedgerReport({ invoices, payments, businessName, start, end
       </div>
     </article> : <>
       <p>{businessName} · {selected?.[1]} · {period} · {code}</p>
-      <p className="muted">Opening and closing balances reflect invoices and payments recorded in ArthDesk through the selected dates.</p>
+      <p className="muted">Opening and closing balances reflect invoices and payments recorded in LekhaVahi through the selected dates.</p>
         <ReportComparison rows={[{ label: "Debits", value: ledger.debitTotal, formatted: money(ledger.debitTotal) },
           { label: "Credits", value: ledger.creditTotal, formatted: money(ledger.creditTotal) }]} />
         <div className="invoice-table-scroll"><table className="builder-table financial-table">

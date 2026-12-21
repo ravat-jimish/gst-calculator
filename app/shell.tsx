@@ -1,5 +1,6 @@
 "use client";
 
+import { brandName } from "@/lib/brand";
 import { InstallAction } from "@/features/pwa/install";
 import { useToast } from "./toast";
 
@@ -20,7 +21,7 @@ type Business = { id: string; name: string; gstin: string };
 export function Brand() {
   return <span className="brand">
     <BrandMark />
-    <span>Arth<span className="brand-accent">Desk</span></span>
+    <span>{brandName}</span>
   </span>;
 }
 

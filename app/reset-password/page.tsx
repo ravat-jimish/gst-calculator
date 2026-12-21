@@ -5,8 +5,8 @@ import { AuthFrame } from "../auth-frame";
 import { ResetPasswordForm } from "./reset-form";
 
 export const metadata: Metadata = {
-  title: "Reset password | ArthDesk",
-  description: "Set a new password for your ArthDesk account.",
+  title: "Reset password | LekhaVahi",
+  description: "Set a new password for your LekhaVahi account.",
   robots: privateMetadata,
 };
 

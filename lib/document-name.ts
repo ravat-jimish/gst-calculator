@@ -1,3 +1,5 @@
+import { brandName } from "./brand";
+
 const dayMs = 86_400_000;
 
 function normalized(value: string) {
@@ -12,7 +14,7 @@ export function businessAbbreviation(name: string) {
   const words = normalized(name).match(/[\p{L}\p{N}]+/gu) ?? [];
   const abbreviation = words.length === 1 ? words[0] : words.map((word) =>
     /^[A-Z0-9]{1,4}$/.test(word) ? word : Array.from(word)[0]).join("");
-  return Array.from(segment(abbreviation)).slice(0, 16).join("") || "ARTHDESK";
+  return Array.from(segment(abbreviation)).slice(0, 16).join("") || brandName.toUpperCase();
 }
 
 export function lastDayOfPeriod(endExclusive: string) {
