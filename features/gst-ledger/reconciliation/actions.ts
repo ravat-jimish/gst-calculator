@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
-import { ownedBusiness } from "@/features/workspace/owned-business";
+import { sessionAccess, accessFor, consumeMonthly, permits } from "@/features/business-team/access";
 import { maxGstr2bBytes, normalizeGstin, parseGstr2b, validGstin, validGstr2bPeriod,
   type Gstr2bStatement, type SavedGstr2b } from "./statement";
 
@@ -12,9 +12,9 @@ function snapshot(row: { digest: string; fileName: string; importedAt: Date; sta
   return { digest: row.digest, fileName: row.fileName, importedAt: row.importedAt.toISOString(), statement: row.statement as Gstr2bStatement };
 }
 
-async function registration(businessId: string, period: string) {
+async function registration(businessId: string, period: string, permission = "gst.reconciliation.view") {
   if (typeof businessId !== "string" || !businessId || !validGstr2bPeriod(period)) return null;
-  const business = await ownedBusiness(businessId);
+  const business = (await sessionAccess(businessId, permission))?.business;
   const gstin = normalizeGstin(business?.gstin ?? "");
   return validGstin(gstin) ? { businessId, gstin, period } : null;
 }
@@ -27,7 +27,7 @@ export async function loadGstr2b(businessId: string, period: string): Promise<Re
 }
 
 export async function saveGstr2b(businessId: string, period: string, expectedDigest: string | null, form: FormData): Promise<Result> {
-  const scope = await registration(businessId, period);
+  const scope = await registration(businessId, period, expectedDigest ? "gst.reconciliation.replace" : "gst.reconciliation.import");
   if (!scope) return { error: "Select a business with a valid GSTIN and a statement month." };
   const file = form instanceof FormData ? form.get("statement") : null;
   if (!(file instanceof File) || !/\.json$/i.test(file.name) || !file.size || file.size > maxGstr2bBytes) {
@@ -55,14 +55,20 @@ export async function saveGstr2b(businessId: string, period: string, expectedDig
   if (existing?.digest === digest) return { snapshot: snapshot(existing) };
   if ((existing?.digest ?? null) !== expectedDigest) return conflict;
   const data = { digest, fileName: file.name.slice(0, 200), statement, importedAt: new Date() };
-  if (existing) {
-    const updated = await db.gstr2bImport.updateMany({ where: { ...scope, digest: existing.digest }, data });
-    return updated.count ? { snapshot: snapshot(data) } : conflict;
-  }
   try {
-    return { snapshot: snapshot(await db.gstr2bImport.create({ data: { ...scope, ...data } })) };
+    const context = await sessionAccess(businessId);
+    if (!context) return { error: "Business unavailable." };
+    return await db.$transaction(async tx => {
+      const current = await tx.gstr2bImport.findUnique({ where });
+      if (current?.digest === digest) return { snapshot: snapshot(current) };
+      if ((current?.digest ?? null) !== expectedDigest) return conflict;
+      const fresh = await accessFor(businessId, context.actorId, tx);
+      if (!fresh || !permits(fresh.access, current ? "gst.reconciliation.replace" : "gst.reconciliation.import")) return { error: "Your role cannot import this statement." };
+      if (!await consumeMonthly(tx, businessId, fresh.access, "monthly_gstr2b_imports")) return { error: "Your monthly GSTR-2B import limit has been reached." };
+      return { snapshot: snapshot(await tx.gstr2bImport.upsert({ where, create: { ...scope, ...data }, update: data })) };
+    }, { isolationLevel: "Serializable" });
   } catch (error) {
-    if (!(error && typeof error === "object" && "code" in error && error.code === "P2002")) throw error;
+    if (!(error && typeof error === "object" && "code" in error && ["P2002", "P2034"].includes(String(error.code)))) throw error;
     const current = await db.gstr2bImport.findUnique({ where });
     return current?.digest === digest ? { snapshot: snapshot(current) } : conflict;
   }

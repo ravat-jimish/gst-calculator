@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Download, FileDown, Upload } from "lucide-react";
 import { LedgerLink, useLedger } from "@/app/ledger-context";
 import { ListSearch } from "@/app/list-controls";
+import { useExportPermission } from "@/features/business-team/use-export-permission";
+import { permits } from "@/features/business-team/permissions";
 import { useToast } from "@/app/toast";
 import { invoiceDisplayDate } from "@/features/invoices/domain/invoice";
 import { downloadReportCsv } from "@/features/reports/csv-export";
@@ -44,6 +46,7 @@ export function Gstr2bWorkspace({ business, defaultPeriod }: { business: Busines
 }
 
 function StatementMonth({ business, period }: { business: Business; period: string }) {
+  const access = useLedger().access[business.id];
   const [snapshot, setSnapshot] = useState<SavedGstr2b | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [reload, setReload] = useState(0);
@@ -95,13 +98,13 @@ function StatementMonth({ business, period }: { business: Business; period: stri
   </div>;
 
   return <>
-    <form className="financial-filters gstr2b-upload" onSubmit={upload}>
+    {permits(access, snapshot ? "gst.reconciliation.replace" : "gst.reconciliation.import") && <form className="financial-filters gstr2b-upload" onSubmit={upload}>
       <label>GST portal JSON <input name="statement" type="file" accept=".json,application/json" required disabled={pending} /></label>
       <button type="submit" className="button-with-icon" disabled={pending}><Upload aria-hidden />
         {pending ? "Importing…" : snapshot ? "Replace statement" : "Import statement"}</button>
       {error && <button type="button" className="secondary" disabled={pending}
         onClick={() => { setLoadState("loading"); setError(""); setReload(reload + 1); }}>Reload statement</button>}
-    </form>
+    </form>}
     {error && <p role="alert">{error}</p>}
     {snapshot ? <Results business={business} snapshot={snapshot} /> : <p>No statement imported for {reportingPeriod(period, "monthly").label}. Download the JSON with document details from the GST portal.</p>}
   </>;
@@ -109,6 +112,7 @@ function StatementMonth({ business, period }: { business: Business; period: stri
 
 function Results({ business, snapshot }: { business: Business; snapshot: SavedGstr2b }) {
   const { entries, invoices } = useLedger();
+  const exporter = useExportPermission(business.id);
   const businessEntries = entries.get(business.id);
   const [status, setStatus] = useState<ReconciliationStatus | "all">("all");
   const [search, setSearch] = useState("");
@@ -172,8 +176,8 @@ function Results({ business, snapshot }: { business: Business; snapshot: SavedGs
     <div className="section-heading gstr2b-results-heading">
       <div><h3>{month.label} results</h3><p className="report-context" role="status">{statement.invoices.length} B2B invoices imported · {snapshot.fileName}</p></div>
       <div className="gstr2b-actions">
-        <button type="button" className="secondary button-with-icon" onClick={csv}><FileDown aria-hidden /> Download CSV</button>
-        <button type="button" className="secondary button-with-icon" onClick={pdf} disabled={pdfPending}><Download aria-hidden /> {pdfPending ? "Preparing PDF…" : "Download PDF"}</button>
+        {exporter.can("gst.reconciliation.export_csv") && <button type="button" className="secondary button-with-icon" disabled={exporter.busy} onClick={() => void exporter.run("gst.reconciliation.export_csv", csv)}><FileDown aria-hidden /> Download CSV</button>}
+        {exporter.can("gst.reconciliation.download") && <button type="button" className="secondary button-with-icon" onClick={() => void exporter.run("gst.reconciliation.download", pdf)} disabled={pdfPending || exporter.busy}><Download aria-hidden /> {pdfPending ? "Preparing PDF…" : "Download PDF"}</button>}
       </div>
     </div>
     {otherTables && <p className="gstr2b-notice">{otherTables}</p>}

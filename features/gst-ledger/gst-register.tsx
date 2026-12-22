@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { permits } from "@/features/business-team/permissions";
+import { useLedger } from "@/app/ledger-context";
 import { LedgerLink } from "@/app/ledger-context";
 import { invoiceDisplayDate, invoiceSupplyLabel } from "@/features/invoices/domain/invoice";
 import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
@@ -24,7 +26,12 @@ export function GstRegister({ entries, records, businessName, gstin, period, sta
   entries: GstBookEntry[]; records: InvoiceRecord[]; businessName: string; gstin: string; period: string; start: string; lastDay: string;
   byParty?: boolean; initial?: "SALE" | "PURCHASE" | "itc";
 }) {
-  const [direction, setDirection] = useState<"SALE" | "PURCHASE">(initial === "itc" ? "PURCHASE" : initial ?? "SALE");
+  const ledger = useLedger();
+  const access = ledger.workspaceSelection?.businessId ? ledger.access[ledger.workspaceSelection.businessId] : undefined;
+  const canDirection = (type: "SALE" | "PURCHASE") => !access || permits(access, byParty ? "gst.parties.view" : type === "SALE" ? "gst.output.view" : "gst.input.view");
+  const initialDirection = initial === "itc" ? "PURCHASE" : initial ?? "SALE";
+  const [selectedDirection, setDirection] = useState<"SALE" | "PURCHASE">(initialDirection);
+  const direction = canDirection(selectedDirection) ? selectedDirection : selectedDirection === "SALE" ? "PURCHASE" : "SALE";
   const [search, setSearch] = useState("");
   const [source, setSource] = useState("");
   const [rate, setRate] = useState("");
@@ -67,12 +74,17 @@ export function GstRegister({ entries, records, businessName, gstin, period, sta
   return <section className="panel stack financial-report" id={id}>
     <div className="section-heading"><h2>{title}</h2>
       <ReportActions id={id} title={title} filename={filename}
+        onDownloadCsv={() => downloadReportCsv(filename + ".csv", [
+        [...tableHeaders.slice(0, 4), "Taxable (paise)", "CGST (paise)", "SGST / UTGST (paise)", "IGST (paise)", "GST (paise)", "Total (paise)", "Books status", "Place of supply", "GST rates"],
+        ...visible.map((row) => [row.date.toISOString().slice(0, 10), row.invoice, row.party, row.gstin, numeric(row.taxablePaise),
+          numeric(row.tax.cgst), numeric(row.tax.state), numeric(row.tax.igst), numeric(row.gstPaise), numeric(row.totalPaise), status(row), row.place, row.rates.join(", ")]),
+      ])}
         summary={[businessName, gstin, period, "Taxable: " + rupees(total.taxable), "GST: " + rupees(total.gst)]} /></div>
     <p>{businessName} · {gstin} · {period} · Invoice date</p>
     <div className="financial-filters financial-controls">
       <label>{byParty ? "Party type" : "Register"}<select value={direction} onChange={(event) => {
         setDirection(event.target.value === "PURCHASE" ? "PURCHASE" : "SALE"); setRate(""); setClaim(""); setParty("");
-      }}><option value="SALE">{byParty ? "Customers" : "Output GST"}</option><option value="PURCHASE">{byParty ? "Suppliers" : "Input GST"}</option></select></label>
+      }}>{canDirection("SALE") && <option value="SALE">{byParty ? "Customers" : "Output GST"}</option>}{canDirection("PURCHASE") && <option value="PURCHASE">{byParty ? "Suppliers" : "Input GST"}</option>}</select></label>
       <label>Search<input type="search" placeholder="Invoice, party or GSTIN" value={search} onChange={(event) => { setSearch(event.target.value); setParty(""); }} /></label>
       <label>Source<select value={source} onChange={(event) => { setSource(event.target.value); setParty(""); }}>
         <option value="">All sources</option><option value="built">Invoice builder</option><option value="upload">Uploaded PDF</option><option value="recorded">Recorded summary</option></select></label>
@@ -80,11 +92,7 @@ export function GstRegister({ entries, records, businessName, gstin, period, sta
         <option value="">All rates</option>{rates.map((value) => <option value={value} key={value}>{value}%</option>)}</select></label>
       {direction === "PURCHASE" && <label>ITC in books<select value={claim} onChange={(event) => { setClaim(event.target.value); setParty(""); }}>
         <option value="">All purchases</option><option value="claimed">ITC recorded</option><option value="other">ITC not recorded</option></select></label>}
-      <button type="button" className="secondary report-local-csv" onClick={() => downloadReportCsv(filename + ".csv", [
-        [...tableHeaders.slice(0, 4), "Taxable (paise)", "CGST (paise)", "SGST / UTGST (paise)", "IGST (paise)", "GST (paise)", "Total (paise)", "Books status", "Place of supply", "GST rates"],
-        ...visible.map((row) => [row.date.toISOString().slice(0, 10), row.invoice, row.party, row.gstin, numeric(row.taxablePaise),
-          numeric(row.tax.cgst), numeric(row.tax.state), numeric(row.tax.igst), numeric(row.gstPaise), numeric(row.totalPaise), status(row), row.place, row.rates.join(", ")]),
-      ])}>Download CSV</button>
+
     </div>
     <ReportComparison rows={[{ label: "Taxable value", value: total.taxable, formatted: rupees(total.taxable) },
       { label: "GST recorded", value: total.gst, formatted: rupees(total.gst) }]} />

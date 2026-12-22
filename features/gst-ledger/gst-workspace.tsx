@@ -1,5 +1,7 @@
 "use client";
 
+import { useLedger } from "@/app/ledger-context";
+import { permits } from "@/features/business-team/permissions";
 import { useEffect, useState, type ReactNode } from "react";
 import { ClipboardCheck, ReceiptText, Wallet } from "lucide-react";
 import { ReportActions } from "@/features/reports/report-actions";
@@ -12,6 +14,7 @@ import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
 import { GstRegister, type GstBookEntry } from "./gst-register";
 import { GstReview, GstReportingSettings } from "./gst-review";
 import { GstSummary } from "./gst-summary";
+import { filingFeatures } from "./filing/filing-documents";
 import { GstFilingWorkspace } from "./filing/filing-workspace";
 
 import { Gstr2bWorkspace } from "./reconciliation/workspace";
@@ -38,13 +41,20 @@ export function GstWorkspace({ business, period, periodLabel, start, end, entrie
   initialSection?: GstSection;
   initialRegister?: "SALE" | "PURCHASE" | "itc";
 }) {
-  const [section, setSection] = useState<GstSection>(initialSection ?? "overview");
+  const access = useLedger().access[business.id];
+  const sectionAllowed = (key: GstSection) => !access || (key === "returns" ? Object.values(filingFeatures).some(feature => permits(access, feature + ".view")) : key === "transactions" ? permits(access, "gst.output.view") || permits(access, "gst.input.view") : permits(access, "gst." + ({ overview: "overview", parties: "parties", settlement: "settlement", reconcile: "review", returns: "filing.gstr1", gstr2b: "reconciliation" } as const)[key] + ".view"));
+  const [section, setSection] = useState<GstSection>(initialSection ?? (Object.keys(sections) as GstSection[]).find(sectionAllowed) ?? "overview");
   const [register, setRegister] = useState<"SALE" | "PURCHASE" | "itc">(initialRegister ?? "SALE");
   const [returnPrep, setReturnPrep] = useState(false);
   useEffect(() => {
     if (initialSection) return;
-    const key = window.location.hash.slice(5);
-    if (window.location.hash.startsWith("#gst-") && Object.hasOwn(sections, key)) setSection(key as GstSection);
+    const readSection = () => {
+      const key = window.location.hash.slice(5);
+      if (window.location.hash.startsWith("#gst-") && Object.hasOwn(sections, key)) setSection(key as GstSection);
+    };
+    readSection();
+    window.addEventListener("hashchange", readSection);
+    return () => window.removeEventListener("hashchange", readSection);
   }, [initialSection]);
   const { id, name, gstin } = business;
   const lastDay = lastDayOfPeriod(end);
@@ -67,10 +77,11 @@ export function GstWorkspace({ business, period, periodLabel, start, end, entrie
     gstin={gstin} start={start} end={end} periodLabel={periodLabel} drill={null} clearDrill={() => {}} />;
   return <>
     <nav className="gst-workspace-tabs financial-controls" aria-label="GST Ledger sections">
-      {(Object.keys(sections) as GstSection[]).map((key) => <button key={key} type="button" className="secondary"
+      {(Object.keys(sections) as GstSection[]).filter(sectionAllowed).map((key) => <button key={key} type="button" className="secondary"
         aria-current={section === key ? "page" : undefined} onClick={() => setSection(key)}>{sections[key]}</button>)}
     </nav>
-    {section === "overview" && <section className="financial-report gst-overview-report stack" id="gst-overview-report">
+    {!sectionAllowed(section) && <p className="panel">Your role or plan does not include this GST section.</p>}
+    {sectionAllowed(section) && section === "overview" && <section className="financial-report gst-overview-report stack" id="gst-overview-report">
       <div className="section-heading"><h2>GST overview</h2><ReportActions id="gst-overview-report" title="GST overview"
         filename={documentName(name, "GST-OVERVIEW", start, lastDay)}
         summary={[name, gstin, periodLabel, "Estimated payable " + rupees(totalTax(payable)),
@@ -107,11 +118,11 @@ export function GstWorkspace({ business, period, periodLabel, start, end, entrie
       </section>
       <div className="financial-controls"><GstReportingSettings key={id} businessId={id} gstin={gstin} onApply={applyPeriod} /></div>
     </section>}
-    {section === "transactions" && <GstRegister key={register} initial={register} entries={entries} records={records}
+    {sectionAllowed(section) && section === "transactions" && <GstRegister key={register} initial={register} entries={entries} records={records}
       businessName={name} gstin={gstin} period={periodLabel} start={start} lastDay={lastDay} />}
-    {section === "parties" && <GstRegister byParty entries={entries} records={records}
+    {sectionAllowed(section) && section === "parties" && <GstRegister byParty entries={entries} records={records}
       businessName={name} gstin={gstin} period={periodLabel} start={start} lastDay={lastDay} />}
-    {section === "settlement" && <section className="panel stack financial-report" id="gst-settlement">
+    {sectionAllowed(section) && section === "settlement" && <section className="panel stack financial-report" id="gst-settlement">
       <div className="section-heading"><h2>Tax settlement estimate</h2>
         <ReportActions id="gst-settlement" title="GST settlement estimate" filename={documentName(name, "GST-SETTLEMENT", start, lastDay)}
           summary={[name, gstin, periodLabel,
@@ -130,13 +141,13 @@ export function GstWorkspace({ business, period, periodLabel, start, end, entrie
           <td>{rupees(totalTax(payable))}</td><td>{rupees(totalTax(remaining))}</td></tr></tfoot>
       </table></div>
     </section>}
-    {section === "reconcile" && review}
-    {section === "gstr2b" && <Gstr2bWorkspace business={business} defaultPeriod={validMonth(period === "monthly" ? start.slice(0, 7) : undefined)} />}
-    {section === "returns" && <>
+    {sectionAllowed(section) && section === "reconcile" && review}
+    {sectionAllowed(section) && section === "gstr2b" && <Gstr2bWorkspace business={business} defaultPeriod={validMonth(period === "monthly" ? start.slice(0, 7) : undefined)} />}
+    {sectionAllowed(section) && section === "returns" && <>
       <GstFilingWorkspace businessName={name} gstin={gstin} start={start} end={end} period={period} periodLabel={periodLabel}
         entries={entries} records={records} opening={opening} payable={payable}
         reviewOpen={returnPrep} onReview={() => setReturnPrep((current) => !current)} />
-      {returnPrep && review}
+      {returnPrep && sectionAllowed("reconcile") && review}
     </>}
   </>;
 }

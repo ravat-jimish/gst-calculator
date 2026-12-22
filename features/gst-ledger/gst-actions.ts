@@ -1,10 +1,12 @@
 "use server";
 
+import { itemInBusiness, partyInBusiness } from "@/features/business-team/master-scope";
+import { accessFor, permits, invoicePermission, consumeMonthly } from "@/features/business-team/access";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Prisma } from "@/generated/prisma/client";
 import { appPath } from "@/lib/app-path";
-import { auth } from "@/lib/auth";
+import { getCustomerSession } from "@/lib/customer-session";
 import { db } from "@/lib/db";
 import { decimalToHundredths, invoiceAmounts } from "@/lib/gst";
 import { createInitialReceipt, initialPaymentDetails } from "@/features/payments/initial-payment";
@@ -19,6 +21,13 @@ import { isInvoicePdf, verifyInvoiceDraft } from "@/features/invoices/server/inv
 import { reportingPeriod, validDate, type PeriodKind } from "@/lib/period";
 import { viewUrl } from "@/lib/views";
 
+async function fitsDocumentStorage(tx: Prisma.TransactionClient, businessId: string, limit: number | null | undefined, bytes: number, excludingId?: string) {
+  if (limit == null) return true;
+  const rows = await tx.entry.findMany({ where: { businessId, id: { not: excludingId ?? "" } }, select: { invoiceDocument: true } });
+  const used = rows.reduce((sum, row) => { const metadata = row.invoiceDocument; return sum + (metadata && typeof metadata === "object" && !Array.isArray(metadata) && typeof metadata.bytes === "number" ? metadata.bytes : 0); }, 0);
+  return used + bytes <= limit * 1024 * 1024;
+}
+
 function redirectWithinApp(path: string): never {
   // An absolute URL works for both enhanced actions and ordinary form submissions.
   const origin = new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:3000").origin;
@@ -26,12 +35,11 @@ function redirectWithinApp(path: string): never {
 }
 
 export async function saveEntry(businessId: string, period: PeriodKind, editId: string | undefined, form: FormData): Promise<LedgerWrite> {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getCustomerSession({ headers: await headers() });
   if (!session) redirectWithinApp("/");
-  const business = await db.business.findUnique({
-    where: { id: businessId, ownerId: session.user.id },
-  });
-  if (!business) return "This business is unavailable.";
+  const context = await accessFor(businessId, session.user.id);
+  if (!context) return "This business is unavailable.";
+  const { business, access } = context;
 
   const invoice = String(form.get("invoice") ?? "").trim();
   const referenceName = String(form.get("referenceName") ?? "").trim();
@@ -58,6 +66,11 @@ export async function saveEntry(businessId: string, period: PeriodKind, editId: 
   ) {
     return "Check the invoice details. Use a positive amount and a GST rate from 0 to 100%.";
   }
+  const can = (action: string) => permits(access, invoicePermission(type, action));
+  if (!can(editId ? "edit" : form.get("invoicePdf") ? "upload" : "quick_entry") || (!editId && !can("post"))) return "Your role or plan does not allow this invoice action.";
+  if (form.get("invoicePdf") && editId && !can("attachment.replace")) return "You cannot replace this attachment.";
+  if (form.get("inventoryTrack") === "on" && !permits(access, type === "SALE" ? "inventory.stock.issue" : "inventory.stock.receipt")) return "You cannot record stock.";
+  if (form.get("inventoryAllowNegative") === "on" && !permits(access, "inventory.stock.negative.allow")) return "Negative stock requires permission.";
   const rateBps = Number(rate);
   const inventoryLines = parseStockLines(String(form.get("inventoryLines") ?? ""));
   if (!inventoryLines) return "Check the item quantities, prices, and GST rates.";
@@ -73,10 +86,11 @@ export async function saveEntry(businessId: string, period: PeriodKind, editId: 
   };
   const paymentValidation = initialPaymentDetails(paymentInput, totalPaise);
   if (typeof paymentValidation === "string") return paymentValidation;
+  if (paymentValidation && !permits(access, type === "SALE" ? "payments.receive.create" : "payments.pay.create")) return "You cannot record this payment.";
   const supplier = type === "PURCHASE";
   const partyId = String(form.get(supplier ? "supplierId" : "customerId") ?? "");
   const contact = partyId ? await db.tradingParty.findUnique({
-    where: { id: partyId, userId: session.user.id, kind: supplier ? "SUPPLIER" : "CUSTOMER" },
+    where: { id: partyId, userId: business.ownerId, kind: supplier ? "SUPPLIER" : "CUSTOMER" },
   }) : null;
   if (partyId && !contact) return `The selected ${supplier ? "supplier" : "customer"} is unavailable.`;
   if (referenceName.length > 100) return "Keep the reference name to 100 characters or fewer.";
@@ -106,6 +120,7 @@ export async function saveEntry(businessId: string, period: PeriodKind, editId: 
       if (!draft) return "The PDF draft expired or changed. Scan it again before saving.";
       uploadId = draft.id;
       const existing = !editId && await db.entry.findUnique({ where: { id: draft.id, businessId: business.id }, select: { id: true } });
+      if (!existing && !await fitsDocumentStorage(db, business.id, access.limits.document_storage_mb, pdf.size, editId)) return "Your plan document storage limit has been reached.";
       if (!existing) attachment = {
         invoiceDocument: await uploadInvoicePdf(draft.id, pdf, bytes),
         invoiceExtraction: JSON.parse(JSON.stringify(draft.extraction)) as Prisma.InputJsonValue,
@@ -113,15 +128,22 @@ export async function saveEntry(businessId: string, period: PeriodKind, editId: 
     }
 
     const result = await db.$transaction(async (tx) => {
+      const fresh = await accessFor(business.id, session.user.id, tx);
+      if (!fresh || !permits(fresh.access, invoicePermission(type, editId ? "edit" : pdf ? "upload" : "quick_entry")) || (!editId && !permits(fresh.access, invoicePermission(type, "post")))) return "This business is unavailable.";
       const sourceId = editId ?? uploadId ?? requestId;
       const existing = sourceId ? await tx.builtInvoice.findUnique({
         where: { entryId: sourceId, businessId: business.id },
         include: { allocations: { select: { amountMinor: true } } },
       }) : null;
       const previous = existing?.document as InvoiceDraft | undefined;
+      if (editId && previous && JSON.stringify(previous.lines) !== JSON.stringify(inventoryLines) && !permits(fresh.access, invoicePermission(type, "items.edit"))) return "You cannot edit invoice items.";
       const ids = [...new Set(inventoryLines.flatMap((line) => line.catalogItemId ? [line.catalogItemId] : []))];
+      if (!fresh.access.owner) {
+        if (partyId && !await partyInBusiness(tx, business.id, partyId)) return "This party is unavailable in this business.";
+        for (const id of ids) if (!await itemInBusiness(tx, business.id, id)) return "This item is unavailable in this business.";
+      }
       if (ids.length) {
-        const own = await tx.catalogItem.findMany({ where: { id: { in: ids }, userId: session.user.id }, select: { id: true, unit: true } });
+        const own = await tx.catalogItem.findMany({ where: { id: { in: ids }, userId: business.ownerId }, select: { id: true, unit: true } });
         if (inventoryLines.some((line) => line.catalogItemId && !own.some((item) => item.id === line.catalogItemId && item.unit === line.unit)
           && !previous?.lines.some((old) => old.id === line.id && old.catalogItemId === line.catalogItemId && old.unit === line.unit))) {
           return "Choose items from your Item Master.";
@@ -133,6 +155,8 @@ export async function saveEntry(businessId: string, period: PeriodKind, editId: 
         const issue = invoicePaymentEditError(existing.id, previous, { ...previous, type, client: linkedClient }, paid, totalPaise);
         if (issue) return issue;
       }
+      if (!existing && !editId && !await consumeMonthly(tx, business.id, fresh.access, "monthly_invoices")) return "Your monthly invoice limit has been reached.";
+      if (attachment.invoiceDocument && pdf instanceof File && !await fitsDocumentStorage(tx, business.id, fresh.access.limits.document_storage_mb, pdf.size, editId)) throw new Error("Document storage limit");
       const entry = editId ? await tx.entry.update({
         where: { id: editId, businessId: business.id, type }, data: { ...data, ...attachment }, select: cachedEntrySelect,
       }) : await tx.entry.upsert({
@@ -179,6 +203,7 @@ export async function saveEntry(businessId: string, period: PeriodKind, editId: 
     };
   } catch (error) {
     if (error instanceof InventoryError) return error.message;
+    if (error instanceof Error && error.message === "Document storage limit") return "Your plan document storage limit has been reached.";
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") return "The invoice or its payments changed while saving. Try again.";
     return "Could not save the invoice and payment. Your form is still here. Try saving again.";
   }
@@ -190,12 +215,11 @@ export async function saveOpeningCredit(
   period: PeriodKind,
   form: FormData,
 ): Promise<LedgerWrite> {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getCustomerSession({ headers: await headers() });
   if (!session) redirectWithinApp("/");
-  const business = await db.business.findUnique({
-    where: { id: businessId, ownerId: session.user.id },
-  });
-  if (!business || reportingPeriod(month, period).startMonth !== month)
+  const context = await accessFor(businessId, session.user.id);
+  const business = context?.business;
+  if (!permits(context?.access, "gst.opening_credit.edit") || !business || reportingPeriod(month, period).startMonth !== month)
     return "This business or reporting month is unavailable.";
 
   const [igst, cgst, state] = ["igst", "cgst", "state"].map((head) =>

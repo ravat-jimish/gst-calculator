@@ -1,21 +1,17 @@
 "use server";
 
-import { headers } from "next/headers";
+import { masterScope } from "@/features/business-team/master-scope";
+import { permits } from "@/features/business-team/permissions";
 import { Prisma } from "@/generated/prisma/client";
-import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { decimalToHundredths } from "@/lib/gst";
 import { invoiceUnits } from "@/features/invoices/domain/invoice";
-import { cachedItemSelect, type CatalogItem } from "./item-data";
+import { cachedItemSelect, visibleCatalogItem, type CatalogItem } from "./item-data";
 
-async function currentUserId() {
-  const session = await auth.api.getSession({ headers: await headers() });
-  return session?.user.id;
-}
-
-export async function saveItem(id: string | null, form: FormData): Promise<CatalogItem | string> {
-  const userId = await currentUserId();
-  if (!userId) return "Sign in again to save the item.";
+export async function saveItem(id: string | null, form: FormData, businessId?: string): Promise<CatalogItem | string> {
+  const scope = await masterScope(businessId, "inventory.items." + (id ? "edit" : "create"));
+  if (!scope) return "You cannot save items for this business.";
+  const { userId, teamBusinessId, owner, access } = scope;
 
   const name = String(form.get("name") ?? "").trim();
   const description = String(form.get("description") ?? "").trim();
@@ -46,12 +42,22 @@ export async function saveItem(id: string | null, form: FormData): Promise<Catal
     trackInventory: form.get("trackInventory") === "on" };
 
   try {
-    if (id === null) return await db.catalogItem.create({ data: { ...data, userId }, select: cachedItemSelect });
+    if (id === null) return await db.$transaction(async tx => {
+      if (access && ((purchasePricePaise !== null && !permits(access, "inventory.purchase_price.edit")) || (sellingPricePaise !== null && !permits(access, "inventory.selling_price.edit")) || (targetMargin !== null && !permits(access, "inventory.margin.edit")))) return "Your role cannot configure these prices or margins.";
+      const limit = access?.limits.inventory_items;
+      if (limit != null && await tx.catalogItem.count({ where: { userId, OR: [{ teamBusinessId: businessId }, { teamBusinessId: null }] } }) >= limit) return "Your plan item limit has been reached.";
+      return visibleCatalogItem(await tx.catalogItem.create({ data: { ...data, userId, teamBusinessId }, select: cachedItemSelect }), access);
+    }, { isolationLevel: "Serializable" });
     return await db.$transaction(async (tx) => {
-      const item = await tx.catalogItem.findUnique({ where: { id, userId }, select: { unit: true, _count: { select: { stockMovements: true } } } });
+      const item = await tx.catalogItem.findUnique({ where: { id, userId, ...(!owner ? { teamBusinessId } : {}) }, select: { unit: true, purchasePricePaise: true, sellingPricePaise: true, targetMarginBps: true, _count: { select: { stockMovements: true } } } });
       if (!item) return "This item is no longer available.";
       if (item.unit !== unit && item._count.stockMovements) return "The unit cannot change after stock movements have been recorded.";
-      return tx.catalogItem.update({ where: { id, userId }, data, select: cachedItemSelect });
+      if (access) {
+        if (!permits(access, "inventory.purchase_price.edit")) data.purchasePricePaise = item.purchasePricePaise;
+        if (!permits(access, "inventory.selling_price.edit")) data.sellingPricePaise = item.sellingPricePaise;
+        if (!permits(access, "inventory.margin.edit")) data.targetMarginBps = item.targetMarginBps;
+      }
+      return visibleCatalogItem(await tx.catalogItem.update({ where: { id, userId, ...(!owner ? { teamBusinessId } : {}) }, data, select: cachedItemSelect }), access);
     }, { isolationLevel: "Serializable" });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return "This SKU is already in use.";
@@ -60,11 +66,12 @@ export async function saveItem(id: string | null, form: FormData): Promise<Catal
   }
 }
 
-export async function deleteItem(id: string): Promise<string | null> {
-  const userId = await currentUserId();
-  if (!userId) return "Sign in again to delete the item.";
+export async function deleteItem(id: string, businessId?: string): Promise<string | null> {
+  const scope = await masterScope(businessId, "inventory.items.delete");
+  if (!scope) return "You cannot delete items for this business.";
+  const { userId, teamBusinessId, owner } = scope;
   if (typeof id !== "string" || !id) return "This item is no longer available.";
-  const { count } = await db.catalogItem.deleteMany({ where: { id, userId, stockMovements: { none: {} } } });
-  if (!count && await db.catalogItem.findUnique({ where: { id, userId }, select: { id: true } })) return "Items with stock history cannot be deleted.";
+  const { count } = await db.catalogItem.deleteMany({ where: { id, userId, ...(!owner ? { teamBusinessId } : {}), stockMovements: { none: {} } } });
+  if (!count && await db.catalogItem.findUnique({ where: { id, userId, ...(!owner ? { teamBusinessId } : {}) }, select: { id: true } })) return "Items with stock history cannot be deleted.";
   return count ? null : "This item is no longer available.";
 }

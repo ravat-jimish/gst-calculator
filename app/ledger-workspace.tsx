@@ -1,5 +1,6 @@
 "use client";
 
+import { permits, reportPermissions } from "@/features/business-team/permissions";
 import { readWorkspacePath, workspaceActionQuery } from "@/features/workspace/workspace-selection";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { LedgerLink as Link, useBusinessLedger, useLedger } from "./ledger-context";
@@ -54,14 +55,17 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
   const businesses = [...ledger.businesses.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   const business = ledger.businesses.get(invoiceBusinessId || query.business || workspaceSelection?.businessId || "") ?? businesses[0];
   const businessId = business?.id;
+  const access = businessId ? ledger.access[businessId] : undefined;
+  const can = (key: string) => permits(access, key);
+  const blocked = !!access && (view === "dashboard" ? !can("dashboard.view") : view === "invoice" ? invoiceSection === "customers" ? !can("customers.view") : invoiceSection === "suppliers" ? !can("suppliers.view") : !(can("sales.invoice.view") || can("purchase.invoice.view")) : view === "payments" ? !(can("payments.receivable.view") || can("payments.payable.view")) : view === "payment-history" ? !can("payments.history.view") : view === "items" ? !(can("inventory.items.view") || can("inventory.movements.view") || can("barcode.view")) : view === "gst" ? !["overview", "output", "input", "parties", "settlement", "review", "reconciliation", "filing.gstr1", "filing.hsn", "filing.purchase_register", "filing.gstr3b", "filing.gstr9"].some(key => can("gst." + key + ".view")) : view === "reports" ? !Object.keys(reportPermissions).some(key => can(reportPermissions[key] + ".view")) && !can("reports.generator.view") : view === "sales" ? !can("sales.invoice.view") : view === "purchases" ? !can("purchase.invoice.view") : settingsSection === "invoices" ? !can("invoice.settings.view") : false);
   const preferredGstPeriod = businessId ? ledger.invoicePreferences[businessId]?.gstReportingPeriod : undefined;
-  const needsLedger = view !== "settings" && !(view === "invoice" && invoiceSection && invoiceSection !== "create");
+  const needsLedger = !blocked && view !== "settings" && (access?.owner === false || !(view === "invoice" && invoiceSection && invoiceSection !== "create"));
   const businessLedger = useBusinessLedger(needsLedger && workspaceSelection ? businessId : undefined);
   const businessReceipts = businessId ? ledger.receipts.get(businessId) : undefined;
   const needsReceivables = paymentsView || view === "dashboard" || view === "reports";
-  const receivables = useMemo(() => buildReceivables(needsReceivables ? invoiceRecords : [],
+  const receivables = useMemo(() => buildReceivables(needsReceivables ? invoiceRecords.filter(record => !paymentsView || !access || view === "payment-history" || permits(access, record.draft.type === "SALE" ? "payments.receivable.view" : "payments.payable.view")) : [],
     needsReceivables ? businessReceipts?.values() ?? [] : [], businessId),
-    [needsReceivables, invoiceRecords, businessReceipts, businessId]);
+    [needsReceivables, invoiceRecords, businessReceipts, businessId, paymentsView, access, view]);
   const activityEntries = businessId ? ledger.entries.get(businessId) : undefined;
   const invoiceRows = useMemo(() => view === "reports" ? invoiceActivity(receivables, invoiceRecords, activityEntries) : [],
     [view, receivables, invoiceRecords, activityEntries]);
@@ -78,7 +82,7 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
     ? canonicalPath + (actionQuery ? "?" + actionQuery : "") : null;
   useEffect(() => {
     if (!workspaceSelection) return;
-    const selectedBusiness = invoiceBusinessId ? workspaceSelection.businessId : businessId;
+    const selectedBusiness = businessId;
     const enteringGst = view === "gst" && lastGstBusiness.current !== businessId;
     lastGstBusiness.current = view === "gst" ? businessId : undefined;
     const selectedPeriod = enteringGst && !query.period ? preferredGstPeriod ?? period : period;
@@ -159,6 +163,7 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
     <Shell userName={userName} businesses={businesses} business={business} view={view} month={month} period={period} settingsSection={settingsSection} invoiceSection={invoiceSection}
       onInvoiceList={() => setInvoiceListRevision((revision) => revision + 1)} />
     <main className={view === "gst" ? "container dashboard gst-summary" : view === "reports" ? "container dashboard reports-workspace" : "container dashboard"} id="main-content">
+      {ledger.suspendedBusinessCount > 0 && <p className="gstr2b-notice" role="status">{ledger.suspendedBusinessCount === 1 ? "One business is suspended." : `${ledger.suspendedBusinessCount} businesses are suspended.`} Contact LekhaVahi support to restore access.</p>}
       {view !== "settings" && view !== "invoice" && view !== "items" && !paymentsView && <header className={view === "dashboard" || financialView ? "workspace-header dashboard-heading" : "workspace-header"}>
         {view !== "dashboard" && !financialView && <IndianRupee className="workspace-header-watermark" strokeWidth={1} aria-hidden="true" />}
         <div className="workspace-header-identity">
@@ -177,7 +182,7 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
         </div>
       </header>}
 
-      {!workspaceSelection || businessLedger.status === "loading" ? <WorkspaceLoader />
+      {blocked ? <section className="panel stack"><h2>Access unavailable</h2><p>Your business role or plan does not include this section.</p><Link href="/settings/team">Business team</Link></section> : !workspaceSelection || businessLedger.status === "loading" ? <WorkspaceLoader />
         : businessLedger.status === "error" ? <section className="panel stack">
           <p role="alert">Could not load this business’s ledger.</p>
           <div><button type="button" onClick={businessLedger.retry}>Retry</button></div>
@@ -186,7 +191,7 @@ export function LedgerWorkspace({ userName, phoneSandbox, invoiceBusinessId }: {
         history={view === "payment-history"} navigationHref={viewUrl(view === "payments" ? "payment-history" : "payments", business?.id, month, undefined, period)} />
         : view === "invoice" && (invoiceSection === "customers" || invoiceSection === "suppliers")
           ? <TradingDirectory key={invoiceSection} kind={invoiceSection === "suppliers" ? "SUPPLIER" : "CUSTOMER"} />
-        : view === "invoice" ? <InvoiceBuilder key={`${business?.id ?? "new"}:${invoiceSection ?? ""}:${invoiceListRevision}:${query.startInvoice ?? ""}:${query.invoiceType ?? ""}:${query.edit ?? ""}:${query.drafts ?? ""}`} businesses={businesses} activeBusinessId={business?.id} records={invoiceRecords}
+        : view === "invoice" ? <InvoiceBuilder key={`${business?.id ?? "new"}:${invoiceSection ?? ""}:${invoiceListRevision}:${query.startInvoice ?? ""}:${query.invoiceType ?? ""}:${query.edit ?? ""}:${query.drafts ?? ""}`} businesses={access?.owner === false && business ? [business] : businesses} activeBusinessId={business?.id} records={invoiceRecords}
         startInvoice={invoiceDestination} initialEditing={query.edit === "1" || (!route && !!invoiceDestination && invoiceDestination !== "new")} initialDraftsOnly={query.drafts === "1"} initialType={query.invoiceType === "PURCHASE" ? "PURCHASE" : "SALE"} period={period}
         preferences={ledger.invoicePreferences}
         onPreferencesChange={(id, preferences) => ledger.commit({ kind: "invoice-preferences", businessId: id, value: preferences })}

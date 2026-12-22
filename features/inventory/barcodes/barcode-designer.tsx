@@ -9,6 +9,8 @@ import { useId, useMemo, useRef, useState } from "react";
 import { barcodeEncoding, barcodeFormats, type BarcodeFormat } from "./barcode-encoding";
 import { BarcodeCanvas, type LabelObject } from "./barcode-canvas";
 import { saveItemBarcode } from "./barcode-actions";
+import { authorizeExport } from "@/features/business-team/export-actions";
+import { permits } from "@/features/business-team/permissions";
 import { useLedger } from "@/app/ledger-context";
 import { useToast } from "@/app/toast";
 
@@ -17,15 +19,15 @@ const title: LabelObject = { ...barcode, id: "title", kind: "text", text: "Item 
 const initialPrint = { width: 50, height: 30, paperWidth: 210, paperHeight: 297, margin: 5, gap: 2, copies: 1 };
 const formats = { CODE128: "Code 128 (internal)", EAN13: "EAN-13", UPC: "UPC-A" };
 
-function NumberField({ label, value, onChange, min = 0, max = 500, step = 0.1 }: {
-  label: string; value: number; onChange: (value: number) => void; min?: number; max?: number; step?: number;
+function NumberField({ label, value, onChange, min = 0, max = 500, step = 0.1, disabled = false }: {
+  label: string; value: number; onChange: (value: number) => void; min?: number; max?: number; step?: number; disabled?: boolean;
 }) {
-  return <label>{label}<input type="number" min={min} max={max} step={step} value={Number.isNaN(value) ? "" : value}
+  return <label>{label}<input type="number" disabled={disabled} min={min} max={max} step={step} value={Number.isNaN(value) ? "" : value}
     onChange={(event) => onChange(event.target.valueAsNumber)} /></label>;
 }
 
 export function BarcodeDesigner({ businessName }: { businessName: string }) {
-  const { items, commit } = useLedger();
+  const { items, commit, workspaceSelection, access } = useLedger();
   const toast = useToast();
   const [query, setQuery] = useState("");
   const [itemSearchOpen, setItemSearchOpen] = useState(false);
@@ -36,6 +38,9 @@ export function BarcodeDesigner({ businessName }: { businessName: string }) {
   const [format, setFormat] = useState<BarcodeFormat>("CODE128");
   const [objects, setObjects] = useState([title, barcode]);
   const [selectedId, setSelectedId] = useState(barcode.id);
+  const businessId = workspaceSelection?.businessId;
+  const businessAccess = businessId ? access[businessId] : undefined;
+  const can = (action: string) => !businessAccess || permits(businessAccess, "barcode." + action);
   const [print, setPrint] = useState(initialPrint);
   const [pending, setPending] = useState<"save" | "print">();
   const [showCode, setShowCode] = useState(true);
@@ -102,11 +107,12 @@ export function BarcodeDesigner({ businessName }: { businessName: string }) {
   }
 
   function updateObject(id: string, change: Partial<LabelObject>) {
+    if (!can("design")) return;
     setObjects((current) => current.map((object) => object.id === id ? { ...object, ...change } : object));
   }
 
   function addObject(kind: "text" | "border", text = "Label text") {
-    if (objects.length >= 20) return;
+    if (objects.length >= 20 || !can("design")) return;
     const id = crypto.randomUUID();
     setObjects((current) => [...current, { ...title, id, kind, text, width: Math.max(1, Math.min(30, width - 4)),
       height: kind === "border" ? Math.max(1, Math.min(20, height - 4)) : 5 }]);
@@ -114,10 +120,10 @@ export function BarcodeDesigner({ businessName }: { businessName: string }) {
   }
 
   async function save() {
-    if (!itemId || !encoding || pending) return;
+    if (!itemId || !encoding || pending || !can("save")) return;
     setPending("save");
     try {
-      const result = await saveItemBarcode(itemId, normalizedCode, format);
+      const result = await saveItemBarcode(itemId, normalizedCode, format, workspaceSelection?.businessId);
       if (typeof result === "string") return toast(result, "error");
       commit({ kind: "item", value: result });
       setCode(result.barcode ?? "");
@@ -132,6 +138,11 @@ export function BarcodeDesigner({ businessName }: { businessName: string }) {
   async function download() {
     if (issue || !canvas.current || pending) return;
     setPending("print");
+    if (!businessId) { toast("Select a business first.", "error"); setPending(undefined); return; }
+    {
+      const error = await authorizeExport(businessId, "barcode.download", copies).catch(() => "Could not authorize the export. Try again.");
+      if (error) { toast(error, "error"); setPending(undefined); return; }
+    }
     const artwork = canvas.current.cloneNode(true) as SVGSVGElement;
     const resolution = Math.min(12, 3200 / Math.max(width, height));
     artwork.setAttribute("width", String(Math.ceil(width * resolution)));
@@ -237,22 +248,22 @@ export function BarcodeDesigner({ businessName }: { businessName: string }) {
             {!suggestedItems.length && <p className="muted" role="status">{items.size ? "No matching items." : "No items in inventory yet."}</p>}
           </div>
         </div>
-        <label>Format<select value={format} disabled={!!pending} onChange={(event) => setFormat(event.target.value as BarcodeFormat)}>
+        <label>Format<select value={format} disabled={!!pending || !can("edit")} onChange={(event) => setFormat(event.target.value as BarcodeFormat)}>
           {barcodeFormats.map((value) => <option key={value} value={value}>{formats[value]}</option>)}
         </select></label>
         <div>
           <label htmlFor="barcode-value">Barcode</label>
           <div className="barcode-entry-row">
-            <input id="barcode-value" value={code} maxLength={48} disabled={!!pending} onChange={(event) => setCode(event.target.value)} inputMode={expectedDigits ? "numeric" : "text"}
+            <input id="barcode-value" value={code} maxLength={48} disabled={!!pending || !can("edit")} onChange={(event) => setCode(event.target.value)} inputMode={expectedDigits ? "numeric" : "text"}
               aria-invalid={!!barcodeError} aria-describedby={barcodeError ? "barcode-input-error" : undefined} />
-            {format === "CODE128" && <button type="button" className="secondary" disabled={!!pending} onClick={() => {
+            {format === "CODE128" && <button type="button" className="secondary" disabled={!!pending || !can("generate")} onClick={() => {
               setCode("I-" + crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase());
             }}>Generate</button>}
           </div>
         </div>
       </div>
       <div className="builder-party-actions">
-        <button type="button" disabled={!itemId || !encoding || !!pending} onClick={() => void save()}>{pending === "save" ? "Saving…" : "Save barcode"}</button>
+        <button type="button" disabled={!itemId || !encoding || !!pending || !can("save")} onClick={() => void save()}>{pending === "save" ? "Saving…" : "Save barcode"}</button>
       </div>
       {barcodeError && <p id="barcode-input-error" className="error barcode-feedback" role="status">{barcodeError}</p>}
       {format !== "CODE128" && !barcodeError && !code.trim() && <p className="muted">Use all {expectedDigits} digits printed on the product.</p>}
@@ -264,11 +275,11 @@ export function BarcodeDesigner({ businessName }: { businessName: string }) {
         <div className="barcode-segmented" role="group" aria-label="Preview mode">
           <button type="button" className="secondary" aria-pressed={preview === "single"}
             onClick={() => setPreview("single")}>Single label</button>
-          <button type="button" className="secondary" aria-pressed={preview === "sheet"}
+          <button type="button" className="secondary" aria-pressed={preview === "sheet"} disabled={!can("preview")}
             onClick={() => setPreview("sheet")}>Print preview</button>
         </div>
         <button type="button" className="icon-button secondary"
-          aria-pressed={paintOpen && preview === "single"} aria-label="Paint tools" title="Paint tools"
+          aria-pressed={can("design") && paintOpen && preview === "single"} disabled={!can("design")} aria-label="Paint tools" title="Paint tools"
           onClick={() => { setPreview("single"); setPaintOpen(preview === "sheet" || !paintOpen); }}><Paintbrush aria-hidden /></button>
       </div>
       {paintOpen && preview === "single" && <div className="builder-party-actions barcode-paint-tools">
@@ -283,7 +294,7 @@ export function BarcodeDesigner({ businessName }: { businessName: string }) {
         {preview === "single" && <div className="barcode-preview barcode-label-stage">
           {width >= 5 && height >= 5 && width <= 500 && height <= 500 &&
             <BarcodeCanvas width={width} height={height} objects={objects} encoding={encoding} code={normalizedCode}
-              selectedId={selectedId} showCode={showCode} onSelect={setSelectedId} onChange={updateObject} />}
+              selectedId={selectedId} showCode={showCode} editable={can("design")} onSelect={setSelectedId} onChange={updateObject} />}
         </div>}
         {preview === "sheet" && <div className="stack barcode-print-preview">
           <div className="barcode-preview barcode-paper-stage">
@@ -305,7 +316,7 @@ export function BarcodeDesigner({ businessName }: { businessName: string }) {
             <button type="button" className="secondary" disabled={page + 1 >= pageCount} onClick={() => setPreviewPage(page + 1)}>Next</button>
           </div>}
         </div>}
-        {preview === "single" && <div className="stack barcode-object-controls">
+        {preview === "single" && can("design") && <div className="stack barcode-object-controls">
           <label>Selected object<select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
             <option value="">Select an object</option>
             {objects.map((object, index) => <option value={object.id} key={object.id}>
@@ -336,17 +347,17 @@ export function BarcodeDesigner({ businessName }: { businessName: string }) {
     <section className="panel stack barcode-print-panel">
       <h2>Print settings</h2>
       <div className="barcode-segmented" role="group" aria-label="Paper size">
-        <button type="button" className="secondary" aria-pressed={paperPreset === "a4"}
+        <button type="button" className="secondary" aria-pressed={paperPreset === "a4"} disabled={!can("print_settings.edit")}
           onClick={() => { setPaperPreset("a4"); setPreviewPage(0); setPrint({ ...print, paperWidth: 210, paperHeight: 297, margin: 5 }); }}>A4</button>
-        <button type="button" className="secondary" aria-pressed={paperPreset === "letter"}
+        <button type="button" className="secondary" aria-pressed={paperPreset === "letter"} disabled={!can("print_settings.edit")}
           onClick={() => { setPaperPreset("letter"); setPreviewPage(0); setPrint({ ...print, paperWidth: 215.9, paperHeight: 279.4, margin: 5 }); }}>Letter</button>
-        <button type="button" className="secondary" aria-pressed={paperPreset === "single"}
+        <button type="button" className="secondary" aria-pressed={paperPreset === "single"} disabled={!can("print_settings.edit")}
           onClick={() => { setPaperPreset("single"); setPreviewPage(0); setPrint({ ...print, paperWidth: width, paperHeight: height, margin: 0, gap: 0 }); }}>One label per page</button>
       </div>
       <div className="barcode-fields">
         {([["width", "Label width (mm)"], ["height", "Label height (mm)"], ["paperWidth", "Paper width (mm)"], ["paperHeight", "Paper height (mm)"],
           ["margin", "Page margin (mm)"], ["gap", "Label gap (mm)"], ["copies", "Copies"]] as const).map(([key, label]) =>
-          <NumberField key={key} label={label} value={print[key]} min={key === "copies" ? 1 : key === "margin" || key === "gap" ? 0 : 5}
+          <NumberField key={key} label={label} value={print[key]} disabled={!can("print_settings.edit")} min={key === "copies" ? 1 : key === "margin" || key === "gap" ? 0 : 5}
             step={key === "copies" ? 1 : 0.1} onChange={(value) => {
               setPreviewPage(0);
               const single = paperPreset === "single";
@@ -357,7 +368,7 @@ export function BarcodeDesigner({ businessName }: { businessName: string }) {
       </div>
       {capacity > 0 && <p className="muted barcode-print-note">{validCopies ? `${pageCount} ${pageCount === 1 ? "page" : "pages"}. ` : ""}Print at 100% scale.</p>}
       {issue && <p className="muted barcode-feedback" role="status">{issue}</p>}
-      <div className="barcode-print-actions"><button type="button" className="button-with-icon" disabled={!!issue || !!pending} onClick={() => void download()}>
+      <div className="barcode-print-actions"><button type="button" className="button-with-icon" disabled={!!issue || !!pending || (!!businessAccess && !permits(businessAccess, "barcode.download"))} onClick={() => void download()}>
         <Download aria-hidden /> {pending === "print" ? "Preparing PDF…" : "Download PDF"}
       </button></div>
     </section>

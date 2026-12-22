@@ -1,5 +1,6 @@
 "use client";
 
+import { permits } from "@/features/business-team/permissions";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { deleteTradingParty, saveTradingParty, type DirectoryParty, type TradingPartyKind } from "./trading-party-actions";
@@ -13,7 +14,9 @@ type DirectoryDialog = { mode: "add" } | { mode: "edit" | "delete"; contact: Dir
 export function TradingDirectory({ kind }: { kind: TradingPartyKind }) {
   const label = kind === "SUPPLIER" ? "Supplier" : "Customer";
   const plural = `${label.toLowerCase()}s`;
-  const { contacts: directories, commit } = useLedger();
+  const { contacts: directories, commit, access, workspaceSelection } = useLedger();
+  const scope = workspaceSelection?.businessId ? access[workspaceSelection.businessId] : undefined;
+  const can = (action: string) => !scope || permits(scope, plural + "." + action);
   const contacts = directories[kind];
   const [dialog, setDialog] = useState<DirectoryDialog>();
   const [search, setSearch] = useState("");
@@ -28,10 +31,10 @@ export function TradingDirectory({ kind }: { kind: TradingPartyKind }) {
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const contactActions = (contact: DirectoryParty) => <div className="invoice-list-actions directory-row-actions">
-    <button type="button" className="icon-button" aria-label={`Edit ${contact.name}`} title={`Edit ${label.toLowerCase()}`}
-      onClick={() => setDialog({ mode: "edit", contact })}><Pencil aria-hidden /></button>
-    <button type="button" className="icon-button directory-delete" aria-label={`Delete ${contact.name}`} title={`Delete ${label.toLowerCase()}`}
-      onClick={() => setDialog({ mode: "delete", contact })}><Trash2 aria-hidden /></button>
+    {can("edit") && <button type="button" className="icon-button" aria-label={`Edit ${contact.name}`} title={`Edit ${label.toLowerCase()}`}
+      onClick={() => setDialog({ mode: "edit", contact })}><Pencil aria-hidden /></button>}
+    {can("delete") && <button type="button" className="icon-button directory-delete" aria-label={`Delete ${contact.name}`} title={`Delete ${label.toLowerCase()}`}
+      onClick={() => setDialog({ mode: "delete", contact })}><Trash2 aria-hidden /></button>}
   </div>;
 
   return <>
@@ -40,9 +43,9 @@ export function TradingDirectory({ kind }: { kind: TradingPartyKind }) {
       <div className="invoice-index-tools directory-tools">
         <ListSearch label={`Search ${plural}`} placeholder="Name, GSTIN, or address" value={search} onChange={setSearch} />
         <ListFilterToggle id="directory-filter-panel" open={filtersOpen} label={`${label} filters`} onToggle={() => setFiltersOpen(!filtersOpen)} />
-        <button type="button" className="button-with-icon" onClick={() => setDialog({ mode: "add" })}>
+        {can("create") && <button type="button" className="button-with-icon" onClick={() => setDialog({ mode: "add" })}>
           <Plus aria-hidden /> Add {label.toLowerCase()}
-        </button>
+        </button>}
       </div>
     </header>
     <ListFilterSummary label={`Current ${label.toLowerCase()} filters`} onReset={() => { setSearch(""); setRegistration(""); }}>
@@ -101,6 +104,7 @@ function DirectoryEditor({ kind, label, dialog, onClose, onSave, onDelete }: {
   onSave: (contact: DirectoryParty) => void;
   onDelete: (contactId: string) => void;
 }) {
+  const { workspaceSelection } = useLedger();
   const modal = useRef<HTMLDialogElement>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -119,11 +123,11 @@ function DirectoryEditor({ kind, label, dialog, onClose, onSave, onDelete }: {
     setPending(true);
     try {
       if (dialog.mode === "delete") {
-        const result = await deleteTradingParty(kind, dialog.contact.id);
+        const result = await deleteTradingParty(kind, dialog.contact.id, workspaceSelection?.businessId);
         if (result) return setError(result);
         onDelete(dialog.contact.id);
       } else {
-        const result = await saveTradingParty(kind, contact?.id ?? null, new FormData(event.currentTarget));
+        const result = await saveTradingParty(kind, contact?.id ?? null, new FormData(event.currentTarget), workspaceSelection?.businessId);
         if (typeof result === "string") return setError(result);
         onSave(result);
       }

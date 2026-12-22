@@ -1,8 +1,10 @@
+import { accessFor, permits, invoicePermission } from "@/features/business-team/access";
+import type { InvoiceDraft } from "@/features/invoices/domain/invoice";
 import type { Metadata } from "next";
 import { cache, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { getCustomerSession } from "@/lib/customer-session";
 import { db } from "@/lib/db";
 import { readInvoicePreferences } from "@/features/invoices/configuration/invoice-preferences";
 import { cachedBusinessSelect, cachedPartySelect } from "@/lib/ledger-data";
@@ -15,7 +17,7 @@ import { AuthFrame } from "@/app/auth-frame";
 import { homeTitle, homeDescription, privateMetadata, publicMetadata } from "@/lib/seo";
 import { matchWorkspacePath, workspaceTitle } from "@/lib/views";
 
-const getSession = cache(async () => auth.api.getSession({ headers: await headers() }));
+const getSession = cache(async () => getCustomerSession({ headers: await headers() }));
 
 export type WorkspacePageProps = {
   searchParams: Promise<{ business?: string; month?: string; period?: string; saved?: string; view?: string; section?: string; invoiceSection?: string; details?: string; edit?: string;
@@ -42,10 +44,10 @@ export async function WorkspaceEntry({ searchParams, signedInPath, invoiceId, em
   </AuthFrame>;
 
   const invoice = invoiceId ? await db.builtInvoice.findFirst({
-    where: { id: invoiceId, business: { ownerId: session.user.id } },
-    select: { businessId: true },
+    where: { id: invoiceId },
+    select: { businessId: true, document: true },
   }) : undefined;
-  if (invoiceId && !invoice) notFound();
+  if (invoiceId && (!invoice || !permits((await accessFor(invoice.businessId, session.user.id))?.access, invoicePermission((invoice.document as InvoiceDraft).type, "view")))) notFound();
   return <LedgerWorkspace userName={session.user.name} phoneSandbox={phoneSandboxEnabled()} invoiceBusinessId={invoice?.businessId} />;
 }
 
@@ -65,16 +67,21 @@ export async function WorkspaceLayout({ children }: { children: ReactNode }) {
     db.account.findFirst({
       where: { userId: ownerId, providerId: "credential", password: { not: null } }, select: { id: true },
     }),
-    db.business.findMany({ where: { ownerId }, select: { ...cachedBusinessSelect, invoicePreferences: true } }),
+    db.business.findMany({ where: { OR: [{ ownerId }, { members: { some: { userId: ownerId, status: "ACTIVE" } }, owner: { suspendedAt: null } }] }, select: { ...cachedBusinessSelect, invoicePreferences: true, suspendedAt: true } }),
     db.catalogItem.findMany({ where: { userId: ownerId }, select: cachedItemSelect }),
     db.tradingParty.findMany({ where: { userId: ownerId }, select: { ...cachedPartySelect, kind: true } }),
   ]);
   if (!profile) return null;
 
-  return <LedgerProvider key={ownerId} snapshot={{
+  const contexts = await Promise.all(businesses.filter(business => !business.suspendedAt).map(async row => ({ row, context: await accessFor(row.id, ownerId) })));
+  const activeBusinesses = contexts.filter(({ context }) => context).map(({ row }) => row);
+  const access = Object.fromEntries(contexts.flatMap(({ row, context }) => context ? [[row.id, context.access]] : []));
+  const suspendedBusinessCount = businesses.length - activeBusinesses.length;
+  return <LedgerProvider key={`${ownerId}:${suspendedBusinessCount}:${JSON.stringify(access)}`} snapshot={{
     owner: { ...profile, hasPassword: !!credential }, expiresAt: new Date(session.session.expiresAt).getTime(),
-    businesses: businesses.map(({ invoicePreferences: _, ...business }) => business),
-    invoicePreferences: Object.fromEntries(businesses.map(({ id, invoicePreferences }) => [id, readInvoicePreferences(invoicePreferences)])),
+    businesses: activeBusinesses.map(({ invoicePreferences: _, suspendedAt: __, ...business }) => business),
+    suspendedBusinessCount, access,
+    invoicePreferences: Object.fromEntries(activeBusinesses.map(({ id, invoicePreferences }) => [id, readInvoicePreferences(access[id].owner || permits(access[id], "invoice.settings.view") || ["SALE", "PURCHASE"].some(type => ["view", "create", "edit", "draft.save"].some(action => permits(access[id], invoicePermission(type, action)))) ? invoicePreferences : null)])),
     items, contacts,
   }}>
     {children}

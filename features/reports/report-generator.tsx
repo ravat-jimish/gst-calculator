@@ -1,5 +1,7 @@
 "use client";
 
+import { useLedger } from "@/app/ledger-context";
+import { permits } from "@/features/business-team/permissions";
 import { useRef, useState, type ReactNode } from "react";
 import { downloadReportCsv } from "./csv-export";
 import { ReportExportContext } from "./report-actions";
@@ -11,6 +13,9 @@ export function ReportGenerator<Key extends string>({ options, render, businessN
   render: (key: Key) => ReactNode;
   businessName: string;
 }) {
+  const ledger = useLedger();
+  const access = ledger.workspaceSelection?.businessId ? ledger.access[ledger.workspaceSelection.businessId] : undefined;
+  const mayGenerate = permits(access, "reports.generator.generate");
   const [selected, setSelected] = useState<Key | "">("");
   const [active, setActive] = useState<Key | "">("");
   const [revision, setRevision] = useState(0);
@@ -48,7 +53,7 @@ export function ReportGenerator<Key extends string>({ options, render, businessN
   return <>
     <form className="panel stack financial-controls report-generator" onSubmit={(event) => {
       event.preventDefault();
-      if (!selected) return;
+      if (!selected || !mayGenerate) return;
       setFeedback("");
       setActive(selected);
       setRevision((value) => value + 1);
@@ -61,10 +66,10 @@ export function ReportGenerator<Key extends string>({ options, render, businessN
             {group.reports.map(({ key, title }) => <option key={key} value={key}>{title}</option>)}
           </optgroup>)}
         </select></label>
-        <button type="submit" disabled={!selected}>Generate preview</button>
+        <button type="submit" disabled={!selected || !mayGenerate}>Generate preview</button>
       </div>
     </form>
-    {active && <div ref={preview} data-report-generator-preview key={revision}>
+    {mayGenerate && active && <div ref={preview} data-report-generator-preview key={revision}>
       {feedback && <p role="status" className="financial-controls">{feedback}</p>}
       <ReportExportContext.Provider value={download}>{render(active)}</ReportExportContext.Provider>
     </div>}

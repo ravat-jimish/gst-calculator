@@ -1,5 +1,7 @@
 "use client";
 
+import { permits, invoicePermission } from "@/features/business-team/permissions";
+import { useLedger } from "@/app/ledger-context";
 import { ArrowDownLeft, ArrowUpRight, ChevronDown, Pencil } from "lucide-react";
 import { LedgerLink as Link } from "@/app/ledger-context";
 import { useToast } from "@/app/toast";
@@ -21,6 +23,9 @@ export function EntryList({ title, entries, period, reportsHref, className, edit
   editHref?: (entry: LedgerEntry) => string | undefined;
 }) {
   const showToast = useToast();
+  const ledger = useLedger();
+  const access = ledger.workspaceSelection?.businessId ? ledger.access[ledger.workspaceSelection.businessId] : undefined;
+  const can = (type: string, action: string) => !access || permits(access, invoicePermission(type, action));
   return <section className={className ? `panel ${className}` : "panel"}>
     <div className="section-heading">
       <h2>{title}</h2>
@@ -32,7 +37,7 @@ export function EntryList({ title, entries, period, reportsHref, className, edit
       {entries.map((entry) => {
         const isSale = entry.type === "SALE";
         const Icon = isSale ? ArrowUpRight : ArrowDownLeft;
-        const edit = editHref?.(entry);
+        const edit = can(entry.type, "edit") ? editHref?.(entry) : undefined;
         return <li key={entry.id}>
           <details>
             <summary>
@@ -49,7 +54,7 @@ export function EntryList({ title, entries, period, reportsHref, className, edit
               <div><dt>Taxable value</dt><dd>{rupees(entry.taxablePaise)}</dd></div>
               <div><dt>GST rate</dt><dd>{entry.invoiceRecordId === entry.id ? "Per line item" : `${entry.rateBps / 100}%`}</dd></div>
               {!isSale && <div><dt>ITC eligible</dt><dd>{entry.claimCredit ? "Yes" : "No"}</dd></div>}
-              {entry.hasInvoicePdf && <div><dt>Attachment</dt><dd>
+              {entry.hasInvoicePdf && can(entry.type, "attachment.download") && <div><dt>Attachment</dt><dd>
                 <a className="text-link" href={appPath(`/api/invoice-files/${entry.id}`)}
                   onClick={() => showToast("Invoice download requested.", "info")}>Download PDF</a>
               </dd></div>}

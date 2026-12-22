@@ -29,7 +29,7 @@ export function invoiceSectionUrl(section: InvoiceSection, business?: string, mo
   return workspacePath("invoice", undefined, section) ?? "/invoices";
 }
 
-export const settingsLabels = { profile: "Profile", business: "Business", security: "Security", invoices: "Configure Invoice" };
+export const settingsLabels = { profile: "Profile", business: "Business", security: "Security", invoices: "Configure Invoice", team: "Business team" };
 export type SettingsSection = keyof typeof settingsLabels;
 
 type WorkspaceRoute = { view: View; section?: SettingsSection; invoiceSection?: InvoiceSection; startInvoice?: string; invoiceType?: string; edit?: string; drafts?: string; recordPayment?: string; openOnly?: string; details?: string; security?: string };
@@ -58,6 +58,7 @@ const workspaceRoutes: Readonly<Record<string, WorkspaceRoute>> = {
   "/customers": { view: "invoice", invoiceSection: "customers" },
   "/suppliers": { view: "invoice", invoiceSection: "suppliers" },
   "/settings": { view: "settings", section: "profile" },
+  "/settings/team": { view: "settings", section: "team" },
   "/settings/business": { view: "settings", section: "business" },
   "/settings/security": { view: "settings", section: "security" },
   [invoiceSettingsPath]: { view: "settings", section: "invoices" },

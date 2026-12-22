@@ -16,3 +16,52 @@ Set `DATABASE_URL` in Vercel for each environment you deploy to. Use separate
 databases for Production and Preview so preview builds do not migrate production.
 The connection must allow schema changes. The ordinary local `npm run build`
 only generates Prisma Client and builds the application.
+
+## Platform administrator setup
+
+The administrator portal is available at `/projects/gstledger/admin/login`.
+Configure `ADMIN_AUTH_SECRET` independently of `BETTER_AUTH_SECRET` in each
+local or deployed environment (generate at least 32 random bytes). Apply the
+Prisma migrations, then run the initial account provisioning command in an
+interactive terminal with the intended database configured:
+
+```sh
+npm run db:migrate
+npm run db:generate
+npm run admin:create
+```
+
+Enter the administrator's name, controlled email address and password when
+prompted. On first login, configure a time-based authenticator and save the
+recovery codes. Further administrators can be created from the Administrators
+page by an authenticated platform administrator. Administrator password reset
+uses the existing Resend email configuration. Admin authentication has its own
+session cookies, credential records and rate-limit table.
+
+### Platform access management
+
+The original `admin` role is the protected Super Admin. Administrator, Support
+and Finance start with their previous permissions. Super Admins can create and
+edit roles under Roles & permissions, edit capability labels and descriptions
+under Permission master, and assign roles to administrators. Grants are stored
+in PostgreSQL and checked again for every protected request. Platform security
+permissions remain exclusive to Super Admin. Status and permission changes
+record audit events; customer suspension invalidates customer sessions, while
+business suspension restricts that registration and preserves its records.
+
+### Business catalogue and plan configuration
+
+The admin portal's Business catalogue contains business features and action
+identifiers, plus quota definitions. Subscription plans are reusable templates
+with INR prices, billing intervals, grants and explicit quota values. A blank
+quota means unlimited; zero means zero allowance. Starter and Professional
+are initial inactive examples pending pricing decisions.
+
+On a business's Manage plan page, assign a template, then save optional
+business-specific permission and quota overrides. Create custom plan starts
+with the business's effective configuration and creates and assigns a new
+active template in one transaction. Template changes update the
+materialized business configurations in a transaction, preserving the stored
+overrides. Applying a template again resets overrides. Existing businesses
+remain unassigned until an administrator chooses a plan. Usage counters and
+entitlement enforcement are reserved for the customer-side billing phase.

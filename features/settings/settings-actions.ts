@@ -1,8 +1,10 @@
 "use server";
 
+import { accessFor, permits } from "@/features/business-team/access";
+import { readLimitValues } from "@/features/admin/billing/configuration";
 import { headers } from "next/headers";
 import { Prisma } from "@/generated/prisma/client";
-import { auth } from "@/lib/auth";
+import { getCustomerSession } from "@/lib/customer-session";
 import { businessConstitutions, businessDetailsUrl } from "@/lib/business";
 import { db } from "@/lib/db";
 import { cachedBusinessSelect, type LedgerWrite } from "@/lib/ledger-data";
@@ -10,7 +12,7 @@ import type { PeriodKind } from "@/lib/period";
 import { viewUrl } from "@/lib/views";
 
 export async function updateProfile(form: FormData): Promise<LedgerWrite> {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getCustomerSession({ headers: await headers() });
   if (!session) return "Sign in again to update your profile.";
 
   const name = String(form.get("name") ?? "").trim();
@@ -35,7 +37,7 @@ export async function saveBusiness(
   context: { month: string; period: PeriodKind; activeBusinessId: string; fromSettings: boolean; editingId?: string },
   form: FormData,
 ): Promise<LedgerWrite> {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getCustomerSession({ headers: await headers() });
   if (!session) return "Your session has expired. Sign in again to save this business.";
   const name = String(form.get("name") ?? "").trim();
   const gstin = String(form.get("gstin") ?? "")
@@ -57,12 +59,17 @@ export async function saveBusiness(
   const data = { name, gstin, ownerName: ownerName || null, address: address || null, constitution: constitution || null };
   let business;
   try {
-    business = context.editingId
-      ? await db.business.update({
-        where: { id: context.editingId, ownerId: session.user.id },
-        data, select: cachedBusinessSelect,
-      })
-      : await db.business.create({ data: { ...data, ownerId: session.user.id }, select: cachedBusinessSelect });
+    business = await db.$transaction(async tx => {
+      if (context.editingId) {
+        const scope = await accessFor(context.editingId, session.user.id, tx);
+        if (!scope || !permits(scope.access, "business.edit")) return null;
+        return tx.business.update({ where: { id: context.editingId, suspendedAt: null }, data, select: cachedBusinessSelect });
+      }
+      const owned = await tx.business.findMany({ where: { ownerId: session.user.id }, select: { entitlement: true } });
+      if (owned.some(row => row.entitlement && (!row.entitlement.permissionKeys.includes("business.create") || (readLimitValues(row.entitlement.limits).businesses != null && owned.length >= readLimitValues(row.entitlement.limits).businesses!)))) return null;
+      return tx.business.create({ data: { ...data, ownerId: session.user.id }, select: cachedBusinessSelect });
+    }, { isolationLevel: "Serializable" });
+    if (!business) return "Your role or subscription plan does not allow this business change.";
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError) {
       if (error.code === "P2002") return "That GSTIN is already registered on your account.";

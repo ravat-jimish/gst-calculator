@@ -1,0 +1,129 @@
+"use server";
+
+import { headers } from "next/headers";
+import { getCustomerSession } from "@/lib/customer-session";
+import { db } from "@/lib/db";
+import { accessFor, permits } from "./access";
+import type { Prisma } from "@/generated/prisma/client";
+
+export async function loadTeam(businessId: string) {
+  const session = await getCustomerSession({ headers: await headers() });
+  if (!session) return null;
+  const context = await accessFor(businessId, session.user.id);
+  if (!context) return null;
+  const { access, business } = context;
+  const [roles, members, features, audit, owner] = await Promise.all([
+    permits(access, "business.roles.view") || permits(access, "business.roles.assign") ? db.businessRole.findMany({ where: { businessId }, orderBy: { name: "asc" } }) : [],
+    permits(access, "business.users.view") ? db.businessMember.findMany({ where: { businessId }, select: { id: true, email: true, status: true, roleId: true, role: { select: { name: true } }, user: { select: { name: true } } }, orderBy: { createdAt: "asc" } }) : [],
+    db.businessFeature.findMany({ include: { permissions: { where: { planned: false }, orderBy: { label: "asc" } } }, orderBy: [{ section: "asc" }, { label: "asc" }] }),
+    permits(access, "business.audit.view") ? db.businessTeamAudit.findMany({ where: { businessId }, orderBy: { createdAt: "desc" }, take: 50 }) : [],
+    db.user.findUniqueOrThrow({ where: { id: business.ownerId }, select: { name: true, email: true } }),
+  ]);
+  return { access, roles, members, features, audit, owner, actorId: session.user.id };
+}
+
+export async function loadInvitations() {
+  const session = await getCustomerSession({ headers: await headers() });
+  if (!session?.user.emailVerified) return [];
+  return db.businessMember.findMany({ where: { status: "INVITED", email: session.user.email.toLowerCase(),
+    business: { suspendedAt: null, owner: { suspendedAt: null } } },
+    select: { id: true, business: { select: { name: true, gstin: true } }, role: { select: { name: true } } } });
+}
+
+export async function respondInvitation(id: string, accept: boolean) {
+  const session = await getCustomerSession({ headers: await headers() });
+  if (!session?.user.emailVerified) return "Verify your email before accepting an invitation.";
+  try {
+    return await db.$transaction(async tx => {
+      const row = await tx.businessMember.findFirst({ where: { id, status: "INVITED", email: session.user.email.toLowerCase(),
+        business: { suspendedAt: null, owner: { suspendedAt: null } } }, include: { business: { include: { entitlement: true } } } });
+      if (!row || row.business.ownerId === session.user.id) return "Invitation unavailable.";
+      if (accept) {
+        const limits = row.business.entitlement?.limits as Record<string, number | null> | undefined;
+        const limit = limits?.employees;
+        const seats = 1 + await tx.businessMember.count({ where: { businessId: row.businessId, status: { in: ["INVITED", "ACTIVE"] } } });
+        if (limit != null && seats > limit) return "The business has reached its member limit.";
+        await tx.businessMember.update({ where: { id }, data: { status: "ACTIVE", userId: session.user.id } });
+      } else await tx.businessMember.delete({ where: { id } });
+      await tx.businessTeamAudit.create({ data: { businessId: row.businessId, actorId: session.user.id,
+        action: accept ? "Invitation accepted" : "Invitation declined", detail: row.email } });
+      return null;
+    }, { isolationLevel: "Serializable" });
+  } catch { return "The invitation changed. Refresh and try again."; }
+}
+
+export async function updateTeam(businessId: string, form: FormData): Promise<string | null> {
+  const session = await getCustomerSession({ headers: await headers() });
+  if (!session) return "Sign in again.";
+  const action = String(form.get("action") ?? "");
+  const keys: Record<string, string> = { createRole: "business.roles.create", editRole: "business.roles.edit",
+    deleteRole: "business.roles.delete", editMember: "business.users.edit", invite: "business.users.invite", assign: "business.roles.assign",
+    suspend: "business.users.suspend", resume: "business.users.suspend", remove: "business.users.remove" };
+  if (!Object.hasOwn(keys, action)) return "Invalid team action.";
+  try {
+    return await db.$transaction(async tx => {
+      const context = await accessFor(businessId, session.user.id, tx);
+      if (!context || !permits(context.access, keys[action])) return "You do not have permission for this action.";
+      const { access, business } = context;
+      const id = String(form.get("id") ?? "");
+      const roleId = String(form.get("roleId") ?? "");
+      const mayManage = (permissions: string[]) => access.owner || permissions.every(key => permits(access, key));
+      const checkSeat = async () => {
+        const limit = access.limits.employees;
+        return limit == null || 1 + await tx.businessMember.count({ where: { businessId, status: { in: ["ACTIVE", "INVITED"] } } }) < limit;
+      };
+      let detail = "";
+      if (action === "createRole" || action === "editRole" || action === "deleteRole") {
+        const existing = action === "createRole" ? null : await tx.businessRole.findFirst({ where: { id, businessId } });
+        if (action !== "createRole" && (!existing || !mayManage(existing.permissionKeys))) return "Role unavailable.";
+        if (action === "deleteRole") {
+          if (await tx.businessMember.count({ where: { businessId, roleId: id } })) return "Reassign the members using this role first.";
+          await tx.businessRole.delete({ where: { id } }); detail = existing!.name;
+        } else {
+          const name = String(form.get("name") ?? "").trim();
+          const permissionKeys = [...new Set(form.getAll("permissions").map(String))].sort();
+          if (!name || name.length > 80 || name.toLowerCase() === "owner") return "Enter a role name other than Owner.";
+          const catalogue = await tx.businessPermission.findMany({ where: { key: { in: permissionKeys }, planned: false }, select: { key: true } });
+          if (catalogue.length !== permissionKeys.length || !permissionKeys.every(key => permits(access, key))) return "Choose permissions included in your access and plan.";
+          if (existing) await tx.businessRole.update({ where: { id }, data: { name, permissionKeys } });
+          else await tx.businessRole.create({ data: { businessId, name, permissionKeys } });
+          detail = name;
+        }
+      } else if (action === "invite") {
+        if (!permits(access, "business.roles.assign")) return "You cannot assign roles.";
+        const email = String(form.get("email") ?? "").trim().toLowerCase();
+        const owner = await tx.user.findUniqueOrThrow({ where: { id: business.ownerId }, select: { email: true } });
+        const role = await tx.businessRole.findFirst({ where: { id: roleId, businessId } });
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || email === owner.email.toLowerCase() || !role || !mayManage(role.permissionKeys)) return "Enter a valid email and role.";
+        if (!await checkSeat()) return "Your plan has reached its business member limit (including the owner and pending invitations).";
+        await tx.businessMember.create({ data: { businessId, email, roleId } }); detail = email;
+      } else {
+        const member = await tx.businessMember.findFirst({ where: { id, businessId }, include: { role: true } });
+        if (!member || member.userId === session.user.id || !mayManage(member.role.permissionKeys)) return "Member unavailable.";
+        detail = member.email;
+        if (action === "assign") {
+          const role = await tx.businessRole.findFirst({ where: { id: roleId, businessId } });
+          if (!role || !mayManage(role.permissionKeys)) return "Role unavailable.";
+          await tx.businessMember.update({ where: { id }, data: { roleId } });
+        } else if (action === "editMember") {
+          const email = String(form.get("email") ?? "").trim().toLowerCase();
+          const owner = await tx.user.findUniqueOrThrow({ where: { id: business.ownerId }, select: { email: true } });
+          if (member.userId || member.status !== "INVITED" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || email === owner.email.toLowerCase()) return "Only pending invitation emails can be changed.";
+          await tx.businessMember.update({ where: { id }, data: { email } });
+          detail += " → " + email;
+        } else if (action === "remove") await tx.businessMember.delete({ where: { id } });
+        else if (action === "suspend") await tx.businessMember.update({ where: { id }, data: { status: "SUSPENDED" } });
+        else {
+          if (member.status !== "SUSPENDED") return "This member is not suspended.";
+          if (!await checkSeat()) return "Your plan has reached its business member limit.";
+          await tx.businessMember.update({ where: { id }, data: { status: member.userId ? "ACTIVE" : "INVITED" } });
+        }
+      }
+      await tx.businessTeamAudit.create({ data: { businessId, actorId: session.user.id, action, detail } });
+      return null;
+    }, { isolationLevel: "Serializable" });
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && error.code === "P2002") return "This role or email already exists in this business.";
+    return "Could not save the team change. Refresh and try again.";
+  }
+}

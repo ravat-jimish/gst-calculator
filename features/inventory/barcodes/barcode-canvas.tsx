@@ -14,7 +14,7 @@ export type LabelObject = {
 type Props = {
   width: number; height: number; objects: LabelObject[];
   encoding: ReturnType<typeof barcodeEncoding>; code: string; showCode: boolean;
-  selectedId: string; onSelect: (id: string) => void;
+  editable?: boolean; selectedId: string; onSelect: (id: string) => void;
   onChange: (id: string, change: Partial<LabelObject>) => void;
 };
 
@@ -58,7 +58,7 @@ function createObject(object: LabelObject, encoding: Props["encoding"], code: st
   return group.set({ left: object.x, top: object.y });
 }
 
-export function BarcodeCanvas({ width, height, objects, encoding, code, showCode, selectedId, onSelect, onChange }: Props) {
+export function BarcodeCanvas({ width, height, objects, encoding, code, showCode, selectedId, onSelect, onChange, editable = true }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<Canvas | null>(null);
   const nodes = useRef(new Map<string, FabricObject>());
@@ -117,7 +117,7 @@ export function BarcodeCanvas({ width, height, objects, encoding, code, showCode
   const synchronizeSelection = useEffectEvent(() => {
     const instance = canvas.current;
     if (!instance) return;
-    const wanted = nodes.current.get(selectedId);
+    const wanted = editable ? nodes.current.get(selectedId) : undefined;
     if (wanted === instance.getActiveObject()) return;
     syncing.current = true;
     if (wanted) instance.setActiveObject(wanted);
@@ -137,14 +137,14 @@ export function BarcodeCanvas({ width, height, objects, encoding, code, showCode
     for (const object of ordered) {
       if (![object.width, object.height, object.x, object.y, object.size].every(Number.isFinite)
         || object.width <= 0 || object.height <= 0 || object.size <= 0) continue;
-      const shape = createObject(object, encoding, code, showCode);
+      const shape = createObject(object, encoding, code, showCode).set({ selectable: editable, evented: editable });
       nodes.current.set(object.id, shape);
       instance.add(shape);
     }
     syncing.current = false;
     synchronizeSelection();
     resize(instance, host.current?.clientWidth ?? 0);
-  }, [width, height, objects, encoding, code, showCode]);
+  }, [width, height, objects, encoding, code, showCode, editable]);
 
   useEffect(() => synchronizeSelection(), [selectedId]);
 

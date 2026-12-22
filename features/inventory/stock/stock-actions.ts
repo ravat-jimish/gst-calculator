@@ -1,8 +1,10 @@
 "use server";
 
+import { accessFor, permits } from "@/features/business-team/access";
+import { itemInBusiness } from "@/features/business-team/master-scope";
 import { headers } from "next/headers";
 import { Prisma } from "@/generated/prisma/client";
-import { auth } from "@/lib/auth";
+import { getCustomerSession } from "@/lib/customer-session";
 import { db } from "@/lib/db";
 import { invoiceDecimal, invoiceQuantity } from "@/features/invoices/domain/invoice";
 import { roundRatio, stockBalance, stockIssueCost } from "./stock-calculations";
@@ -10,7 +12,7 @@ import type { LedgerChange } from "@/lib/ledger-data";
 import { todayInIndia, validDate } from "@/lib/period";
 
 export async function saveStock(businessId: string, itemId: string, form: FormData): Promise<string | Extract<LedgerChange, { kind: "stock" }>> {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getCustomerSession({ headers: await headers() });
   if (!session || !businessId || !itemId) return "Choose a business and an item.";
   const userId = session.user.id;
   const operation = String(form.get("operation") ?? "");
@@ -30,8 +32,12 @@ export async function saveStock(businessId: string, itemId: string, form: FormDa
 
   try {
     return await db.$transaction(async (tx) => {
-      const business = await tx.business.findUnique({ where: { id: businessId, ownerId: userId }, select: { id: true } });
-      const item = await tx.catalogItem.findUnique({ where: { id: itemId, userId, trackInventory: true }, select: { id: true } });
+      const context = await accessFor(businessId, userId, tx);
+      const permission = { Opening: "opening.create", Count: "adjust", "Return in": "return_in", "Return out": "return_out", Damage: "damage.create", Threshold: "threshold.edit" }[operation];
+      if (!context || !permits(context.access, "inventory.stock." + permission) || (!context.access.owner && !await itemInBusiness(tx, businessId, itemId))) return "You cannot perform this stock action.";
+      if (form.get("allowNegative") === "on" && !permits(context.access, "inventory.stock.negative.allow")) return "Negative stock requires permission.";
+      const business = context.business;
+      const item = await tx.catalogItem.findUnique({ where: { id: itemId, userId: business.ownerId, trackInventory: true }, select: { id: true } });
       if (!business || !item) return "This business or tracked item is unavailable.";
       if (operation === "Threshold") {
         const level = await tx.stockLevel.upsert({ where: { businessId_itemId: { businessId, itemId } },

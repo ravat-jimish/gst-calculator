@@ -1,5 +1,6 @@
 "use client";
 
+import { useLedger } from "@/app/ledger-context";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { LoadingLabel } from "@/app/loading-indicator";
@@ -14,6 +15,7 @@ export type ItemDialog = { mode: "add" } | { mode: "edit" | "delete"; item: Cata
 export function ItemEditor({ dialog, onClose, onSaved, onDeleted }: {
   dialog: ItemDialog; onClose: () => void; onSaved: (item: CatalogItem) => void; onDeleted: (id: string) => void;
 }) {
+  const { workspaceSelection } = useLedger();
   const modal = useRef<HTMLDialogElement>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -29,11 +31,11 @@ export function ItemEditor({ dialog, onClose, onSaved, onDeleted }: {
     setPending(true);
     try {
       if (dialog.mode === "delete") {
-        const result = await deleteItem(dialog.item.id);
+        const result = await deleteItem(dialog.item.id, workspaceSelection?.businessId);
         if (result) return setError(result);
         onDeleted(dialog.item.id);
       } else {
-        const result = await saveItem(item?.id ?? null, new FormData(event.currentTarget));
+        const result = await saveItem(item?.id ?? null, new FormData(event.currentTarget), workspaceSelection?.businessId);
         if (typeof result === "string") return setError(result);
         onSaved(result);
       }

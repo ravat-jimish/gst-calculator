@@ -6,6 +6,8 @@ import { palette } from "@/lib/palette";
 import { ArrowLeft, ChevronRight, FileOutput, Hash, LayoutTemplate, NotebookPen, Wallet } from "lucide-react";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { configuredInvoiceNumber, formatInvoiceAmount, invoiceAccent, invoiceCurrencies, invoiceTemplates, type InvoiceCurrency, type InvoiceNumbering, type InvoicePreferences, type InvoiceTemplate } from "@/features/invoices/domain/invoice";
+import { useLedger } from "@/app/ledger-context";
+import { permits } from "@/features/business-team/permissions";
 import { saveInvoicePreferences } from "./invoice-preference-actions";
 import { useToast } from "@/app/toast";
 
@@ -28,6 +30,9 @@ export function InvoiceConfiguration({ businessId, businessName, preferences, on
   const [values, setValues] = useState(preferences);
   const [numberingKey, setNumberingKey] = useState<"salesNumbering" | "purchaseNumbering">("salesNumbering");
   const [numberingResets, setNumberingResets] = useState({ salesNumbering: false, purchaseNumbering: false });
+  const access = useLedger().access[businessId];
+  const can = (permission: string) => !access || permits(access, permission);
+  const canSave = can("invoice.settings." + (selectedGroup === "numbering" ? numberingKey === "salesNumbering" ? "sales_numbering" : "purchase_numbering" : selectedGroup) + ".edit");
   const resetNumbering = numberingResets[numberingKey];
   const numberingType = numberingKey === "salesNumbering" ? "SALE" : "PURCHASE";
   const numbering = values[numberingKey];
@@ -80,7 +85,7 @@ export function InvoiceConfiguration({ businessId, businessName, preferences, on
         </div>
         <div className="invoice-config-next">
           <p><span>Next invoice number</span><strong>{configuredInvoiceNumber(numbering, numberingType, nextNumber)}</strong></p>
-          <button type="button" className="secondary" onClick={() => setNumberingResets((current) => ({ ...current, [numberingKey]: true }))}>Reset to start</button>
+          <button type="button" className="secondary" disabled={!can("invoice.settings.numbering.reset")} onClick={() => setNumberingResets((current) => ({ ...current, [numberingKey]: true }))}>Reset to start</button>
         </div>
         {resetNumbering && <p className="note muted" role="status">Save numbering to apply the reset.</p>}
         <label className="checkbox invoice-config-toggle"><input type="checkbox" role="switch" checked={numbering.autoIncrement} onChange={(e) => updateNumbering("autoIncrement", e.target.checked)} />Auto-increment on save</label>
@@ -199,7 +204,7 @@ export function InvoiceConfiguration({ businessId, businessName, preferences, on
       </nav>
       <form id="invoice-config-detail" aria-labelledby="invoice-config-section-title" className="stack invoice-config-form" onSubmit={async (event) => {
         event.preventDefault();
-        if (saving) return;
+        if (saving || !canSave) return;
         setSaving(true);
         try {
           const saveGroup = selectedGroup === "numbering" ? numberingKey : selectedGroup;
@@ -222,7 +227,7 @@ export function InvoiceConfiguration({ businessId, businessName, preferences, on
           disabled={saving || readingSignature} onClick={() => setGroup(undefined)}><ArrowLeft aria-hidden /> Back</button>
         <h3 id="invoice-config-section-title">{groups[selectedGroup].title}</h3>
         <fieldset className="invoice-config-controls" disabled={saving || readingSignature}>{controls}</fieldset>
-        <div className="invoice-config-actions"><button type="submit" disabled={saving || readingSignature}>{saving ? "Saving…" : selectedGroup === "numbering" ? (numberingType === "SALE" ? "Save sales numbering" : "Save purchase numbering") : "Save settings"}</button></div>
+        <div className="invoice-config-actions"><button type="submit" disabled={saving || readingSignature || !canSave}>{saving ? "Saving…" : selectedGroup === "numbering" ? (numberingType === "SALE" ? "Save sales numbering" : "Save purchase numbering") : "Save settings"}</button></div>
       </form>
     </div>
   </section>;

@@ -6,6 +6,7 @@ import { invoiceUnits } from "@/features/invoices/domain/invoice";
 import type { CatalogItem } from "@/features/inventory/items/item-data";
 import { ItemEditor, type ItemDialog } from "@/features/inventory/items/item-editor";
 import { ItemList, defaultItemFilters, unitLabel } from "@/features/inventory/items/item-list";
+import { permits } from "@/features/business-team/permissions";
 import { useLedger } from "@/app/ledger-context";
 import { useToast } from "@/app/toast";
 import { BarcodeDesigner } from "@/features/inventory/barcodes/barcode-designer";
@@ -14,8 +15,11 @@ import { MovementTable, defaultMovementFilters } from "@/features/inventory/stoc
 import { ListDateRange, ListFilterPanel, ListFilterSummary, ListFilterToggle, ListSearch, listDateRangeLabel } from "@/app/list-controls";
 
 export function InventoryWorkspace({ businessId }: { businessId?: string }) {
-  const { businesses, items, commit, stockMovements } = useLedger();
-  const [tab, setTab] = useState<"items" | "movements" | "barcodes">("items");
+  const { businesses, items, commit, stockMovements, access } = useLedger();
+  const allowed = (key: string) => !businessId || !access[businessId] || permits(access[businessId], key);
+  const [selectedTab, setTab] = useState<"items" | "movements" | "barcodes">("items");
+  const tabAllowed = (value: "items" | "movements" | "barcodes") => allowed(value === "items" ? "inventory.items.view" : value === "movements" ? "inventory.movements.view" : "barcode.view");
+  const tab = tabAllowed(selectedTab) ? selectedTab : (["items", "movements", "barcodes"] as const).find(tabAllowed) ?? "items";
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [adjusting, setAdjusting] = useState<CatalogItem>();
   const [itemFilters, setItemFilters] = useState(defaultItemFilters);
@@ -42,15 +46,15 @@ export function InventoryWorkspace({ businessId }: { businessId?: string }) {
         onChange={(value) => setSearches((current) => ({ ...current, [tab]: value }))} />}
       {tab !== "barcodes" && <div className="payment-heading-actions inventory-heading-actions">
         <ListFilterToggle id="inventory-filters" open={filtersOpen} label="Inventory filters" onToggle={() => setFiltersOpen(!filtersOpen)} />
-        <button type="button" className="button-with-icon" onClick={() => setDialog({ mode: "add" })}>
+        {allowed("inventory.items.create") && <button type="button" className="button-with-icon" onClick={() => setDialog({ mode: "add" })}>
           <Plus aria-hidden /> Add item
-        </button>
+        </button>}
       </div>}
     </header>
     <div className="invoice-list-actions inventory-tabs" role="group" aria-label="Inventory view">
-      <button type="button" className="secondary" aria-pressed={tab === "items"} onClick={() => setTab("items")}>Items</button>
-      <button type="button" className="secondary" aria-pressed={tab === "movements"} onClick={() => setTab("movements")}>Movements</button>
-      <button type="button" className="secondary" aria-pressed={tab === "barcodes"} onClick={() => setTab("barcodes")}>Barcodes</button>
+      <button type="button" className="secondary" aria-pressed={tab === "items"} disabled={!tabAllowed("items")} onClick={() => setTab("items")}>Items</button>
+      <button type="button" className="secondary" aria-pressed={tab === "movements"} disabled={!allowed("inventory.movements.view")} onClick={() => setTab("movements")}>Movements</button>
+      <button type="button" className="secondary" aria-pressed={tab === "barcodes"} disabled={!allowed("barcode.view")} onClick={() => setTab("barcodes")}>Barcodes</button>
     </div>
     {tab === "barcodes" ? <BarcodeDesigner businessName={businessId ? businesses.get(businessId)?.name ?? "" : ""} /> : <>
     <ListFilterSummary label={tab === "items" ? "Current item filters" : "Current movement filters"} onReset={() => {
@@ -95,7 +99,7 @@ export function InventoryWorkspace({ businessId }: { businessId?: string }) {
     </ListFilterPanel>
     {tab === "movements" ? <MovementTable businessId={businessId} movements={movements} query={query}
       movementFilters={movementFilters} /> : <ItemList businessId={businessId} movements={movements} catalog={catalog} query={query}
-      itemFilters={itemFilters} onEdit={setDialog} onAdjust={setAdjusting} />}
+      itemFilters={itemFilters} onEdit={(value) => { if (allowed(value.mode === "delete" ? "inventory.items.delete" : "inventory.items.edit")) setDialog(value); }} onAdjust={(value) => { if (["adjust", "opening.create", "threshold.edit", "damage.create", "return_in", "return_out"].some(action => allowed("inventory.stock." + action))) setAdjusting(value); }} />}
     </>}
     {dialog && <ItemEditor dialog={dialog} onClose={() => setDialog(undefined)} onSaved={(item) => {
       commit({ kind: "item", value: item });

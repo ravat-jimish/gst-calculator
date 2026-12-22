@@ -34,6 +34,8 @@ export const auth = betterAuth({
       }
     } } },
     session: { create: { before: async (session, ctx) => {
+      const account = await db.user.findUnique({ where: { id: session.userId }, select: { suspendedAt: true } });
+      if (account?.suspendedAt) throw new APIError("FORBIDDEN", { message: "This account is suspended. Contact LekhaVahi support." });
       if (ctx?.request?.headers.get(agreementHeader) !== legalRevision) return;
       if (ctx.path === "/sign-in/email") await recordLegalAcceptance(session.userId, "email_signin");
       if (ctx.path === "/phone-number/verify" && ctx.body?.updatePhoneNumber !== true) {
@@ -62,7 +64,7 @@ export const auth = betterAuth({
       await db.verification.deleteMany({ where: { value: user.id, identifier: { startsWith: "reset-password:" } } });
     },
   },
-  user: { changeEmail: {
+  user: { additionalFields: { suspendedAt: { type: "date", required: false, input: false } }, changeEmail: {
     enabled: true,
     sendChangeEmailConfirmation: async ({ user, newEmail, url }) => queueAuthEmail("approveChange", user.email, url, newEmail),
   } },

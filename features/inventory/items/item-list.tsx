@@ -1,5 +1,6 @@
 "use client";
 
+import { permits } from "@/features/business-team/permissions";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useMemo } from "react";
 import { useLedger } from "@/app/ledger-context";
@@ -24,7 +25,9 @@ export function ItemList({ businessId, movements, catalog, query, itemFilters, o
   onEdit: (dialog: ItemDialog) => void;
   onAdjust: (item: CatalogItem) => void;
 }) {
-  const { items, invoices, stockLevels } = useLedger();
+  const { items, invoices, stockLevels, access } = useLedger();
+  const permission = businessId ? access[businessId] : undefined;
+  const can = (key: string) => !permission || permits(permission, key);
   const stock = new Map<string, bigint>();
   for (const record of invoices.values()) {
     if (record.businessId !== businessId || record.status !== "saved" || !record.draft.trackStock) continue;
@@ -45,7 +48,7 @@ export function ItemList({ businessId, movements, catalog, query, itemFilters, o
   }, [items, movements]);
   const low = (item: CatalogItem) => {
     const threshold = stockLevels.get(`${businessId}:${item.id}`)?.reorderAtMilli;
-    return item.trackInventory && threshold !== undefined && balances.get(item.id)!.quantity <= threshold;
+    return can("inventory.stock.view") && item.trackInventory && threshold !== undefined && balances.get(item.id)!.quantity <= threshold;
   };
   const sorted = catalog.filter((item) => {
     const quantity = balances.get(item.id)!.quantity;
@@ -61,26 +64,26 @@ export function ItemList({ businessId, movements, catalog, query, itemFilters, o
   });
   const stockLabel = (id: string) => {
     const balance = balances.get(id);
-    return balance && businessId && items.get(id)?.trackInventory ? quantityText(balance.quantity) : null;
+    return can("inventory.stock.view") && balance && businessId && items.get(id)?.trackInventory ? quantityText(balance.quantity) : null;
   };
   const stockDetails = (item: CatalogItem) => {
     const details: string[] = [];
     const balance = balances.get(item.id);
     const earlier = stock.get(item.id);
     if (low(item)) details.push("Low stock");
-    if (balance && balance.quantity > 0n && balance.value !== null) {
+    if (can("inventory.valuation.view") && balance && balance.quantity > 0n && balance.value !== null) {
       details.push(rupees(roundRatio(balance.value * 1000n, balance.quantity)) + " / unit cost");
     }
-    if (earlier !== undefined) details.push(quantityText(earlier) + " earlier net movement");
+    if (can("inventory.stock.view") && earlier !== undefined) details.push(quantityText(earlier) + " earlier net movement");
     return details;
   };
   const itemActions = (item: CatalogItem) => <div className="invoice-list-actions">
-    {businessId && item.trackInventory && <button type="button" className="icon-button" title="Adjust stock" aria-label={`Adjust stock for ${item.name}`}
+    {businessId && item.trackInventory && ["adjust", "opening.create", "threshold.edit", "damage.create", "return_in", "return_out"].some(action => can("inventory.stock." + action)) && <button type="button" className="icon-button" title="Adjust stock" aria-label={`Adjust stock for ${item.name}`}
       onClick={() => onAdjust(item)}><Plus aria-hidden /></button>}
-    <button type="button" className="icon-button" aria-label={`Edit ${item.name}`}
-      onClick={() => onEdit({ mode: "edit", item })}><Pencil aria-hidden /></button>
-    <button type="button" className="icon-button" aria-label={`Delete ${item.name}`}
-      onClick={() => onEdit({ mode: "delete", item })}><Trash2 aria-hidden /></button>
+    {can("inventory.items.edit") && <button type="button" className="icon-button" aria-label={`Edit ${item.name}`}
+      onClick={() => onEdit({ mode: "edit", item })}><Pencil aria-hidden /></button>}
+    {can("inventory.items.delete") && <button type="button" className="icon-button" aria-label={`Delete ${item.name}`}
+      onClick={() => onEdit({ mode: "delete", item })}><Trash2 aria-hidden /></button>}
   </div>;
   return sorted.length ? <>
       <ul className="invoice-records item-catalog invoice-mobile-records" aria-label="Item catalog">
@@ -94,27 +97,27 @@ export function ItemList({ businessId, movements, catalog, query, itemFilters, o
           {item.description && <p className="muted">{item.description}</p>}
           <dl className="item-catalog-details">
             {stockLabel(item.id) !== null && <div className="item-stock-summary"><dt>Stock on hand</dt><dd>{stockLabel(item.id)}{low(item) && <span className="invoice-draft-badge">Low stock</span>}</dd></div>}
-            <div><dt>Purchase price</dt><dd>{rupees(item.purchasePricePaise ?? item.basePricePaise)}</dd></div>
-            <div><dt>Selling price</dt><dd>{rupees(item.sellingPricePaise ?? item.basePricePaise)}</dd></div>
+            {can("inventory.purchase_price.view") && <div><dt>Purchase price</dt><dd>{rupees(item.purchasePricePaise ?? item.basePricePaise)}</dd></div>}
+            {can("inventory.selling_price.view") && <div><dt>Selling price</dt><dd>{rupees(item.sellingPricePaise ?? item.basePricePaise)}</dd></div>}
             <div><dt>GST</dt><dd>{item.gstRateBps / 100}%</dd></div>
             <div><dt>Unit</dt><dd>{unitLabel(item.unit)}</dd></div>
             <div><dt>HSN/SAC</dt><dd>{item.hsnSac || "—"}</dd></div>
-            {stock.has(item.id) && <div><dt>Earlier invoice movements</dt><dd>{quantityText(stock.get(item.id)!)}</dd></div>}
+            {can("inventory.stock.view") && stock.has(item.id) && <div><dt>Earlier invoice movements</dt><dd>{quantityText(stock.get(item.id)!)}</dd></div>}
           </dl>
         </li>)}
       </ul>
       <div className="invoice-table-scroll" role="region" aria-label="Item catalog" tabIndex={0}>
         <table className="invoice-table item-catalog-table">
           <thead><tr>
-            <th scope="col">Item</th><th scope="col">HSN/SAC</th><th scope="col">Unit</th><th scope="col">Purchase price</th>
-            <th scope="col">Selling price</th><th scope="col">GST</th><th scope="col">Stock on hand</th><th scope="col">Actions</th>
+            <th scope="col">Item</th><th scope="col">HSN/SAC</th><th scope="col">Unit</th>{can("inventory.purchase_price.view") && <th scope="col">Purchase price</th>}
+            {can("inventory.selling_price.view") && <th scope="col">Selling price</th>}<th scope="col">GST</th><th scope="col">Stock on hand</th><th scope="col">Actions</th>
           </tr></thead>
           <tbody>{sorted.map((item) => {
             const details = stockDetails(item);
             return <tr key={item.id}>
             <th scope="row">{item.name}{item.sku && <small className="muted">{item.sku}</small>}{item.description && <small className="muted">{item.description}</small>}</th>
-            <td>{item.hsnSac || "—"}</td><td>{unitLabel(item.unit)}</td><td>{rupees(item.purchasePricePaise ?? item.basePricePaise)}</td>
-            <td>{rupees(item.sellingPricePaise ?? item.basePricePaise)}</td><td>{item.gstRateBps / 100}%</td>
+            <td>{item.hsnSac || "—"}</td><td>{unitLabel(item.unit)}</td>{can("inventory.purchase_price.view") && <td>{rupees(item.purchasePricePaise ?? item.basePricePaise)}</td>}
+            {can("inventory.selling_price.view") && <td>{rupees(item.sellingPricePaise ?? item.basePricePaise)}</td>}<td>{item.gstRateBps / 100}%</td>
             <td className="item-catalog-stock">
               <strong>{stockLabel(item.id) ?? "—"}</strong>
               {details.length > 0 && <small className="muted">{details.join(" · ")}</small>}

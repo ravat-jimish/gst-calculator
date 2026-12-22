@@ -1,5 +1,6 @@
 "use client";
 
+import { permits } from "@/features/business-team/permissions";
 import { ArrowLeft, Eye, History, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { decimalToHundredths } from "@/lib/gst";
@@ -41,8 +42,11 @@ export function Payments({ business, invoiceRecords, history, navigationHref, in
   data: Receivables;
 }) {
   const businessId = business?.id;
-  const { commit } = useLedger();
-  const outstanding = data.invoices.filter((invoice) => balance(invoice) > 0n);
+  const { commit, access } = useLedger();
+  const scope = businessId ? access[businessId] : undefined;
+  const can = (key: string) => !scope || permits(scope, key);
+  const canRecord = (invoice: Receivable) => can("payments.allocation.create") && can(invoice.type === "SALE" ? "payments.receive.create" : "payments.pay.create");
+  const outstanding = data.invoices.filter((invoice) => balance(invoice) > 0n && canRecord(invoice));
   const [receipt, setReceipt] = useState<{ invoice?: Receivable } | undefined>(() => {
     const invoice = outstanding.find(({ id }) => id === recordPayment);
     return !history && (invoice || (recordPayment === "1" && outstanding.length)) ? { invoice } : undefined;
@@ -93,7 +97,7 @@ export function Payments({ business, invoiceRecords, history, navigationHref, in
         {filterToggle}<LedgerLink className="home-link secondary" href={navigationHref}><ArrowLeft aria-hidden /> Payments</LedgerLink>
       </div> : <div className="payment-heading-actions">
         {filterToggle}
-        {business && <LedgerLink className="icon-button secondary" href={navigationHref}
+        {business && can("payments.history.view") && <LedgerLink className="icon-button secondary" href={navigationHref}
           aria-label="Payment history" title="Payment history"><History aria-hidden /></LedgerLink>}
         <button type="button" className="button-with-icon" disabled={!outstanding.length} onClick={() => setReceipt({})}>
           <Plus aria-hidden /> Record payment
@@ -185,7 +189,7 @@ export function Payments({ business, invoiceRecords, history, navigationHref, in
                 <dt>{invoice.type === "SALE" ? "To receive" : "To pay"}</dt><dd>{formatInvoiceAmount(balance(invoice), invoice.format)}</dd>
               </dl>
               <div className="payment-card-actions">
-              {balance(invoice) > 0n && <button type="button" className="secondary button-with-icon" onClick={() => setReceipt({ invoice })}>
+              {balance(invoice) > 0n && canRecord(invoice) && <button type="button" className="secondary button-with-icon" onClick={() => setReceipt({ invoice })}>
                 <Plus aria-hidden /> Record payment
               </button>}
               <button type="button" className="secondary button-with-icon" onClick={() => {

@@ -1,5 +1,5 @@
-import { auth } from "../../../lib/auth";
-import { db } from "../../../lib/db";
+import { getCustomerSession } from "@/lib/customer-session";
+import { accessFor, permits, invoicePermission } from "@/features/business-team/access";
 import { maxInvoiceBytes } from "@/features/invoices/domain/invoice-draft";
 import { extractInvoiceText } from "@/features/invoices/server/invoice-ocr";
 import { createInvoiceDraft, isInvoicePdf } from "@/features/invoices/server/invoice-token";
@@ -11,7 +11,7 @@ export const maxDuration = 60;
 let activeScans = 0;
 
 export async function POST(request: Request) {
-  const session = await auth.api.getSession({ headers: request.headers });
+  const session = await getCustomerSession({ headers: request.headers });
   if (!session) return Response.json({ error: "Sign in to scan invoices." }, { status: 401 });
   if (Number(request.headers.get("content-length")) > maxInvoiceBytes + 65_536) {
     return Response.json({ error: "Choose a PDF up to 10 MB." }, { status: 413 });
@@ -34,10 +34,9 @@ export async function POST(request: Request) {
   if (typeof businessId !== "string" || (type !== "SALE" && type !== "PURCHASE")) {
     return Response.json({ error: "Choose a business and invoice type." }, { status: 400 });
   }
-  const business = await db.business.findUnique({
-    where: { id: businessId, ownerId: session.user.id }, select: { id: true },
-  });
-  if (!business) return Response.json({ error: "This business is unavailable." }, { status: 404 });
+  const context = await accessFor(businessId, session.user.id);
+  const business = context?.business;
+  if (!business || !permits(context?.access, invoicePermission(type, "upload"))) return Response.json({ error: "This business is unavailable." }, { status: 404 });
   if (!(pdf instanceof File) || pdf.size > maxInvoiceBytes || !await isInvoicePdf(pdf)) {
     return Response.json({ error: "Choose a valid PDF up to 10 MB." }, { status: 400 });
   }

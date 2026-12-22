@@ -1,5 +1,7 @@
 "use client";
 
+import { authorizeInvoiceExport } from "@/features/business-team/export-actions";
+import { permits, invoicePermission } from "@/features/business-team/permissions";
 import { ArrowLeft, ArrowRight, Building2, CalendarDays, ChevronDown, CloudUpload, Dice5, Download, Eye, FileText, Package, Pencil, Plus, Share2, Trash2, UserRound, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { businessDetailsUrl, type BusinessDetails } from "@/lib/business";
@@ -58,6 +60,7 @@ export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, 
   const [method, setMethod] = useState<"create" | "quick" | "upload">();
   const [invoiceType, setInvoiceType] = useState(initialType);
   const ledger = useLedger();
+  const can = (type: string, action: string, id = listBusinessId) => !id || !ledger.access[id] || permits(ledger.access[id], invoicePermission(type, action));
   const discardDialog = useRef<HTMLDialogElement>(null);
   const [draftToDiscard, setDraftToDiscard] = useState<InvoiceRecord>();
   const [discardPending, setDiscardPending] = useState(false);
@@ -97,9 +100,9 @@ export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, 
   const recordActions = (record: InvoiceRecord) => <div className="invoice-list-actions">
     {record.status === "saved" && <button type="button" className="icon-button" aria-label={`View ${record.draft.number}`}
       onClick={() => open(record)}><Eye aria-hidden /></button>}
-    <button type="button" className="icon-button" aria-label={`Edit ${record.draft.number || "invoice"}`}
-      onClick={() => open(record, true)}><Pencil aria-hidden /></button>
-    {record.status === "draft" && <button type="button" className="icon-button" title="Discard draft"
+    {can(record.draft.type, record.status === "draft" ? "draft.save" : "edit", record.businessId) && <button type="button" className="icon-button" aria-label={`Edit ${record.draft.number || "invoice"}`}
+      onClick={() => open(record, true)}><Pencil aria-hidden /></button>}
+    {record.status === "draft" && can(record.draft.type, "draft.delete", record.businessId) && <button type="button" className="icon-button" title="Discard draft"
       aria-label={`Discard draft ${record.draft.number || "invoice"}`} onClick={() => {
         setDraftToDiscard(record);
         setDiscardError("");
@@ -121,13 +124,14 @@ export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, 
       </div>
       <h2>Recording method</h2>
       <div className="invoice-entry-methods">
-        <button type="button" className="secondary" onClick={() => setMethod("create")}><span className="invoice-method-icon"><Package aria-hidden /></span><strong>Create invoice</strong><small>Add items, quantities and prices</small></button>
-        <button type="button" className="secondary" onClick={() => setMethod("quick")}><span className="invoice-method-icon"><FileText aria-hidden /></span><strong>Quick entry</strong><small>Record invoice amount and GST only</small></button>
-        <button type="button" className="secondary" onClick={() => setMethod("upload")}><span className="invoice-method-icon"><CloudUpload aria-hidden /></span><strong>Upload invoice</strong><small>Record an existing PDF or image</small></button>
+        <button type="button" className="secondary" disabled={!can(invoiceType, "create")} onClick={() => setMethod("create")}><span className="invoice-method-icon"><Package aria-hidden /></span><strong>Create invoice</strong><small>Add items, quantities and prices</small></button>
+        <button type="button" className="secondary" disabled={!can(invoiceType, "quick_entry")} onClick={() => setMethod("quick")}><span className="invoice-method-icon"><FileText aria-hidden /></span><strong>Quick entry</strong><small>Record invoice amount and GST only</small></button>
+        <button type="button" className="secondary" disabled={!can(invoiceType, "upload")} onClick={() => setMethod("upload")}><span className="invoice-method-icon"><CloudUpload aria-hidden /></span><strong>Upload invoice</strong><small>Record an existing PDF or image</small></button>
       </div>
     </section>
   </>;
 
+  if (active && active !== "new" && (editing || active.status === "draft") && !can(active.draft.type, active.status === "draft" ? "draft.save" : "edit", active.businessId)) return <section className="panel stack"><p>Your role cannot edit this invoice.</p><button type="button" onClick={back}>Back to invoices</button></section>;
   const imported = active && active !== "new" && editing && active.ledgerSource ? active : undefined;
   if ((active === "new" && (method === "quick" || method === "upload")) || imported) {
     const type = imported?.draft.type ?? invoiceType;
@@ -171,8 +175,8 @@ export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, 
       </div>
       <div className="invoice-list-actions saved-invoice-actions">
         <button type="button" className="secondary button-with-icon" onClick={back}><ArrowLeft aria-hidden /> Invoices</button>
-        <button type="button" className="secondary button-with-icon" onClick={() => open(active, true)}><Pencil aria-hidden /> Edit invoice</button>
-        {active.ledgerSource && <button type="button" className="secondary" onClick={() => open(active, true)}>
+        {can(active.draft.type, "edit", active.businessId) && <button type="button" className="secondary button-with-icon" onClick={() => open(active, true)}><Pencil aria-hidden /> Edit invoice</button>}
+        {active.ledgerSource && can(active.draft.type, "items.edit", active.businessId) && can(active.draft.type, "edit", active.businessId) && <button type="button" className="secondary" onClick={() => open(active, true)}>
           {active.draft.lines.length ? "Edit items" : "Add items"}
         </button>}
         <SavedInvoiceExport record={active} />
@@ -188,7 +192,7 @@ export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, 
         {listBusinessId && <ListSearch label="Search invoices" placeholder="Invoice number, party, or GSTIN" value={search} onChange={setSearch} />}
         <ListFilterToggle id="invoice-list-filter-panel" open={filtersOpen} label="Invoice list filters"
           onToggle={() => setFiltersOpen(!filtersOpen)} disabled={!listBusinessId} />
-        <button type="button" className="button-with-icon" disabled={!listBusinessId} onClick={() => open("new")}>
+        <button type="button" className="button-with-icon" disabled={!listBusinessId || ![ "SALE", "PURCHASE" ].some(type => ["create", "quick_entry", "upload"].some(action => can(type, action)))} onClick={() => open("new")}>
           <Plus aria-hidden /> Create invoice
         </button>
       </div>
@@ -277,21 +281,31 @@ export function InvoiceBuilder({ businesses, activeBusinessId, records, onSave, 
   </>;
 }
 
-export function DownloadInvoice({ draft, template }: { draft: InvoiceDraft; template: InvoiceTemplate }) {
+export function DownloadInvoice({ draft, template, businessId, invoiceId }: { draft: InvoiceDraft; template: InvoiceTemplate; businessId: string; invoiceId?: string }) {
   const [downloading, setDownloading] = useState(false);
+  const access = useLedger().access[businessId];
+  const canDownload = !access || permits(access, invoicePermission(draft.type, "download"));
+  const canShare = !access || permits(access, invoicePermission(draft.type, "share"));
+  const share = (draft.format?.delivery === "share" || !canDownload) && canShare;
   const toast = useToast();
   async function download() {
+    if (downloading) return;
     setDownloading(true);
     try {
+      const permissionError = await authorizeInvoiceExport(businessId, draft.type, share ? "share" : "download", invoiceId);
+      if (permissionError) { toast(permissionError, "error"); return; }
       const { buildInvoicePdf } = await import("@/features/invoices/pdf/invoice-pdf");
       const pdf = buildInvoicePdf(draft, template);
       const name = invoiceDocumentName(draft.business.name, draft.type, draft.number, draft.date) + ".pdf";
-      if (draft.format?.delivery === "share") {
+      if (share) {
         const files = [new File([pdf.output("blob")], name, { type: "application/pdf" })];
         if (navigator.canShare?.({ files })) {
           try { await navigator.share({ files, title: draft.number }); return; }
           catch (error) { if (error instanceof DOMException && error.name === "AbortError") return; }
         }
+        if (!canDownload) { toast("Sharing is unavailable on this device.", "error"); return; }
+        const error = await authorizeInvoiceExport(businessId, draft.type, "download", invoiceId);
+        if (error) { toast(error, "error"); return; }
         toast("Sharing was unavailable. The PDF was downloaded instead.", "info");
       } else toast("Invoice PDF prepared.");
       pdf.save(name);
@@ -302,7 +316,7 @@ export function DownloadInvoice({ draft, template }: { draft: InvoiceDraft; temp
     }
   }
 
-  const share = draft.format?.delivery === "share";
+  if (!share && !canDownload) return null;
   const Icon = share ? Share2 : Download;
   return <button type="button" className="button-with-icon" onClick={() => void download()} disabled={downloading}>
     {!downloading && <Icon aria-hidden />}<LoadingLabel pending={downloading} label="Preparing PDF…">{share ? "Share PDF" : "Download PDF"}</LoadingLabel>
@@ -617,7 +631,7 @@ function InvoiceEditor({ businesses, activeBusinessId, initial, initialType, pre
         </div>
         <div className="invoice-review-paper">
           <InvoicePreview draft={draft} totals={totals} template={template} />
-          <div className="builder-footer"><DownloadInvoice draft={draft} template={template} /></div>
+          <div className="builder-footer"><DownloadInvoice draft={draft} template={template} businessId={business.id} /></div>
         </div>
       </div>
     </>}
@@ -631,7 +645,9 @@ function ItemEditor({ item, draft, businessId, onChange, onCancel, onSave, onRem
   const fields = useRef<HTMLFieldSetElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const { items, stockMovements, invoices } = useLedger();
+  const { items, stockMovements, invoices, access } = useLedger();
+  const permission = access[businessId];
+  const mayView = (key: string) => !permission || permits(permission, key);
   const [catalogId, setCatalogId] = useState("");
   const index = draft.lines.findIndex(({ id }) => id === item.id);
   const currency = draft.format?.currency ?? "INR";
@@ -742,11 +758,11 @@ function ItemEditor({ item, draft, businessId, onChange, onCancel, onSave, onRem
           onChange={(event) => onChange({ ...item, stockQuantity: event.target.value === "" ? undefined : event.target.value })} />
       </label>}
       <p className="builder-item-live">Total <strong>{formatInvoiceAmount(total, draft.format)}</strong></p>
-      {selectedItem && draft.type === "SALE" && currency === "INR" && <div className="panel stock-margin">
-        {latestPurchase && <p>Last purchase price <strong>₹{latestPurchase.price}</strong></p>}
-        {margin === null ? <p>Estimated margin unavailable for this quantity.</p> :
-          <p>Estimated gross margin <strong>{(margin / 100).toFixed(2)}%</strong></p>}
-        {margin !== null && selectedItem.targetMarginBps !== null && margin < selectedItem.targetMarginBps &&
+      {selectedItem && draft.type === "SALE" && currency === "INR" && (mayView("inventory.purchase_price.view") || mayView("inventory.margin.view")) && <div className="panel stock-margin">
+        {mayView("inventory.purchase_price.view") && latestPurchase && <p>Last purchase price <strong>₹{latestPurchase.price}</strong></p>}
+        {mayView("inventory.margin.view") && (margin === null ? <p>Estimated margin unavailable for this quantity.</p> :
+          <p>Estimated gross margin <strong>{(margin / 100).toFixed(2)}%</strong></p>)}
+        {mayView("inventory.margin.view") && margin !== null && selectedItem.targetMarginBps !== null && margin < selectedItem.targetMarginBps &&
           <p role="status">Below your {selectedItem.targetMarginBps / 100}% target margin.</p>}
       </div>}
       <div className="builder-party-actions">
@@ -832,7 +848,7 @@ function PartyForm({ title, party, supplier, editing, onEdit, onChange }: {
         form.set("name", name);
         form.set("gstin", values.gstin);
         form.set("address", address);
-        const result = await saveTradingParty(kind, null, form);
+        const result = await saveTradingParty(kind, null, form, ledger.workspaceSelection?.businessId);
         if (typeof result === "string") return setError(result);
         ledger.commit({ kind: "contact", directory: kind, value: result });
         details = useContact(result);
@@ -914,10 +930,11 @@ function InvoiceTotals({ totals, reverseCharge, format }: { totals: ReturnType<t
 
 function SavedInvoiceExport({ record }: { record: InvoiceRecord }) {
   const { draft, template, ledgerSource } = record;
-  if (ledgerSource) return ledgerSource.hasPdf
+  const access = useLedger().access[record.businessId];
+  if (ledgerSource) return ledgerSource.hasPdf && permits(access, invoicePermission(draft.type, "attachment.download"))
     ? <a className="home-link secondary" href={appPath(`/api/invoice-files/${ledgerSource.entryId}`)}><Download aria-hidden /> Download original PDF</a>
     : null;
-  return <DownloadInvoice draft={draft} template={template} />;
+  return <DownloadInvoice draft={draft} template={template} businessId={record.businessId} invoiceId={record.id} />;
 }
 
 export function SavedInvoiceContent({ record, showExport = true }: { record: InvoiceRecord; showExport?: boolean }) {

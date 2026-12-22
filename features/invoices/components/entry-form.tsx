@@ -1,5 +1,6 @@
 "use client";
 
+import { permits, invoicePermission } from "@/features/business-team/permissions";
 import { palette } from "@/lib/palette";
 
 import { CloudUpload, Plus, X } from "lucide-react";
@@ -60,7 +61,10 @@ export function EntryForm({
   const [scannedItems, setScannedItems] = useState<InvoiceFields["suggestedItems"]>();
   const supplier = type === "PURCHASE";
   const directoryKind = supplier ? "SUPPLIER" : "CUSTOMER";
-  const contacts = useLedger().contacts[directoryKind];
+  const ledger = useLedger();
+  const contacts = ledger.contacts[directoryKind];
+  const access = ledger.access[businessId];
+  const can = (action: string) => !access || permits(access, invoicePermission(type, action));
   const [partyId, setPartyId] = useState(savedPartyId && contacts.has(savedPartyId) ? savedPartyId : "");
   const [contactSearch, setContactSearch] = useState("");
   const contactDialog = useRef<HTMLDialogElement>(null);
@@ -148,8 +152,8 @@ export function EntryForm({
       <input type="hidden" name={supplier ? "supplierId" : "customerId"} value={partyId} />
       <section className="panel invoice-entry-details" aria-labelledby="invoice-entry-details-title">
         <h2 id="invoice-entry-details-title">Invoice details</h2>
-        {entry?.hasInvoicePdf && <a className="text-link" href={appPath(`/api/invoice-files/${entry.id}`)}>Download current PDF</a>}
-        {mode !== "quick" && <div className="invoice-upload">
+        {entry?.hasInvoicePdf && can("attachment.download") && <a className="text-link" href={appPath(`/api/invoice-files/${entry.id}`)}>Download current PDF</a>}
+        {mode !== "quick" && (mode === "edit" ? can("attachment.replace") : can("upload")) && <div className="invoice-upload">
           <label className="invoice-upload-control">
             <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={scanInvoice} disabled={scanning || pending}
               aria-label={draft || entry?.hasInvoicePdf ? "Replace invoice attachment" : "Upload invoice attachment"} />

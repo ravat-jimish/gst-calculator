@@ -52,7 +52,7 @@ export function PartyLedgerReport({ invoices, payments, businessName, start, end
     [through, "Closing balance", "", "", money(ledger.debitTotal), money(ledger.creditTotal), balance(ledger.balance)],
   ]);
   return <section className="panel stack financial-report" id={id}>
-    <div className="section-heading"><h2>{title}</h2>{valid && <ReportActions id={id} title={title} filename={filename}
+    <div className="section-heading"><h2>{title}</h2>{valid && <ReportActions id={id} featureKey={confirmation ? "reports.balance_confirmation" : !direction ? "reports.statement" : direction === "SALE" ? "reports.customer_ledger" : "reports.supplier_ledger"} title={title} filename={filename} onDownloadCsv={confirmation ? undefined : csv}
       summary={confirmation
         ? [businessName, "To " + selected?.[1], "Balance as of " + dateLabel, confirmationLabel + ": " + money(confirmationAmount),
           "Please confirm this balance or let us know if your records differ."]
@@ -67,7 +67,7 @@ export function PartyLedgerReport({ invoices, payments, businessName, start, end
       <label>As of<input type="date" value={through} min={confirmation ? undefined : from} onChange={(event) => { if (event.target.value) setThrough(event.target.value); }} /></label>
       {currencies.length > 1 && <label>Currency<select value={code} onChange={(event) => setCurrency(event.target.value)}>
         {currencies.map((value) => <option key={value}>{value}</option>)}</select></label>}
-      {valid && !confirmation && <button type="button" className="secondary report-local-csv" onClick={csv}>Download CSV</button>}
+
     </div>
     {valid ? confirmation ? <article className="tax-card balance-confirmation-document" aria-label="Balance confirmation document">
       <dl className="balance-confirmation-parties">

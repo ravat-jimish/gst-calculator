@@ -1,16 +1,25 @@
 "use client";
 
+import { useExportPermission } from "@/features/business-team/use-export-permission";
 import { createContext, useContext, useId, useRef, useState } from "react";
 import { FileDown, Mail, Printer, X } from "lucide-react";
 import { printFinancialReport } from "./print-financial-report";
 
 export const ReportExportContext = createContext<((id: string, filename: string) => void) | null>(null);
 
-export function ReportActions({ id, title, summary, filename, onDownloadPdf, onDownloadCsv, pdfPending }: {
-  id: string; title: string; summary: string[]; filename: string;
+export function ReportActions({ id, title, summary, filename, featureKey, onDownloadPdf, onDownloadCsv, pdfPending }: {
+  id: string; title: string; summary: string[]; filename: string; featureKey?: string;
   onDownloadPdf?: () => void; onDownloadCsv?: () => void; pdfPending?: boolean;
 }) {
+  const { can: allowed, run: authorize, busy } = useExportPermission();
   const downloadCsv = useContext(ReportExportContext);
+  const report = ({ "ageing-report": title.startsWith("Receivables") ? "receivables" : "payables", "cash-activity-report": "cash_flow", "invoice-activity-report": "sales_purchases", "party-balances": "balances", "party-ledger-report": title.includes("confirmation") ? "balance_confirmation" : title.includes("Supplier") ? "supplier_ledger" : title.includes("Statement") ? "statement" : "customer_ledger", "inventory-margin-report": "inventory", "gst-period-report": "gst_period" } as Record<string, string>)[id];
+  const prefix = featureKey ?? (report ? "reports." + report : "gst");
+  const filing = id === "gst-preparation" ? title.toLowerCase().includes("3b") ? "gstr3b" : title.toLowerCase().includes("annual") ? "gstr9" : title.toLowerCase().includes("hsn") ? "hsn" : title.toLowerCase().includes("purchase") ? "purchase_register" : "gstr1" : null;
+  const exportKey = (action: string) => featureKey?.startsWith("gst.filing.") ? featureKey + "." + (action === "export_csv" ? action : "download") : (report || featureKey) ? prefix + "." + action : filing ? "gst.filing." + filing + "." + (action === "export_csv" ? action : "download") : action === "export_csv" ? "gst.register.export_csv" : "gst.summary.print";
+  const generatorKey = (action: string) => downloadCsv ? "reports.generator." + action : undefined;
+  const can = (action: string) => allowed(exportKey(action)) && (!downloadCsv || allowed(generatorKey(action)!));
+  const run = (action: string, perform: () => void | Promise<void>) => authorize(exportKey(action), perform, 1, generatorKey(action));
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [recipient, setRecipient] = useState("");
@@ -24,15 +33,19 @@ export function ReportActions({ id, title, summary, filename, onDownloadPdf, onD
   }
 
   return <div className="report-actions financial-controls">
-    {onDownloadPdf ? <button type="button" className="secondary button-with-icon" disabled={pdfPending} onClick={onDownloadPdf}>
+    {can(onDownloadPdf ? "download" : "print") && (onDownloadPdf ? <button type="button" className="secondary button-with-icon" disabled={pdfPending || busy} onClick={() => void run("download", onDownloadPdf)}>
       <FileDown aria-hidden /> {pdfPending ? "Preparing PDF…" : "Download PDF"}
-    </button> : <button type="button" className="secondary button-with-icon" onClick={() => printFinancialReport(id, filename)}>
+    </button> : <button type="button" className="secondary button-with-icon" disabled={busy} onClick={() => void run("print", () => printFinancialReport(id, filename))}>
       <Printer aria-hidden /> Print / Save as PDF
-    </button>}
-    {(onDownloadCsv || downloadCsv) && <button type="button" className="secondary button-with-icon" onClick={onDownloadCsv ?? (() => downloadCsv?.(id, filename))}>
+    </button>)}
+    {!onDownloadPdf && !can("print") && report && can("download") && <button type="button" className="secondary button-with-icon" disabled={busy} onClick={() => void run("download", async () => {
+      const { downloadFinancialReport } = await import("./download-financial-report");
+      downloadFinancialReport(id, filename, title, summary);
+    })}><FileDown aria-hidden /> Download PDF</button>}
+    {can("export_csv") && (onDownloadCsv || downloadCsv) && <button type="button" className="secondary button-with-icon" disabled={busy} onClick={() => void run("export_csv", onDownloadCsv ?? (() => downloadCsv?.(id, filename)))}>
       <FileDown aria-hidden /> Download CSV
     </button>}
-    <button type="button" className="secondary button-with-icon" onClick={openEmail}><Mail aria-hidden /> Email summary</button>
+    {can("email") && <button type="button" className="secondary button-with-icon" disabled={busy} onClick={() => void run("email", openEmail)}><Mail aria-hidden /> Email summary</button>}
     <dialog ref={dialog} className="workspace-dialog report-email-dialog" aria-labelledby={titleId}>
       <div className="workspace-dialog-heading">
         <h2 id={titleId}>Email summary</h2>

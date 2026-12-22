@@ -13,6 +13,8 @@ export type FilingDocument = {
 };
 export type FilingKey = "outward" | "hsn" | "inward" | "summary" | "annual";
 
+export const filingFeatures: Record<FilingKey, string> = { outward: "gst.filing.gstr1", hsn: "gst.filing.hsn", inward: "gst.filing.purchase_register", summary: "gst.filing.gstr3b", annual: "gst.filing.gstr9" };
+
 export const filingLabels: Record<FilingKey, string> = {
   outward: "GSTR-1 outward supplies",
   hsn: "GSTR-1 HSN/SAC working",

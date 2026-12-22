@@ -1,11 +1,12 @@
 import { palette } from "@/lib/palette";
 import { after } from "next/server";
 
-type EmailKind = "verify" | "reset" | "approveChange" | "linkCode";
+type EmailKind = "verify" | "reset" | "adminReset" | "approveChange" | "linkCode";
 
 const content = {
   verify: { subject: "Verify your email for LekhaVahi", title: "Verify your email", intro: "Confirm this email address to use it with your LekhaVahi account.", button: "Verify email" },
   reset: { subject: "Set or reset your LekhaVahi password", title: "Set or reset your password", intro: "Use the secure link below to choose a password for your LekhaVahi account.", button: "Choose a password" },
+  adminReset: { subject: "Reset your LekhaVahi administrator password", title: "Reset administrator password", intro: "Use the secure link to set a new password for your LekhaVahi administrator account.", button: "Reset admin password" },
   approveChange: { subject: "Approve your LekhaVahi email change", title: "Approve your email change", intro: "Approve this request from your current email address. We’ll then send a verification link to your new address.", button: "Approve change" },
   linkCode: { subject: "Your LekhaVahi email verification code", title: "Verify your email address", intro: "Enter this code in LekhaVahi to link this email to your account.", button: "" },
 };

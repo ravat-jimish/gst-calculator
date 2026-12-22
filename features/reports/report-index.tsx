@@ -2,6 +2,9 @@
 
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { ReportGenerator } from "./report-generator";
+import { filingFeatures } from "@/features/gst-ledger/filing/filing-documents";
+import { permits, reportPermissions } from "@/features/business-team/permissions";
+import { useLedger } from "@/app/ledger-context";
 import { LedgerLink } from "@/app/ledger-context";
 import { ArrowLeft, BookOpen, ChartNoAxesCombined, ClipboardList, FileText, ReceiptIndianRupee, Search, Wallet } from "lucide-react";
 
@@ -73,28 +76,31 @@ function currentReport(): ReportKey | "generator" | null {
 export function ReportIndex({ render, businessName }: { render: (report: GeneratorReportKey) => ReactNode; businessName: string }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
+  const ledger = useLedger();
+  const access = ledger.workspaceSelection?.businessId ? ledger.access[ledger.workspaceSelection.businessId] : undefined;
+  const can = (key: GeneratorReportKey) => !access || (key === "gstPreparation" ? Object.values(filingFeatures).some(feature => permits(access, feature + ".view")) : permits(access, reportPermissions[key] + ".view"));
   const active = useSyncExternalStore(subscribe, currentReport, () => null);
   if (active) return <>
     <div className="financial-controls"><a className="home-link secondary report-back" href="#reports-index">
       <ArrowLeft aria-hidden /> Back to reports
     </a></div>
-    {active === "generator" ? <ReportGenerator businessName={businessName} render={render} options={[
-      ...groups.map((group) => ({ title: group.title, reports: group.reports.map((key) => ({ key, title: reports[key] })) })),
-      { title: "GST registers and summaries", reports: [...gstGeneratorReports] },
-    ]} /> : render(active)}
+    {active === "generator" ? (!access || permits(access, "reports.generator.view") ? <ReportGenerator businessName={businessName} render={render} options={[
+      ...groups.map((group) => ({ title: group.title, reports: group.reports.filter(can).map((key) => ({ key, title: reports[key] })) })),
+      { title: "GST registers and summaries", reports: gstGeneratorReports.filter(row => can(row.key)) },
+    ]} /> : <p className="panel">Report generator is unavailable.</p>) : can(active) ? render(active) : <p className="panel">Your role or plan does not include this report.</p>}
   </>;
   const term = query.trim().toLowerCase();
-  const gstReports = !category || category === "GST" ? gstLinks.filter(({ name, description }) =>
-    !term || [name, description, "GST"].some((value) => value.toLowerCase().includes(term))) : [];
+  const gstReports = !category || category === "GST" ? gstLinks.filter(({ name, description, area }) =>
+    (!access || (area === "transactions" ? permits(access, "gst.output.view") || permits(access, "gst.input.view") : permits(access, "gst." + (area === "reconcile" ? "review" : area) + ".view"))) && (!term || [name, description, "GST"].some((value) => value.toLowerCase().includes(term)))) : [];
   const matches = groups.filter((group) => !category || group.title === category).map((group) => ({
-    ...group, reports: group.reports.filter((key) => !term
-      || [reports[key], descriptions[key], group.title].some((value) => value.toLowerCase().includes(term))),
+    ...group, reports: group.reports.filter((key) => can(key) && (!term
+      || [reports[key], descriptions[key], group.title].some((value) => value.toLowerCase().includes(term)))),
   })).filter((group) => group.reports.length || group.title === "GST" && gstReports.length);
   return <div id="reports-index" className="reports-directory">
-    <section className="panel report-generator-export">
+    {(!access || permits(access, "reports.generator.view")) && <section className="panel report-generator-export">
       <div><h2>Report Generator</h2><p className="muted">Choose, preview and export reports in one place.</p></div>
       <a className="home-link" href="#report-generator"><FileText aria-hidden /> Open generator</a>
-    </section>
+    </section>}
     <div className="panel reports-directory-controls">
       <label className="report-search">Search reports<span><Search aria-hidden /><input type="search" value={query}
         onChange={(event) => setQuery(event.target.value)} /></span></label>

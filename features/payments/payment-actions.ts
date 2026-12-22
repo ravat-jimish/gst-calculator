@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { todayInIndia, validDate } from "@/lib/period";
 import { cachedReceiptSelect, invoiceCustomerKey, toCachedReceipt, type Receipt } from "./receivables";
 import type { InvoiceDraft } from "@/features/invoices/domain/invoice";
-import { ownedBusiness } from "@/features/workspace/owned-business";
+import { sessionAccess, accessFor, permits } from "@/features/business-team/access";
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
@@ -17,8 +17,9 @@ export async function recordReceipt(input: {
   received: bigint;
   allocations: { invoiceId: string; amount: bigint }[];
 }): Promise<string | Receipt> {
-  const business = await ownedBusiness(input.businessId);
-  if (!business) return "Business unavailable.";
+  const context = await sessionAccess(input.businessId, "payments.allocation.create");
+  if (!context) return "Business unavailable or payment permission missing.";
+  const { business, actorId } = context;
   const { id, date, received, allocations } = input;
   const reference = input.reference.trim();
   if (!uuid.test(id) || !validDate(date) || date > todayInIndia() || reference.length > 120) return "Enter a valid receipt date and reference.";
@@ -38,6 +39,8 @@ export async function recordReceipt(input: {
 
   try {
     return await db.$transaction(async (tx) => {
+      const fresh = await accessFor(business.id, actorId, tx);
+      if (!fresh || !permits(fresh.access, "payments.allocation.create")) return "Business unavailable.";
       const previous = await tx.paymentReceipt.findUnique({ where: { id }, select: cachedReceiptSelect });
       if (previous) return checkRecordedReceipt(previous);
       const invoices = await tx.builtInvoice.findMany({
@@ -49,6 +52,7 @@ export async function recordReceipt(input: {
       const byId = new Map(allocations.map(({ invoiceId, amount }) => [invoiceId, amount]));
       for (const invoice of invoices) {
         const draft = invoice.document as InvoiceDraft;
+        if (!permits(fresh.access, draft.type === "SALE" ? "payments.receive.create" : "payments.pay.create")) return "You cannot record this payment direction.";
         keys.add(JSON.stringify([draft.type, invoiceCustomerKey(draft.client, invoice.id), draft.format?.currency ?? "INR"]));
         const paid = invoice.allocations.reduce((sum, allocation) => sum + allocation.amountMinor, 0n);
         if (byId.get(invoice.id)! > invoice.totalMinor - paid) return "A payment exceeds an invoice balance. Refresh the balances and try again.";

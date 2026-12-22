@@ -45,6 +45,8 @@ export function toCachedEntry({ invoiceDocument, ...entry }: Omit<CachedEntry, "
 export type CachedOpening = { businessId: string; month: string; igst: bigint; cgst: bigint; state: bigint };
 export type BusinessLedgerData = {
   entries: CachedEntry[];
+  memberItems?: CatalogItem[];
+  memberContacts?: (DirectoryParty & { kind: TradingPartyKind })[];
   openings: CachedOpening[];
   invoices: InvoiceRecord[];
   receipts: Receipt[];
@@ -54,8 +56,10 @@ export type BusinessLedgerData = {
 
 export type LedgerSnapshot = {
   owner: LedgerProfile;
+  access: Record<string, import("@/features/business-team/permissions").BusinessAccess>;
   expiresAt: number;
   businesses: BusinessDetails[];
+  suspendedBusinessCount?: number;
   invoicePreferences: Record<string, InvoicePreferences>;
   items: CatalogItem[];
   contacts: (DirectoryParty & { kind: TradingPartyKind })[];

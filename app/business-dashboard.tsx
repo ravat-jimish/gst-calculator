@@ -1,5 +1,7 @@
 "use client";
 
+import { permits } from "@/features/business-team/permissions";
+import { useLedger } from "./ledger-context";
 import { InstallInvitation } from "@/features/pwa/install";
 import { ArrowDownLeft, ArrowUpRight, ChartNoAxesCombined, ChevronRight, Clock3, FilePlus2, Layers, ReceiptIndianRupee, ShoppingBag, TriangleAlert, Wallet } from "lucide-react";
 import { formatInvoiceAmount, invoiceDefaults, invoiceDisplayDate, type InvoiceCurrency } from "@/features/invoices/domain/invoice";
@@ -30,6 +32,8 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
   gstPayable: bigint; unusedItc: bigint; records: InvoiceRecord[]; data: Receivables;
 }) {
 
+  const access = useLedger().access[businessId];
+  const can = (key: string) => !access || permits(access, key);
   const url = (view: Parameters<typeof viewUrl>[0]) => viewUrl(view, businessId, month, undefined, period);
   const inPeriod = (date: string) => date >= start && date < end;
   const sales: Amounts = new Map();
@@ -72,7 +76,7 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
   const draft = records.find((record) => record.businessId === businessId && record.status === "draft");
 
   return <>
-    <div className="business-dashboard-balances">
+    {can("dashboard.financials.view") && <div className="business-dashboard-balances">
       {([
         { title: "To receive", totals: receivable, type: "SALE", tone: "receive", Icon: ArrowDownLeft },
         { title: "To pay", totals: payable, type: "PURCHASE", tone: "pay", Icon: ArrowUpRight },
@@ -85,15 +89,15 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
           <small>{count} open {count === 1 ? "invoice" : "invoices"}</small>
         </LedgerLink>;
       })}
-    </div>
+    </div>}
     <nav className="business-dashboard-actions" aria-label="Quick actions">
-      <LedgerLink className="home-link dashboard-primary-action" href={newInvoiceUrl("SALE")} prefetch><ReceiptIndianRupee aria-hidden /> Record sale</LedgerLink>
-      <LedgerLink className="home-link secondary" href={newInvoiceUrl("PURCHASE")} prefetch><ShoppingBag aria-hidden /> Record purchase</LedgerLink>
-      <LedgerLink className="home-link secondary" href={newInvoiceUrl()} prefetch><FilePlus2 aria-hidden /> Create invoice</LedgerLink>
-      <LedgerLink className="home-link secondary" href={paymentRecordUrl()} prefetch><Wallet aria-hidden /> Record payment</LedgerLink>
+      {can("sales.invoice.create") && <LedgerLink className="home-link dashboard-primary-action" href={newInvoiceUrl("SALE")} prefetch><ReceiptIndianRupee aria-hidden /> Record sale</LedgerLink>}
+      {can("purchase.invoice.create") && <LedgerLink className="home-link secondary" href={newInvoiceUrl("PURCHASE")} prefetch><ShoppingBag aria-hidden /> Record purchase</LedgerLink>}
+      {(can("sales.invoice.create") || can("purchase.invoice.create")) && <LedgerLink className="home-link secondary" href={newInvoiceUrl()} prefetch><FilePlus2 aria-hidden /> Create invoice</LedgerLink>}
+      {(can("payments.receive.create") || can("payments.pay.create")) && <LedgerLink className="home-link secondary" href={paymentRecordUrl()} prefetch><Wallet aria-hidden /> Record payment</LedgerLink>}
     </nav>
     <div className="business-dashboard-grid">
-      <section className="panel dashboard-gst dashboard-tone-gst">
+      {can("dashboard.gst.view") && <section className="panel dashboard-gst dashboard-tone-gst">
         <div className="section-heading"><h2><Layers aria-hidden /> GST Summary</h2>
           <LedgerLink className="text-link" href={url("gst")}>View breakdown</LedgerLink>
         </div>
@@ -101,8 +105,8 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
           <div><dt>Est. GST payable</dt><dd><strong>{formatInvoiceAmount(gstPayable)}</strong></dd></div>
           <div><dt>Est. unused ITC</dt><dd><strong>{formatInvoiceAmount(unusedItc)}</strong></dd></div>
         </dl>
-      </section>
-      <section className="panel dashboard-attention dashboard-tone-attention">
+      </section>}
+      {can("dashboard.attention.view") && <section className="panel dashboard-attention dashboard-tone-attention">
         <div className="section-heading"><h2><TriangleAlert aria-hidden /> Needs attention</h2>
           {open.length > 0 && <LedgerLink className="text-link" href={outstandingPaymentsUrl("")}>View outstanding</LedgerLink>}
         </div>
@@ -124,15 +128,15 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
           </LedgerLink></li>}
         </ul> : <p className="muted">{open.length ? "No invoices overdue or due in the next 7 days." : "No outstanding invoices or drafts."}</p>}
         {attention.length > 3 && <p className="muted dashboard-attention-more">{attention.length - 3} more overdue or due soon</p>}
-      </section>
-      <section className="panel dashboard-period dashboard-tone-period">
+      </section>}
+      {can("dashboard.financials.view") && <section className="panel dashboard-period dashboard-tone-period">
         <h2><ChartNoAxesCombined aria-hidden /> This period</h2>
         <dl className="dashboard-summary-values">
           {([["Sales", sales], ["Purchases", purchases], ["Payments received", received], ["Payments made", paid]] as const)
             .map(([label, totals]) => <div key={label}><dt>{label}</dt><dd><CurrencyTotals totals={totals} /></dd></div>)}
         </dl>
-      </section>
-      <section className="panel dashboard-recent">
+      </section>}
+      {can("dashboard.activity.view") && <section className="panel dashboard-recent">
         <div className="section-heading"><h2><Clock3 aria-hidden /> Recent activity</h2>
           <LedgerLink className="text-link" href={url("reports")}>Reports</LedgerLink>
         </div>
@@ -144,7 +148,7 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
             </LedgerLink>
           </li>)}
         </ul> : <p className="muted">No activity in this period.</p>}
-      </section>
+      </section>}
     </div>
     <InstallInvitation />
   </>;

@@ -1,14 +1,15 @@
 "use server";
 
+import { accessFor, permits } from "@/features/business-team/access";
 import { loadImage } from "@napi-rs/canvas";
 import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { getCustomerSession } from "@/lib/customer-session";
 import { db } from "@/lib/db";
 import { invoicePreferenceGroups, parseInvoicePreferences, readInvoicePreferences, validInvoiceNumbering,
   type InvoicePreferenceGroup } from "./invoice-preferences";
 
 export async function saveInvoicePreferences(businessId: string, group: InvoicePreferenceGroup, input: unknown, resetNumbering = false) {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getCustomerSession({ headers: await headers() });
   if (!session) return "Sign in again to save invoice settings.";
   const values = parseInvoicePreferences(input);
   if (!values || typeof businessId !== "string" || !Object.hasOwn(invoicePreferenceGroups, group)) return "Check the invoice settings and try again.";
@@ -27,7 +28,10 @@ export async function saveInvoicePreferences(businessId: string, group: InvoiceP
       }
     }
     return await db.$transaction(async (tx) => {
-      const where = { id: businessId, ownerId: session.user.id };
+      const context = await accessFor(businessId, session.user.id, tx);
+      const key = group === "gst" ? "gst.settings.edit" : "invoice.settings." + ({ salesNumbering: "sales_numbering", purchaseNumbering: "purchase_numbering" }[group as "salesNumbering" | "purchaseNumbering"] ?? group) + ".edit";
+      if (!context || !permits(context.access, key) || (resetNumbering && !permits(context.access, "invoice.settings.numbering.reset"))) return "You cannot change these settings.";
+      const where = { id: businessId, suspendedAt: null };
       const business = await tx.business.findUnique({ where, select: { invoicePreferences: true } });
       if (!business) return "Business unavailable.";
       const current = readInvoicePreferences(business.invoicePreferences);

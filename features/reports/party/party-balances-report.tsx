@@ -48,6 +48,10 @@ export function PartyBalancesReport({ invoices, payments, businessName, start, e
   const filename = documentName(businessName, direction === "SALE" ? "CUSTOMER-BALANCES" : "SUPPLIER-BALANCES", from, asOf);
   return <section className="panel stack financial-report" id="party-balances">
     <div className="section-heading"><h2>{title}</h2><ReportActions id="party-balances" title={title} filename={filename}
+      onDownloadCsv={() => downloadReportCsv(filename + ".csv", [
+        ["Party", "Currency", "Opening balance", "Period movement", "Closing balance"],
+        ...rows.map(([, row]) => [row.party, row.currency, format(row.opening, row.currency), format(row.movement, row.currency), format(row.opening + row.movement, row.currency)]),
+      ])}
       summary={[businessName, period, ...[...totals].map(([code, value]) =>
         code + " closing balance: " + format(value.closing, code))]} /></div>
     <p>{businessName} · {period} · {direction === "SALE" ? "Customers" : "Suppliers"}</p>
@@ -59,10 +63,7 @@ export function PartyBalancesReport({ invoices, payments, businessName, start, e
       <label>As of<input type="date" value={asOf} min={from} onChange={(event) => { if (event.target.value) setAsOf(event.target.value); }} /></label>
       <label>Party<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
       <label className="checkbox"><input type="checkbox" checked={includeZero} onChange={(event) => setIncludeZero(event.target.checked)} /> Include zero balances</label>
-      <button type="button" className="secondary report-local-csv" onClick={() => downloadReportCsv(filename + ".csv", [
-        ["Party", "Currency", "Opening balance", "Period movement", "Closing balance"],
-        ...rows.map(([, row]) => [row.party, row.currency, format(row.opening, row.currency), format(row.movement, row.currency), format(row.opening + row.movement, row.currency)]),
-      ])}>Download CSV</button>
+
     </div>
     {rows.length ? <div className="invoice-table-scroll"><table className="builder-table financial-table">
       <thead><tr>{["Party", "Currency", "Opening", "Period movement", "Closing"].map((label) => <th key={label}>{label}</th>)}</tr></thead>

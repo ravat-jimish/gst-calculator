@@ -1,10 +1,14 @@
 "use server";
 
 import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { getCustomerSession } from "@/lib/customer-session";
 import { db } from "@/lib/db";
 import { cachedEntrySelect, cachedOpeningSelect, toCachedEntry, type BusinessLedgerData } from "@/lib/ledger-data";
 import { cachedReceiptSelect, toCachedReceipt } from "@/features/payments/receivables";
+import { accessFor, permits, invoicePermission } from "@/features/business-team/access";
+import { cachedItemSelect, visibleCatalogItem } from "@/features/inventory/items/item-data";
+import { cachedPartySelect } from "@/lib/ledger-data";
+import type { InvoiceDraft } from "@/features/invoices/domain/invoice";
 import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
 
 const pageSize = 500;
@@ -21,14 +25,14 @@ async function readAllPages<T extends { id: string }>(fetchPage: (cursor?: strin
 }
 
 export async function loadBusinessLedger(businessId: string): Promise<BusinessLedgerData | null> {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const session = await getCustomerSession({ headers: await headers() });
   if (!session || typeof businessId !== "string" || !businessId) return null;
 
   return db.$transaction(async (tx) => {
-    const business = await tx.business.findUnique({
-      where: { id: businessId, ownerId: session.user.id }, select: { id: true },
-    });
-    if (!business) return null;
+    const context = await accessFor(businessId, session.user.id, tx);
+    if (!context) return null;
+    const { business, access } = context;
+    const can = (key: string) => permits(access, key);
 
     const where = { businessId };
     const paging = (cursor?: string) => ({ take: pageSize + 1, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}) });
@@ -41,11 +45,24 @@ export async function loadBusinessLedger(businessId: string): Promise<BusinessLe
       readAllPages((cursor) => tx.stockMovement.findMany({ where, orderBy: { sequence: "asc" }, ...paging(cursor) })),
       tx.stockLevel.findMany({ where, select: { businessId: true, itemId: true, reorderAtMilli: true } }),
     ]);
-    const cachedEntries = entries.map(toCachedEntry);
+    const permittedInvoices = invoices.filter(row => can(invoicePermission((row.document as InvoiceDraft).type, "view")));
+    const invoiceTypes = new Map(permittedInvoices.map(row => [row.id, (row.document as InvoiceDraft).type]));
+    const linkedItems = [...new Set([...stockMovements.map(row => row.itemId), ...stockLevels.map(row => row.itemId), ...invoices.flatMap(row => (row.document as InvoiceDraft).lines?.flatMap(line => line.catalogItemId ? [line.catalogItemId] : []) ?? [])])];
+    const linkedParties = [...new Set(invoices.flatMap(row => { const client = (row.document as InvoiceDraft).client; return [client.customerId, client.supplierId].filter((id): id is string => !!id); }))];
+    const memberItems = access.owner ? undefined : await tx.catalogItem.findMany({ where: { userId: business.ownerId, OR: [{ teamBusinessId: businessId }, { id: { in: linkedItems } }] }, select: cachedItemSelect });
+    const memberContacts = access.owner ? undefined : await tx.tradingParty.findMany({ where: { userId: business.ownerId, OR: [{ teamBusinessId: businessId }, { id: { in: linkedParties } }] }, select: { ...cachedPartySelect, kind: true } });
+    const cachedEntries = entries.filter(row => can(invoicePermission(row.type, "view"))).map(toCachedEntry);
     const attachments = new Map(cachedEntries.map(({ id, hasInvoicePdf }) => [id, hasInvoicePdf]));
     return {
-      entries: cachedEntries, openings, receipts: receipts.map(toCachedReceipt), stockMovements, stockLevels,
-      invoices: invoices.map(({ document, entryId, totalMinor, ...invoice }) => ({
+      entries: cachedEntries, openings: can("gst.overview.view") || can("gst.settlement.view") || can("gst.filing.gstr3b.view") || can("gst.filing.gstr9.view") ? openings : [],
+      receipts: receipts.filter(row => row.allocations.every(a => {
+        const type = invoiceTypes.get(a.invoiceId);
+        return type && (can("payments.history.view") || can("payments.invoice_balance.view") || can(type === "SALE" ? "payments.receivable.view" : "payments.payable.view"));
+      })).map(toCachedReceipt),
+      stockMovements: can("inventory.movements.view") || can("inventory.stock.view") ? stockMovements.map(row => ({ ...row, valuePaise: can("inventory.valuation.view") ? row.valuePaise : null, ...(!can("inventory.movements.view") ? { reason: "", invoiceId: null, lineId: null } : {}) })) : [], stockLevels: can("inventory.stock.view") ? stockLevels : [],
+      memberItems: memberItems?.filter(() => can("inventory.items.view")).map(item => visibleCatalogItem(item, access)),
+      memberContacts: memberContacts?.filter(item => can(item.kind === "CUSTOMER" ? "customers.view" : "suppliers.view")),
+      invoices: permittedInvoices.map(({ document, entryId, totalMinor, ...invoice }) => ({
         ...invoice, draft: document,
         ledgerSource: entryId ? { entryId, hasPdf: attachments.get(entryId) ?? false, total: totalMinor } : undefined,
       }) as InvoiceRecord),

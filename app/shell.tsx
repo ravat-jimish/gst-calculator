@@ -1,5 +1,6 @@
 "use client";
 
+import { permits, reportPermissions } from "@/features/business-team/permissions";
 import { brandName } from "@/lib/brand";
 import { InstallAction } from "@/features/pwa/install";
 import { useToast } from "./toast";
@@ -49,7 +50,8 @@ export function Shell({ userName, businesses, business, view, month, period, set
     return () => desktop.removeEventListener("change", closeOnDesktop);
   }, []);
   const showToast = useToast();
-  const { navigate, rememberWorkspace } = useLedger();
+  const { navigate, rememberWorkspace, access } = useLedger();
+  const can = (key: string) => !business || !access[business.id] || permits(access[business.id], key);
   const closeDrawer = () => drawer.current?.close();
 
   const navigation = (surface: "sidebar" | "drawer") => (
@@ -82,38 +84,38 @@ export function Shell({ userName, businesses, business, view, month, period, set
           <Building2 aria-hidden /> Add a business
         </Link>}
         <nav className="drawer-nav" aria-label="Main navigation">
-          <Link className="nav-link" aria-current={view === "dashboard" ? "page" : undefined}
+          {can("dashboard.view") && <Link className="nav-link" aria-current={view === "dashboard" ? "page" : undefined}
             href={viewUrl("dashboard", business?.id, month, undefined, period)} onClick={closeDrawer}>
             <LayoutDashboard aria-hidden /> Dashboard
-          </Link>
-          <Link className="nav-link" aria-current={view === "gst" ? "page" : undefined}
+          </Link>}
+          {["overview", "output", "input", "parties", "settlement", "review", "reconciliation", "filing.gstr1", "filing.hsn", "filing.purchase_register", "filing.gstr3b", "filing.gstr9"].some(key => can("gst." + key + ".view")) && <Link className="nav-link" aria-current={view === "gst" ? "page" : undefined}
             href={viewUrl("gst", business?.id, month, undefined, period)} onClick={closeDrawer}>
             <Wallet aria-hidden /> GST Ledger
-          </Link>
-          <Link className="nav-link" aria-current={invoiceActive ? "page" : undefined}
+          </Link>}
+          {(can("sales.invoice.view") || can("purchase.invoice.view")) && <Link className="nav-link" aria-current={invoiceActive ? "page" : undefined}
             href={invoiceSectionUrl("create", business?.id, month, period)} onNavigate={onInvoiceList} onClick={closeDrawer}>
             <FileText aria-hidden /> {invoiceSectionLabels.create}
-          </Link>
-          <Link className="nav-link" aria-current={customersActive ? "page" : undefined}
+          </Link>}
+          {can("customers.view") && <Link className="nav-link" aria-current={customersActive ? "page" : undefined}
             href={invoiceSectionUrl("customers", business?.id, month, period)} onClick={closeDrawer}>
             <UsersRound aria-hidden /> {invoiceSectionLabels.customers}
-          </Link>
-          <Link className="nav-link" aria-current={suppliersActive ? "page" : undefined}
+          </Link>}
+          {can("suppliers.view") && <Link className="nav-link" aria-current={suppliersActive ? "page" : undefined}
             href={invoiceSectionUrl("suppliers", business?.id, month, period)} onClick={closeDrawer}>
             <Building2 aria-hidden /> {invoiceSectionLabels.suppliers}
-          </Link>
-          <Link className="nav-link" aria-current={view === "items" ? "page" : undefined}
+          </Link>}
+          {(can("inventory.items.view") || can("inventory.movements.view") || can("barcode.view")) && <Link className="nav-link" aria-current={view === "items" ? "page" : undefined}
             href={viewUrl("items", business?.id, month, undefined, period)} onClick={closeDrawer}>
             <Package aria-hidden /> Inventory
-          </Link>
-          <Link className="nav-link" aria-current={view === "payments" || view === "payment-history" ? "page" : undefined}
-            href={viewUrl("payments", business?.id, month, undefined, period)} onClick={closeDrawer}>
+          </Link>}
+          {(can("payments.receivable.view") || can("payments.payable.view") || can("payments.history.view")) && <Link className="nav-link" aria-current={view === "payments" || view === "payment-history" ? "page" : undefined}
+            href={viewUrl(can("payments.receivable.view") || can("payments.payable.view") ? "payments" : "payment-history", business?.id, month, undefined, period)} onClick={closeDrawer}>
             <ReceiptIndianRupee aria-hidden /> Payments
-          </Link>
-          <Link className="nav-link" aria-current={view === "reports" ? "page" : undefined}
+          </Link>}
+          {(can("reports.generator.view") || Object.values(reportPermissions).some(key => can(key + ".view"))) && <Link className="nav-link" aria-current={view === "reports" ? "page" : undefined}
             href={viewUrl("reports", business?.id, month, undefined, period)} onClick={closeDrawer}>
             <ChartNoAxesCombined aria-hidden /> Reports
-          </Link>
+          </Link>}
           <Link className="nav-link" aria-current={view === "settings" ? "page" : undefined}
             href={viewUrl("settings", business?.id, month, undefined, period)} onClick={closeDrawer}>
             <Settings aria-hidden /> Settings
