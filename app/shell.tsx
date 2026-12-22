@@ -1,29 +1,27 @@
 "use client";
 
+import { brandName } from "@/lib/brand";
 import { InstallAction } from "@/features/pwa/install";
 import { useToast } from "./toast";
 
-import { Building2, ChartNoAxesCombined, ChevronDown, CircleUserRound, FilePlus2, FileText, LayoutDashboard, Menu, Package, Printer, ReceiptIndianRupee, ShieldCheck, Wallet, Settings, UsersRound, X } from "lucide-react";
+import { Building2, ChartNoAxesCombined, CircleUserRound, FileText, LayoutDashboard, Menu, Package, ReceiptIndianRupee, ShieldCheck, Wallet, Settings, UsersRound, X } from "lucide-react";
 import { BrandMark } from "./brand-mark";
 import PublicLink from "next/link";
 import { LedgerLink as Link, useLedger } from "./ledger-context";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef } from "react";
 import type { PeriodKind } from "../lib/period";
 import { invoiceSectionLabels, invoiceSectionUrl, viewUrl, workspacePath, type InvoiceSection, type SettingsSection, type View } from "../lib/views";
 import { SignOut } from "./forms";
 import { privacyPath, termsPath } from "../lib/legal";
-import { version } from "../package.json";
+import packageInfo from "../package.json";
 
-
-const invoiceIcons = { create: FileText, configure: Settings };
-const invoiceDrawerSections = ["create", "configure"] as const;
 
 type Business = { id: string; name: string; gstin: string };
 
 export function Brand() {
   return <span className="brand">
     <BrandMark />
-    <span>Arth<span className="brand-accent">Desk</span></span>
+    <span>{brandName}</span>
   </span>;
 }
 
@@ -44,8 +42,6 @@ export function Shell({ userName, businesses, business, view, month, period, set
   const suppliersActive = view === "invoice" && invoiceSection === "suppliers";
   const invoiceActive = view === "invoice" && !customersActive && !suppliersActive;
   const drawer = useRef<HTMLDialogElement>(null);
-  const [invoiceExpanded, setInvoiceExpanded] = useState(invoiceActive);
-  useEffect(() => { if (invoiceActive) setInvoiceExpanded(true); }, [invoiceActive]);
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 64rem)");
     const closeOnDesktop = () => { if (desktop.matches) drawer.current?.close(); };
@@ -94,18 +90,10 @@ export function Shell({ userName, businesses, business, view, month, period, set
             href={viewUrl("gst", business?.id, month, undefined, period)} onClick={closeDrawer}>
             <Wallet aria-hidden /> GST Ledger
           </Link>
-          <DrawerGroup id={`${surface}-invoice-links`} label="Invoice Builder" icon={<FilePlus2 aria-hidden />}
-            open={invoiceExpanded} onToggle={() => setInvoiceExpanded((open) => !open)}>
-            {invoiceDrawerSections.map((section) => {
-              const Icon = invoiceIcons[section];
-              return <li key={section}>
-                <Link className="nav-link" aria-current={view === "invoice" && (invoiceSection ?? "create") === section ? "page" : undefined}
-                  href={invoiceSectionUrl(section, business?.id, month, period)} onNavigate={section === "create" ? onInvoiceList : undefined} onClick={closeDrawer}>
-                  <Icon aria-hidden /> {invoiceSectionLabels[section]}
-                </Link>
-              </li>;
-            })}
-          </DrawerGroup>
+          <Link className="nav-link" aria-current={invoiceActive ? "page" : undefined}
+            href={invoiceSectionUrl("create", business?.id, month, period)} onNavigate={onInvoiceList} onClick={closeDrawer}>
+            <FileText aria-hidden /> {invoiceSectionLabels.create}
+          </Link>
           <Link className="nav-link" aria-current={customersActive ? "page" : undefined}
             href={invoiceSectionUrl("customers", business?.id, month, period)} onClick={closeDrawer}>
             <UsersRound aria-hidden /> {invoiceSectionLabels.customers}
@@ -142,7 +130,7 @@ export function Shell({ userName, businesses, business, view, month, period, set
                 <FileText aria-hidden /><span className="action-tooltip">Terms and Conditions</span>
               </PublicLink>
             </nav>
-            <small className="drawer-version" title={`Version ${version}`}>{`v${version}`}</small>
+            <small className="drawer-version" title={`Version ${packageInfo.version}`}>{`v${packageInfo.version}`}</small>
           </div>
         </footer>
       </div>
@@ -153,10 +141,7 @@ export function Shell({ userName, businesses, business, view, month, period, set
       <div className="container bar-content">
         <div className="header-group">
           <button type="button" className="icon-button mobile-menu-toggle" aria-label="Open menu" aria-haspopup="dialog" aria-controls="workspace-menu"
-            onClick={() => {
-              setInvoiceExpanded(invoiceActive);
-              drawer.current?.showModal();
-            }}><Menu aria-hidden /></button>
+            onClick={() => drawer.current?.showModal()}><Menu aria-hidden /></button>
           <Link href={viewUrl("dashboard", business?.id, month, undefined, period)} className="brand-link"><Brand /></Link>
         </div>
         <div className="header-group">
@@ -176,21 +161,4 @@ export function Shell({ userName, businesses, business, view, month, period, set
       {navigation("drawer")}
     </dialog>
   </>;
-}
-
-function DrawerGroup({ id, label, icon, open, onToggle, children }: {
-  id: string; label: string; icon: ReactNode; open: boolean; onToggle: () => void; children: ReactNode;
-}) {
-  return <div>
-    <button type="button" className="nav-link drawer-group-toggle" aria-controls={id} aria-expanded={open} onClick={onToggle}>
-      {icon} {label} <ChevronDown className="drawer-group-chevron" aria-hidden />
-    </button>
-    <ul className="drawer-group-links" id={id} hidden={!open}>{children}</ul>
-  </div>;
-}
-
-export function PrintReport() {
-  return <button className="secondary button-with-icon" type="button" onClick={() => window.print()}>
-    <Printer aria-hidden /> Print report
-  </button>;
 }

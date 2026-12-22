@@ -1,7 +1,7 @@
 "use client";
 
 import { InstallSettings } from "@/features/pwa/install";
-import { ArrowLeft, Building2, ChevronDown, ChevronRight, CircleUserRound, Eye, KeyRound, Mail, Pencil, Plus, Shield, Smartphone } from "lucide-react";
+import { ArrowLeft, Building2, ChevronDown, ChevronRight, CircleUserRound, Eye, FileText, KeyRound, Mail, Pencil, Plus, Shield, Smartphone } from "lucide-react";
 import { LedgerLink as Link, useLedger } from "@/app/ledger-context";
 import { BusinessForm } from "./business-form";
 import { phoneOnlyEmailSuffix } from "@/lib/phone";
@@ -12,8 +12,10 @@ import { ProfilePanel } from "./profile";
 import { PhoneForm } from "./phone-form";
 import { EmailSecurity, PasswordLink } from "./email-security";
 import { PasswordForm } from "./password-form";
+import { InvoiceConfiguration } from "@/features/invoices/configuration/invoice-configuration";
+import { invoiceDefaults } from "@/features/invoices/domain/invoice";
 
-const settingsIcons = { profile: CircleUserRound, business: Building2, security: Shield };
+const settingsIcons = { profile: CircleUserRound, business: Building2, security: Shield, invoices: FileText };
 const securityItems = { email: { title: securityLabels.email, Icon: Mail }, phone: { title: securityLabels.phone, Icon: Smartphone }, password: { title: securityLabels.password, Icon: KeyRound } };
 type SecurityItem = keyof typeof securityItems;
 export function SettingsWorkspace({ query, business, businesses, month, period, settingsSection, phoneSandbox }: {
@@ -57,6 +59,14 @@ export function SettingsWorkspace({ query, business, businesses, month, period, 
       {profile && <ProfilePanel profile={{
         ...profile, email: profile.email.endsWith(phoneOnlyEmailSuffix) ? "" : profile.email,
       }} />}
+      {settingsSection === "invoices" && (business ? <InvoiceConfiguration key={business.id}
+        businessId={business.id} businessName={business.name} preferences={ledger.invoicePreferences[business.id] ?? invoiceDefaults}
+        onSave={(value) => ledger.commit({ kind: "invoice-preferences", businessId: business.id, value })} />
+        : <section className="panel settings-panel">
+          <h2>Configure Invoice</h2>
+          <p className="muted">Add a business before configuring invoices.</p>
+          <Link href={businessListHref} className="text-link">Go to Business settings</Link>
+        </section>)}
       {businessSection && detailId && <section className="panel settings-panel">
         <Link href={businessListHref} className="text-link settings-back"><ArrowLeft aria-hidden /> Businesses</Link>
         <div className="section-heading settings-panel-heading">
@@ -119,14 +129,14 @@ export function SettingsWorkspace({ query, business, businesses, month, period, 
         </>}
       </section> : <section className="panel settings-panel">
         <h2>Security</h2>
-        <nav aria-label="Security options" className="security-list">
+        <nav aria-label="Security options" className="settings-option-list">
           <ul className="registration-list">
             {(Object.entries(securityItems) as [SecurityItem, typeof securityItems[SecurityItem]][]).map(([item, { title, Icon }]) =>
               <li key={item}>
-                <Link href={securityItemHref(item)} className="security-row">
+                <Link href={securityItemHref(item)} className="settings-option">
                   <span className="settings-row-icon"><Icon aria-hidden /></span>
                   <span><strong>{title}</strong><small>{securityStatus[item]}</small></span>
-                  <ChevronRight className="security-row-arrow" aria-hidden />
+                  <ChevronRight className="settings-option-arrow" aria-hidden />
                 </Link>
               </li>)}
           </ul>

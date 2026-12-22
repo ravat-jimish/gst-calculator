@@ -15,7 +15,7 @@ export function LegalPage({ title, currentPath, children }: {
       </div>
     </header>
     <main className="container legal-page">
-      <nav className="panel legal-links legal-page-nav" aria-label="About ArthDesk">
+      <nav className="panel legal-links legal-page-nav" aria-label="About LekhaVahi">
         <Link href={privacyPath} aria-current={currentPath === privacyPath ? "page" : undefined}>Privacy Policy</Link>
         <Link href={termsPath} aria-current={currentPath === termsPath ? "page" : undefined}>Terms and Conditions</Link>
         <Link href={brandStoryPath} aria-current={currentPath === brandStoryPath ? "page" : undefined}>Brand Story</Link>
@@ -34,6 +34,6 @@ export function LegalPage({ title, currentPath, children }: {
 
 export function LegalContact() {
   const email = process.env.LEGAL_CONTACT_EMAIL;
-  return email ? <>Email <a href={`mailto:${email}`}>{email}</a> to contact the ArthDesk operator.</>
-    : <>Contact the ArthDesk operator who provided your access.</>;
+  return email ? <>Email <a href={`mailto:${email}`}>{email}</a> to contact the LekhaVahi operator.</>
+    : <>Contact the LekhaVahi operator who provided your access.</>;
 }

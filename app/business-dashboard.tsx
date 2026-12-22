@@ -3,11 +3,13 @@
 import { InstallInvitation } from "@/features/pwa/install";
 import { ArrowDownLeft, ArrowUpRight, ChartNoAxesCombined, ChevronRight, Clock3, FilePlus2, Layers, ReceiptIndianRupee, ShoppingBag, TriangleAlert, Wallet } from "lucide-react";
 import { formatInvoiceAmount, invoiceDefaults, invoiceDisplayDate, type InvoiceCurrency } from "@/features/invoices/domain/invoice";
-import type { PeriodKind } from "../lib/period";
+import { todayInIndia, type PeriodKind } from "../lib/period";
 import type { Receivables } from "@/features/payments/receivables";
 import { invoiceDetailUrl, newInvoiceUrl, viewUrl, outstandingPaymentsUrl, paymentRecordUrl } from "../lib/views";
 import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
 import { LedgerLink } from "./ledger-context";
+import { paymentDueStatus } from "@/features/payments/payment-due";
+import type { CSSProperties } from "react";
 
 type Amounts = Map<InvoiceCurrency, bigint>;
 
@@ -17,8 +19,10 @@ function addAmount(totals: Amounts, currency: InvoiceCurrency, amount: bigint) {
 
 function CurrencyTotals({ totals }: { totals: Amounts }) {
   if (!totals.size) return <strong>{formatInvoiceAmount(0n)}</strong>;
-  return <>{[...totals.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([currency, amount]) =>
-    <strong key={currency}>{formatInvoiceAmount(amount, { ...invoiceDefaults, currency })}{currency !== "INR" && ` ${currency}`}</strong>)}</>;
+  return <>{[...totals.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([currency, amount]) => {
+    const formatted = formatInvoiceAmount(amount, { ...invoiceDefaults, currency }) + (currency === "INR" ? "" : ` ${currency}`);
+    return <strong key={currency} style={{ "--amount-characters": formatted.length } as CSSProperties}>{formatted}</strong>;
+  })}</>;
 }
 
 export function BusinessDashboard({ businessId, month, period, start, end, gstPayable, unusedItc, records, data }: {
@@ -58,7 +62,13 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
       party: invoice.customer, amount: formatInvoiceAmount(total, invoice.format), href: url("payment-history") });
   }
 
-  const attention = [...open].sort((a, b) => Number(b.paid > 0n) - Number(a.paid > 0n) || a.date.localeCompare(b.date)).slice(0, 2);
+  const today = todayInIndia();
+  const attention = open.flatMap((invoice) => {
+    const status = paymentDueStatus(invoice.dueDate, today);
+    return invoice.date <= today && invoice.dueDate && (status === "overdue" || status === "today" || status === "soon")
+      ? [{ invoice, dueDate: invoice.dueDate, status }] : [];
+  }).sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.invoice.date.localeCompare(b.invoice.date)
+    || a.invoice.number.localeCompare(b.invoice.number));
   const draft = records.find((record) => record.businessId === businessId && record.status === "draft");
 
   return <>
@@ -77,12 +87,11 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
       })}
     </div>
     <nav className="business-dashboard-actions" aria-label="Quick actions">
-      <LedgerLink className="home-link dashboard-primary-action" href={newInvoiceUrl("SALE")}><ReceiptIndianRupee aria-hidden /> Record sale</LedgerLink>
-      <LedgerLink className="home-link secondary" href={newInvoiceUrl("PURCHASE")}><ShoppingBag aria-hidden /> Record purchase</LedgerLink>
-      <LedgerLink className="home-link secondary" href={newInvoiceUrl()}><FilePlus2 aria-hidden /> Create invoice</LedgerLink>
-      <LedgerLink className="home-link secondary" href={paymentRecordUrl()}><Wallet aria-hidden /> Record payment</LedgerLink>
+      <LedgerLink className="home-link dashboard-primary-action" href={newInvoiceUrl("SALE")} prefetch><ReceiptIndianRupee aria-hidden /> Record sale</LedgerLink>
+      <LedgerLink className="home-link secondary" href={newInvoiceUrl("PURCHASE")} prefetch><ShoppingBag aria-hidden /> Record purchase</LedgerLink>
+      <LedgerLink className="home-link secondary" href={newInvoiceUrl()} prefetch><FilePlus2 aria-hidden /> Create invoice</LedgerLink>
+      <LedgerLink className="home-link secondary" href={paymentRecordUrl()} prefetch><Wallet aria-hidden /> Record payment</LedgerLink>
     </nav>
-    <InstallInvitation />
     <div className="business-dashboard-grid">
       <section className="panel dashboard-gst dashboard-tone-gst">
         <div className="section-heading"><h2><Layers aria-hidden /> GST Summary</h2>
@@ -94,18 +103,27 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
         </dl>
       </section>
       <section className="panel dashboard-attention dashboard-tone-attention">
-        <h2><TriangleAlert aria-hidden /> Needs attention</h2>
+        <div className="section-heading"><h2><TriangleAlert aria-hidden /> Needs attention</h2>
+          {open.length > 0 && <LedgerLink className="text-link" href={outstandingPaymentsUrl("")}>View outstanding</LedgerLink>}
+        </div>
         {(attention.length > 0 || draft) ? <ul className="dashboard-rows">
-          {attention.map((invoice) => <li key={invoice.id}><LedgerLink href={paymentRecordUrl(invoice.id)}>
-            <span><strong>{invoice.number}</strong><small>{invoice.customer}{invoice.paid > 0n && " · Partially paid"}</small></span>
-            <span className="dashboard-row-amount">{formatInvoiceAmount(invoice.total - invoice.paid, invoice.format)}<small>{invoice.type === "SALE" ? "To receive" : "To pay"}</small></span>
+          {attention.slice(0, 3).map(({ invoice, dueDate, status }) => <li key={invoice.id}><LedgerLink href={paymentRecordUrl(invoice.id)}>
+            <span><strong>{invoice.number}</strong><small>{invoice.customer}</small>
+              <small className="dashboard-due-date" data-due={status}>
+                {status === "overdue" ? "Overdue · " : status === "today" ? "Due today · " : "Due "}
+                <time dateTime={dueDate}>{invoiceDisplayDate(dueDate)}</time>
+              </small>
+            </span>
+            <span className="dashboard-row-amount">{formatInvoiceAmount(invoice.total - invoice.paid, invoice.format)}
+              <small>{invoice.type === "SALE" ? "To receive" : "To pay"}</small></span>
             <ChevronRight aria-hidden />
           </LedgerLink></li>)}
           {draft && <li><LedgerLink href={invoiceDetailUrl(draft.id, true)}>
             <span><strong>{draft.draft.number || "Untitled invoice"}</strong><small>Draft</small></span>
             <span className="dashboard-row-amount">Continue draft</span><ChevronRight aria-hidden />
           </LedgerLink></li>}
-        </ul> : <p className="muted">No outstanding invoices or drafts.</p>}
+        </ul> : <p className="muted">{open.length ? "No invoices overdue or due in the next 7 days." : "No outstanding invoices or drafts."}</p>}
+        {attention.length > 3 && <p className="muted dashboard-attention-more">{attention.length - 3} more overdue or due soon</p>}
       </section>
       <section className="panel dashboard-period dashboard-tone-period">
         <h2><ChartNoAxesCombined aria-hidden /> This period</h2>
@@ -128,5 +146,6 @@ export function BusinessDashboard({ businessId, month, period, start, end, gstPa
         </ul> : <p className="muted">No activity in this period.</p>}
       </section>
     </div>
+    <InstallInvitation />
   </>;
 }

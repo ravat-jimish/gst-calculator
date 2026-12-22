@@ -17,7 +17,7 @@ import { todayInIndia, type PeriodKind } from "@/lib/period";
 import { InitialPaymentFields } from "@/features/payments/initial-payment-fields";
 import { initialPaymentDetails } from "@/features/payments/initial-payment";
 import { InvoiceStockFields } from "./invoice-stock-fields";
-import type { InvoiceDraft } from "@/features/invoices/domain/invoice";
+import { invoiceSupplyRegions, type InvoiceDraft } from "@/features/invoices/domain/invoice";
 
 export function EntryForm({
   businessId,
@@ -198,6 +198,13 @@ export function EntryForm({
             Invoice date
             <input name="date" type="date" value={invoiceDate} onChange={(event) => setInvoiceDate(event.target.value)} required />
           </label>
+          <label>Due date <input name="dueDate" type="date" min={invoiceDate} defaultValue={invoiceDetails?.dueDate ?? ""} /></label>
+          <label>Place of supply<select name="placeOfSupply" defaultValue={invoiceDetails?.placeOfSupply ?? ""}>
+            <option value="">Select state or UT</option>
+            {Object.entries(invoiceSupplyRegions).map(([group, regions]) => <optgroup key={group} label={group}>
+              {regions.map((region) => <option key={region}>{region}</option>)}
+            </optgroup>)}
+          </select></label>
           <label>
             Supply type
             <select

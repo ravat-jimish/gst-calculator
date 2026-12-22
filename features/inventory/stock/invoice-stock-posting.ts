@@ -6,16 +6,19 @@ import { todayInIndia, validDate } from "@/lib/period";
 export class InventoryError extends Error {}
 
 export async function postInvoiceStock(tx: Prisma.TransactionClient, business: { id: string; ownerId: string }, invoiceId: string,
-  draft: InvoiceDraft): Promise<Movement[]> {
+  draft: InvoiceDraft, legacyWithoutStockDate = false): Promise<Movement[]> {
   const previous = await tx.stockMovement.findMany({ where: { businessId: business.id, invoiceId }, orderBy: { sequence: "asc" } });
   const active = activeInvoiceMovements(previous);
+  const historicalDate = legacyWithoutStockDate ? active.values().next().value?.date : undefined;
+  // A legacy edit should adjust stock that was posted without backfilling stock never recorded.
+  if (legacyWithoutStockDate && !historicalDate) return [];
   const selected = draft.trackStock ? draft.lines.filter((line) => line.catalogItemId) : [];
   const lines = selected.filter((line) => lineStockQuantity(line, draft) !== 0n);
   if (draft.trackStock && !selected.length) throw new InventoryError("Select at least one tracked item to record stock.");
   if (selected.some((line) => !invoiceQuantity(line.quantity) || invoiceDecimal(line.price) === null || !validStockQuantity(line))) {
     throw new InventoryError("The stock quantity must be between zero and the invoice quantity.");
   }
-  const date = draft.stockDate || draft.date;
+  const date = draft.stockDate || historicalDate || draft.date;
   if (lines.length && (!validDate(date) || date > todayInIndia())) throw new InventoryError("Enter a valid stock movement date.");
   const ids = [...new Set([...selected.map((line) => line.catalogItemId!), ...[...active.values()].map((row) => row.itemId)])];
   if (!ids.length) return [];

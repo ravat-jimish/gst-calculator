@@ -1,5 +1,6 @@
 "use client";
 
+import { invoiceBankFields } from "../domain/invoice-footer";
 import { palette } from "@/lib/palette";
 
 import { ArrowLeft, ChevronRight, FileOutput, Hash, LayoutTemplate, NotebookPen, Wallet } from "lucide-react";
@@ -12,6 +13,8 @@ const groups = {
   numbering: { title: "Invoice numbering", icon: Hash },
   currency: { title: "Currency & amounts", icon: Wallet },
   template: { title: "PDF template", icon: LayoutTemplate },
+  bank: { title: "Payment details", icon: Wallet },
+  signature: { title: "Sales invoice signature", icon: NotebookPen },
   notes: { title: "Invoice notes", icon: NotebookPen },
   delivery: { title: "PDF & delivery", icon: FileOutput },
 } as const;
@@ -30,6 +33,7 @@ export function InvoiceConfiguration({ businessId, businessName, preferences, on
   const numbering = values[numberingKey];
   const nextNumber = resetNumbering || numbering.nextNumber === preferences[numberingKey].startsAt ? numbering.startsAt : numbering.nextNumber;
   const [saving, setSaving] = useState(false);
+  const [readingSignature, setReadingSignature] = useState(false);
   const [preview, setPreview] = useState(false);
   const toast = useToast();
 
@@ -53,6 +57,8 @@ export function InvoiceConfiguration({ businessId, businessName, preferences, on
     numbering: "Sales and purchase sequences",
     currency: preferences.currency + " · " + formatInvoiceAmount(12345678n, preferences, false),
     template: invoiceTemplates[preferences.template].label,
+    bank: preferences.bankDetails?.bank || "Bank details for sales invoices",
+    signature: preferences.signatureImage ? "Signature configured" : "No signature configured",
     notes: preferences.notes ? "Default note set" : "No default note",
     delivery: (preferences.paper === "a4" ? "A4" : "Letter") + " · " + (preferences.delivery === "share" ? "Share PDF" : "Download PDF"),
   };
@@ -115,6 +121,54 @@ export function InvoiceConfiguration({ businessId, businessName, preferences, on
     case "notes":
       controls = <label>Default note<textarea rows={3} maxLength={500} value={values.notes} onChange={(e) => update("notes", e.target.value)} /></label>;
       break;
+    case "bank":
+      controls = Object.entries(invoiceBankFields).map(([key, label]) => {
+        const field = key as keyof typeof invoiceBankFields;
+        return <label key={key}>{label}<input maxLength={100} value={values.bankDetails?.[field] ?? ""}
+          onChange={(event) => update("bankDetails", { ...values.bankDetails, [field]: event.target.value })} /></label>;
+      });
+      break;
+    case "signature":
+      controls = <>
+        <label>Upload signature image
+          <input type="file" accept="image/png,image/jpeg" disabled={readingSignature || saving} onChange={async (event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (!file) return;
+            setReadingSignature(true);
+            try {
+              if (file.size > 5_000_000 || !["image/png", "image/jpeg"].includes(file.type)) throw new Error();
+              const image = await createImageBitmap(file);
+              try {
+                const canvas = document.createElement("canvas");
+                const scale = Math.min(1, 480 / image.width, 160 / image.height);
+                canvas.width = Math.max(1, Math.round(image.width * scale));
+                canvas.height = Math.max(1, Math.round(image.height * scale));
+                const context = canvas.getContext("2d");
+                if (!context) throw new Error();
+                context.drawImage(image, 0, 0, canvas.width, canvas.height);
+                const signature = canvas.toDataURL("image/png");
+                if (signature.length > 180_000) throw new Error();
+                update("signatureImage", signature);
+              } finally {
+                image.close();
+              }
+            } catch {
+              toast("Choose a clear PNG or JPEG signature image under 5 MB.", "error");
+            } finally {
+              setReadingSignature(false);
+            }
+          }} />
+        </label>
+        <p>Applies automatically to sales invoices issued from the invoice builder for this business.</p>
+        {values.signatureImage && <>
+          {/* Uploaded signature images are stored as bounded PNG data URLs. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="invoice-signature-image" src={values.signatureImage} alt="Signature preview" />
+          <button type="button" className="secondary" disabled={readingSignature || saving} onClick={() => update("signatureImage", undefined)}>Remove signature</button>
+        </>}
+      </>;
+      break;
     case "delivery":
       controls = <>
         <label>PDF paper size<select value={values.paper} onChange={(e) => update("paper", e.target.value === "letter" ? "letter" : "a4")}>
@@ -126,25 +180,24 @@ export function InvoiceConfiguration({ businessId, businessName, preferences, on
       </>;
   }
 
-  return <div className="invoice-config" data-section-open={Boolean(group)}>
-    <header className="builder-heading invoice-config-heading">
-      <div><h1>Configure Invoice</h1><p title={businessName}>{businessName}</p></div>
-    </header>
+  return <section className="panel settings-panel invoice-config" aria-labelledby="invoice-config-title" data-section-open={Boolean(group)}>
+    <h2 id="invoice-config-title">Configure Invoice</h2>
+    <p className="muted invoice-config-business">{businessName}</p>
     <div className="invoice-config-layout">
-      <nav className="panel invoice-config-nav" aria-label="Invoice configuration">
-        <ul className="invoice-config-list">
+      <nav className="settings-option-list invoice-config-nav" aria-label="Invoice configuration">
+        <ul className="registration-list">
           {(Object.keys(groups) as Group[]).map((key) => {
             const { title, icon: Icon } = groups[key];
-            return <li key={key}><button type="button" className="security-row invoice-config-row" aria-controls="invoice-config-detail"
-              disabled={saving} aria-current={key === selectedGroup ? "true" : undefined} onClick={() => select(key)}>
-              <span className="action-icon"><Icon aria-hidden /></span>
-              <span className="invoice-config-label"><strong>{title}</strong><small title={summaries[key]}>{summaries[key]}</small></span>
-              <ChevronRight aria-hidden className="invoice-config-chevron" />
+            return <li key={key}><button type="button" className="settings-option invoice-config-row" aria-controls="invoice-config-detail"
+              disabled={saving || readingSignature} aria-current={key === selectedGroup ? "true" : undefined} onClick={() => select(key)}>
+              <span className="settings-row-icon"><Icon aria-hidden /></span>
+              <span><strong>{title}</strong><small>{summaries[key]}</small></span>
+              <ChevronRight aria-hidden className="settings-option-arrow" />
             </button></li>;
           })}
         </ul>
       </nav>
-      <form id="invoice-config-detail" aria-labelledby="invoice-config-section-title" className="panel stack invoice-config-form" onSubmit={async (event) => {
+      <form id="invoice-config-detail" aria-labelledby="invoice-config-section-title" className="stack invoice-config-form" onSubmit={async (event) => {
         event.preventDefault();
         if (saving) return;
         setSaving(true);
@@ -158,21 +211,19 @@ export function InvoiceConfiguration({ businessId, businessName, preferences, on
             ? { ...result, [otherNumbering]: values[otherNumbering] } : result);
           setNumberingResets((current) => ({ ...current, [numberingKey]: false }));
           toast("Invoice settings saved.");
-          if (selectedGroup !== "numbering" && !window.matchMedia("(min-width: 64rem)").matches) setGroup(undefined);
+          if (selectedGroup !== "numbering" && !window.matchMedia("(min-width: 72rem)").matches) setGroup(undefined);
         } catch {
           toast("Could not save invoice settings. Try again.", "error");
         } finally {
           setSaving(false);
         }
       }}>
-        <div className="builder-heading invoice-config-detail-heading">
-          <h2 id="invoice-config-section-title">{groups[selectedGroup].title}</h2>
-          <button type="button" className="secondary button-with-icon invoice-config-back"
-            onClick={() => setGroup(undefined)}><ArrowLeft aria-hidden /> Back</button>
-        </div>
-        <fieldset className="invoice-config-controls" disabled={saving}>{controls}</fieldset>
-        <div className="invoice-config-actions"><button type="submit" disabled={saving}>{saving ? "Saving…" : selectedGroup === "numbering" ? (numberingType === "SALE" ? "Save sales numbering" : "Save purchase numbering") : "Save settings"}</button></div>
+        <button type="button" className="text-button text-link settings-back invoice-config-back"
+          disabled={saving || readingSignature} onClick={() => setGroup(undefined)}><ArrowLeft aria-hidden /> Back</button>
+        <h3 id="invoice-config-section-title">{groups[selectedGroup].title}</h3>
+        <fieldset className="invoice-config-controls" disabled={saving || readingSignature}>{controls}</fieldset>
+        <div className="invoice-config-actions"><button type="submit" disabled={saving || readingSignature}>{saving ? "Saving…" : selectedGroup === "numbering" ? (numberingType === "SALE" ? "Save sales numbering" : "Save purchase numbering") : "Save settings"}</button></div>
       </form>
     </div>
-  </div>;
+  </section>;
 }

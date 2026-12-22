@@ -23,8 +23,8 @@
   z-index: 3;
   background: var(--sidebar);
   color: var(--sidebar-muted);
-  --art-leaf-foundation: var(--palette-ivory);
-  --art-leaf-growth: var(--palette-brand-light-jade);
+  --brand-leaf-foundation: var(--palette-ivory);
+  --brand-leaf-growth: var(--palette-brand-light-jade);
 }
 
 .workspace-loader-splash .brand-mark { width: 4rem; height: 3.5rem; }
@@ -39,5 +39,21 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .workspace-loader { --art-leaf-foundation: var(--palette-ivory); --art-leaf-growth: var(--palette-brand-light-jade); }
+  .workspace-loader { --brand-leaf-foundation: var(--palette-ivory); --brand-leaf-growth: var(--palette-brand-light-jade); }
+}
+
+.workspace-navigation-pending {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  background: var(--overlay);
+}
+
+.workspace-navigation-pending .workspace-loader {
+  min-block-size: auto;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface);
 }

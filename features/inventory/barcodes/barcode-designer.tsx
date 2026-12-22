@@ -1,6 +1,8 @@
 "use client";
 
 import { palette } from "@/lib/palette";
+import { documentName } from "@/lib/document-name";
+import { todayInIndia } from "@/lib/period";
 
 import { Download, Paintbrush, Search } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
@@ -22,7 +24,7 @@ function NumberField({ label, value, onChange, min = 0, max = 500, step = 0.1 }:
     onChange={(event) => onChange(event.target.valueAsNumber)} /></label>;
 }
 
-export function BarcodeDesigner() {
+export function BarcodeDesigner({ businessName }: { businessName: string }) {
   const { items, commit } = useLedger();
   const toast = useToast();
   const [query, setQuery] = useState("");
@@ -156,7 +158,9 @@ export function BarcodeDesigner() {
         const { x, y } = labelPosition(position);
         pdf.addImage(raster, "PNG", x, y, width, height, "stock-label", "FAST");
       }
-      pdf.save("barcode-labels.pdf");
+      const item = items.get(itemId);
+      const date = todayInIndia();
+      pdf.save(documentName(businessName, "BARCODE-LABELS", date, date, item?.sku || item?.name || normalizedCode) + ".pdf");
     } catch {
       toast("Could not prepare the label PDF. Try again.", "error");
     } finally {

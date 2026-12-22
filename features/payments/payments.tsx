@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Eye, History, ListFilter, Plus, Search, X } from "lucide-react";
+import { ArrowLeft, Eye, History, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { decimalToHundredths } from "@/lib/gst";
 import { formatInvoiceAmount, invoiceDisplayDate } from "@/features/invoices/domain/invoice";
@@ -12,10 +12,16 @@ import type { Receipt, Receivable, Receivables } from "./receivables";
 import { LoadingLabel } from "@/app/loading-indicator";
 import { recordReceipt } from "./payment-actions";
 import { useToast } from "@/app/toast";
+import { ListDateRange, ListFilterPanel, ListFilterSummary, ListFilterToggle, ListSearch, listDateRangeLabel } from "@/app/list-controls";
+import { dueLabels, paymentDueStatus } from "./payment-due";
 
 const balance = (invoice: Receivable) => invoice.total - invoice.paid;
 const currency = (invoice: Receivable) => invoice.format?.currency ?? "INR";
 const group = (invoice: Receivable) => JSON.stringify([invoice.type, invoice.customerKey, currency(invoice)]);
+const partyGstin = (invoice: Receivable) => invoice.customerKey.startsWith("gstin:") ? invoice.customerKey.slice(6) : "";
+const partyLabel = (invoice: Receivable) => [invoice.customer, partyGstin(invoice)].filter(Boolean).join(" · ");
+const matchesInvoice = (invoice: Receivable, query: string) =>
+  [invoice.number, invoice.customer, partyGstin(invoice)].some((value) => value.toLowerCase().includes(query));
 const amountText = (value: bigint) => `${value / 100n}.${(value % 100n).toString().padStart(2, "0")}`;
 const paymentLabels = { paid: "Fully paid", partial: "Partially paid", unpaid: "Unpaid" };
 
@@ -43,13 +49,13 @@ export function Payments({ business, invoiceRecords, history, navigationHref, in
   });
   const [invoiceType, setInvoiceType] = useState(initialType === "SALE" || initialType === "PURCHASE" ? initialType : "");
   const [status, setStatus] = useState(openOnly ? "open" : "");
+  const [dueFilter, setDueFilter] = useState("");
   const [customerFilter, setCustomerFilter] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [preview, setPreview] = useState<InvoiceRecord>();
-  const [invoiceSearch, setInvoiceSearch] = useState("");
-  const [historySearch, setHistorySearch] = useState("");
+  const [search, setSearch] = useState("");
   const toast = useToast();
 
   const invoices = data.invoices;
@@ -57,36 +63,36 @@ export function Payments({ business, invoiceRecords, history, navigationHref, in
   const recordById = new Map(invoiceRecords.filter((record) => record.businessId === businessId && record.status === "saved")
     .map((record) => [record.id, record]));
   const matchingType = invoices.filter((invoice) => !invoiceType || invoice.type === invoiceType);
-  const parties = new Map(matchingType.map((invoice) => [invoice.customerKey, invoice.customer]));
-  const invoiceQuery = invoiceSearch.trim().toLowerCase();
-  const historyQuery = historySearch.trim().toLowerCase();
+  const parties = new Map(matchingType.map((invoice) => [invoice.customerKey, partyLabel(invoice)]));
+  const query = search.trim().toLowerCase();
+  const today = todayInIndia();
+  const inRange = (date: string) => (!fromDate || date >= fromDate) && (!toDate || date <= toDate);
   const visibleInvoices = matchingType.filter((invoice) =>
-    [invoice.number, invoice.customer].some((value) => value.toLowerCase().includes(invoiceQuery)) &&
-    (!fromDate || invoice.date >= fromDate) && (!toDate || invoice.date <= toDate) &&
+    matchesInvoice(invoice, query) && inRange(invoice.date) &&
+    (!dueFilter || (balance(invoice) > 0n && paymentDueStatus(invoice.dueDate, today) === dueFilter)) &&
     (!customerFilter || customerFilter === invoice.customerKey) &&
     (!status || (status === "open" ? balance(invoice) > 0n : paymentStatus(invoice) === status)));
-  const visibleReceipts = data.receipts.filter((receipt) => !historyQuery ||
-    receipt.reference.toLowerCase().includes(historyQuery) || receipt.allocations.some(({ invoiceId }) => {
+  const visibleReceipts = history ? data.receipts.filter((receipt) => inRange(receipt.date)
+    && (!invoiceType || receipt.allocations.some(({ invoiceId }) => invoiceById.get(invoiceId)?.type === invoiceType))
+    && (!query || receipt.reference.toLowerCase().includes(query) || receipt.allocations.some(({ invoiceId }) => {
       const invoice = invoiceById.get(invoiceId);
-      return invoice && [invoice.number, invoice.customer].some((value) => value.toLowerCase().includes(historyQuery));
-    }));
+      return invoice && matchesInvoice(invoice, query);
+    }))) : [];
+  const typeLabel = invoiceType === "SALE" ? history ? "Received" : "Sales"
+    : invoiceType === "PURCHASE" ? history ? "Paid" : "Purchases" : history ? "All payments" : "All invoices";
+  const filtersLabel = history ? "Payment history filters" : "Invoice filters";
+  const filterToggle = <ListFilterToggle id="payment-filters" open={filtersOpen} label={filtersLabel}
+    onToggle={() => setFiltersOpen(!filtersOpen)} disabled={!business} />;
 
   return <>
     <header className="builder-heading payments-heading">
       <div><h1>{history ? "Payment history" : "Payments"}</h1>{business && <p className="muted">{business.name}</p>}</div>
-      {(history ? data.receipts.length > 0 : invoices.length > 0) &&
-        <label className="invoice-index-search payment-search">
-          <span className="visually-hidden">{history ? "Search payment history" : "Search payment invoices"}</span>
-          <Search aria-hidden />
-          <input type="search"
-          placeholder={history ? "Search by invoice, name, or reference" : "Search by invoice number or name"}
-          value={history ? historySearch : invoiceSearch}
-          onChange={(event) => (history ? setHistorySearch : setInvoiceSearch)(event.target.value)} />
-        </label>}
-      {history ? <LedgerLink className="home-link secondary" href={navigationHref}><ArrowLeft aria-hidden /> Payments</LedgerLink> :
-      <div className="payment-heading-actions">
-        <button type="button" className="icon-button secondary" aria-label="Invoice filters" aria-expanded={filtersOpen}
-          aria-controls="payment-filters" disabled={!business} onClick={() => setFiltersOpen(!filtersOpen)}><ListFilter aria-hidden /></button>
+      {business && <ListSearch className="payment-search" label={history ? "Search payment history" : "Search payment invoices"}
+        placeholder={history ? "Invoice, party, GSTIN, or reference" : "Invoice number, party, or GSTIN"} value={search} onChange={setSearch} />}
+      {history ? <div className="payment-heading-actions">
+        {filterToggle}<LedgerLink className="home-link secondary" href={navigationHref}><ArrowLeft aria-hidden /> Payments</LedgerLink>
+      </div> : <div className="payment-heading-actions">
+        {filterToggle}
         {business && <LedgerLink className="icon-button secondary" href={navigationHref}
           aria-label="Payment history" title="Payment history"><History aria-hidden /></LedgerLink>}
         <button type="button" className="button-with-icon" disabled={!outstanding.length} onClick={() => setReceipt({})}>
@@ -94,6 +100,50 @@ export function Payments({ business, invoiceRecords, history, navigationHref, in
         </button>
       </div>}
     </header>
+    {business && <>
+      <ListFilterSummary label={history ? "Current payment history filters" : "Current invoice filters"} onReset={() => {
+        setInvoiceType(""); setCustomerFilter(""); setStatus(""); setDueFilter(""); setSearch(""); setFromDate(""); setToDate("");
+      }}>
+        <span>{typeLabel}</span>
+        {!history && <>
+          <span>{parties.get(customerFilter) ?? (invoiceType === "SALE" ? "All customers" : invoiceType === "PURCHASE" ? "All suppliers" : "All parties")}</span>
+          <span>{status === "open" ? "Outstanding" : paymentLabels[status as keyof typeof paymentLabels] ?? "All statuses"}</span>
+          {dueFilter && <span>{dueLabels[dueFilter as keyof typeof dueLabels]}</span>}
+        </>}
+        {(fromDate || toDate) && <span>{listDateRangeLabel(fromDate, toDate)}</span>}
+      </ListFilterSummary>
+      <ListFilterPanel id="payment-filters" open={filtersOpen} label={filtersLabel}>
+        <label>{history ? "Payment direction" : "Invoice type"}
+          <select value={invoiceType} onChange={(event) => { setInvoiceType(event.target.value); setCustomerFilter(""); }}>
+            <option value="">{history ? "All payments" : "All invoices"}</option>
+            <option value="SALE">{history ? "Received" : "Sales"}</option>
+            <option value="PURCHASE">{history ? "Paid" : "Purchases"}</option>
+          </select>
+        </label>
+        {!history && <>
+          <label>{invoiceType === "SALE" ? "Customer" : invoiceType === "PURCHASE" ? "Supplier" : "Customer or supplier"}
+            <select value={customerFilter} onChange={(event) => setCustomerFilter(event.target.value)}>
+              <option value="">All parties</option>
+              {[...parties].sort(([, a], [, b]) => a.localeCompare(b)).map(([key, name]) =>
+                <option key={key} value={key}>{name}</option>)}
+            </select>
+          </label>
+          <label>Payment status
+            <select value={status} onChange={(event) => setStatus(event.target.value)}>
+              <option value="">All statuses</option><option value="open">Outstanding</option>
+              {Object.entries(paymentLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <label>Outstanding due status
+            <select value={dueFilter} onChange={(event) => setDueFilter(event.target.value)}>
+              <option value="">All due statuses</option>
+              {Object.entries(dueLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+        </>}
+        <ListDateRange label={history ? "Payment date" : "Invoice date"} from={fromDate} to={toDate} onFrom={setFromDate} onTo={setToDate} />
+      </ListFilterPanel>
+    </>}
     {!business ? <p className="panel">Add a business to record customer payments.</p> :
       history ? (visibleReceipts.length ? <ul className="invoice-records">{visibleReceipts.map((payment) => {
         const first = invoiceById.get(payment.allocations[0]?.invoiceId);
@@ -114,59 +164,14 @@ export function Payments({ business, invoiceRecords, history, navigationHref, in
           <dl className="payment-history-allocations">{payment.allocations.map(({ invoiceId, amount }) =>
             <div key={invoiceId}><dt>{invoiceById.get(invoiceId)?.number}</dt><dd>{formatInvoiceAmount(amount, first?.format)}</dd></div>)}</dl>
         </li>;
-      })}</ul> : <p className="panel muted" role="status">{data.receipts.length ? "No payments match your search." :
+      })}</ul> : <p className="panel muted" role="status">{data.receipts.length ? "No payments match your search or filters." :
         "No payments recorded yet. Open Payments to record a payment against an invoice."}</p>) : <>
-        <div className="payment-filter-chips" aria-label="Current invoice filters">
-          <span>{invoiceType === "SALE" ? "Sales" : invoiceType === "PURCHASE" ? "Purchases" : "All invoices"}</span>
-          <span>{parties.get(customerFilter) ?? (invoiceType === "SALE" ? "All customers" : invoiceType === "PURCHASE" ? "All suppliers" : "All parties")}</span>
-          <span>{status === "open" ? "Outstanding" : paymentLabels[status as keyof typeof paymentLabels] ?? "All statuses"}</span>
-          {(fromDate || toDate) && <span>{fromDate && toDate ? `${invoiceDisplayDate(fromDate)} – ${invoiceDisplayDate(toDate)}` :
-            fromDate ? `From ${invoiceDisplayDate(fromDate)}` : `Through ${invoiceDisplayDate(toDate)}`}</span>}
-          <button type="button" className="secondary payment-filter-reset" onClick={() => {
-            setInvoiceType("");
-            setCustomerFilter("");
-            setStatus("");
-            setInvoiceSearch("");
-            setFromDate("");
-            setToDate("");
-          }}>Reset filters</button>
-        </div>
-        <div id="payment-filters" className="panel payment-filters" hidden={!filtersOpen}>
-          <label>Invoice type
-            <select value={invoiceType} onChange={(event) => {
-              setInvoiceType(event.target.value);
-              setCustomerFilter("");
-            }}>
-              <option value="">All invoices</option>
-              <option value="SALE">Sales</option>
-              <option value="PURCHASE">Purchases</option>
-            </select>
-          </label>
-          <label>{invoiceType === "SALE" ? "Customer" : invoiceType === "PURCHASE" ? "Supplier" : "Customer or supplier"}
-            <select value={customerFilter} onChange={(event) => setCustomerFilter(event.target.value)}>
-              <option value="">All</option>
-              {[...parties].sort(([, a], [, b]) => a.localeCompare(b)).map(([key, name]) =>
-                <option key={key} value={key}>{name}</option>)}
-            </select>
-          </label>
-          <label>Payment status
-            <select value={status} onChange={(event) => setStatus(event.target.value)}>
-              <option value="">All statuses</option>
-              <option value="open">Outstanding</option>
-              {Object.entries(paymentLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
-          <label>Invoice date from
-            <input type="date" value={fromDate} max={toDate || undefined} onChange={(event) => setFromDate(event.target.value)} />
-          </label>
-          <label>Invoice date to
-            <input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => setToDate(event.target.value)} />
-          </label>
-        </div>
         {visibleInvoices.length ? <ul className="invoice-records">
           {visibleInvoices.map((invoice) => <li className="panel payment-card" key={invoice.id}>
             <div className="payment-card-identity">
               <h2>{invoice.number}</h2><p className="muted">{invoice.customer} · <time dateTime={invoice.date}>{invoiceDisplayDate(invoice.date)}</time></p>
+              {invoice.dueDate && balance(invoice) > 0n && paymentDueStatus(invoice.dueDate, today) !== "undated" &&
+                <p className="muted">Due <time dateTime={invoice.dueDate}>{invoiceDisplayDate(invoice.dueDate)}</time></p>}
             </div>
             <span className="payment-status" data-status={paymentStatus(invoice)}>
               {paymentLabels[paymentStatus(invoice)]}
@@ -298,7 +303,10 @@ function ReceiptEditor({ businessId, invoices, selected, onClose, onSave }: {
           </div> : <label>Customer or supplier
             <select required value={customer} onChange={(event) => { setCustomer(event.target.value); setAmounts({}); setError(""); }}>
               <option value="">Select customer or supplier</option>
-              {[...groups].map(([key, invoice]) => <option key={key} value={key}>{invoice.customer} · {invoice.type === "SALE" ? "Sales" : "Purchases"} · {currency(invoice)}</option>)}
+              {[...groups].map(([key, invoice]) => <option key={key} value={key}>
+                {invoice.customer} · {invoice.type === "SALE" ? "Sales" : "Purchases"} · {currency(invoice)}
+                {partyGstin(invoice) && ` · ${partyGstin(invoice)}`}
+              </option>)}
             </select>
           </label>}
           <div className="receipt-date-amount">

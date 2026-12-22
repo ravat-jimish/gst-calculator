@@ -1,7 +1,7 @@
 {
-  "name": "gst-calculator",
+  "name": "lekhavahi",
   "private": true,
-  "version": "1.4.1",
+  "version": "2.0.0",
   "scripts": {
     "predev": "prisma generate",
     "dev": "next dev",
@@ -9,7 +9,8 @@
     "vercel-build": "npm run db:migrate && prisma generate && npm run build",
     "start": "next start",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate deploy"
+    "db:migrate": "prisma migrate deploy",
+    "test:gstr2b": "node --test scripts/gstr2b.test.cjs"
   },
   "dependencies": {
     "@better-auth/prisma-adapter": "1.7.28",
