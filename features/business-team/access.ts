@@ -1,3 +1,4 @@
+import { todayInIndia } from "@/lib/period";
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { readLimitValues } from "@/features/admin/billing/configuration";
@@ -32,10 +33,30 @@ export async function sessionAccess(businessId: string, permission?: string) {
   return { ...result, actorId: session.user.id };
 }
 
+export function usageMonth() {
+  return todayInIndia().slice(0, 7);
+}
+
+export async function businessAllowance(tx: Prisma.TransactionClient, ownerId: string) {
+  const owned = await tx.business.findMany({
+    where: { ownerId },
+    select: { entitlement: { select: { permissionKeys: true, limits: true } } },
+  });
+  let limit: number | null = null;
+  let canCreate = true;
+  for (const { entitlement } of owned) {
+    if (!entitlement) continue;
+    if (!entitlement.permissionKeys.includes("business.create")) canCreate = false;
+    const cap = readLimitValues(entitlement.limits).businesses;
+    if (cap != null && (limit === null || cap < limit)) limit = cap;
+  }
+  return { used: owned.length, limit, canCreate };
+}
+
 export async function consumeMonthly(tx: Prisma.TransactionClient, businessId: string, access: BusinessAccess, key: string, amount = 1) {
   const limit = access.limits[key];
   if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 1000000 || (limit != null && limit < amount)) return false;
-  const periodKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit" }).format(new Date());
+  const periodKey = usageMonth();
   const where = { businessId_limitKey_periodKey: { businessId, limitKey: key, periodKey } };
   const counter = await tx.businessUsageCounter.findUnique({ where });
   if (limit != null && (counter?.used ?? 0n) + BigInt(amount) > BigInt(limit)) return false;

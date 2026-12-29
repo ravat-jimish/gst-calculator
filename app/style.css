@@ -528,7 +528,7 @@ dialog::backdrop { background: var(--overlay); backdrop-filter: blur(4px); }
 .settings-form { align-items: start; }
 .settings-form > button { justify-self: start; }
 @media (min-width: 32rem) {
-  .settings-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .settings-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (min-width: 42rem) {
   .settings-panel .profile-details, .settings-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }

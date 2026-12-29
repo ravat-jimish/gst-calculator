@@ -4,7 +4,6 @@ import { headers } from "next/headers";
 import { getCustomerSession } from "@/lib/customer-session";
 import { db } from "@/lib/db";
 import { accessFor, permits } from "./access";
-import type { Prisma } from "@/generated/prisma/client";
 
 export async function loadTeam(businessId: string) {
   const session = await getCustomerSession({ headers: await headers() });
@@ -14,12 +13,12 @@ export async function loadTeam(businessId: string) {
   const { access, business } = context;
   const [roles, members, features, audit, owner] = await Promise.all([
     permits(access, "business.roles.view") || permits(access, "business.roles.assign") ? db.businessRole.findMany({ where: { businessId }, orderBy: { name: "asc" } }) : [],
-    permits(access, "business.users.view") ? db.businessMember.findMany({ where: { businessId }, select: { id: true, email: true, status: true, roleId: true, role: { select: { name: true } }, user: { select: { name: true } } }, orderBy: { createdAt: "asc" } }) : [],
+    permits(access, "business.users.view") ? db.businessMember.findMany({ where: { businessId }, select: { id: true, userId: true, email: true, status: true, roleId: true, role: { select: { name: true } }, user: { select: { name: true } } }, orderBy: { createdAt: "asc" } }) : [],
     db.businessFeature.findMany({ include: { permissions: { where: { planned: false }, orderBy: { label: "asc" } } }, orderBy: [{ section: "asc" }, { label: "asc" }] }),
     permits(access, "business.audit.view") ? db.businessTeamAudit.findMany({ where: { businessId }, orderBy: { createdAt: "desc" }, take: 50 }) : [],
-    db.user.findUniqueOrThrow({ where: { id: business.ownerId }, select: { name: true, email: true } }),
+    permits(access, "business.users.view") ? db.user.findUniqueOrThrow({ where: { id: business.ownerId }, select: { name: true, email: true } }) : null,
   ]);
-  return { access, roles, members, features, audit, owner, actorId: session.user.id };
+  return { access, roles, members: members.map(({ userId, ...row }) => ({ ...row, self: userId === session.user.id })), features, audit, owner };
 }
 
 export async function loadInvitations() {
@@ -82,10 +81,15 @@ export async function updateTeam(businessId: string, form: FormData): Promise<st
         } else {
           const name = String(form.get("name") ?? "").trim();
           const permissionKeys = [...new Set(form.getAll("permissions").map(String))].sort();
+          const grantable = (key: string) => access.permissions === null || access.permissions.includes(key);
           if (!name || name.length > 80 || name.toLowerCase() === "owner") return "Enter a role name other than Owner.";
           const catalogue = await tx.businessPermission.findMany({ where: { key: { in: permissionKeys }, planned: false }, select: { key: true } });
-          if (catalogue.length !== permissionKeys.length || !permissionKeys.every(key => permits(access, key))) return "Choose permissions included in your access and plan.";
-          if (existing) await tx.businessRole.update({ where: { id }, data: { name, permissionKeys } });
+          if (catalogue.length !== permissionKeys.length || !permissionKeys.every(grantable)) return "Choose permissions included in your access and plan.";
+          if (existing) {
+            // Preserve dormant grants when a plan temporarily hides permissions from the editor.
+            const retained = existing.permissionKeys.filter(key => !grantable(key));
+            await tx.businessRole.update({ where: { id }, data: { name, permissionKeys: [...permissionKeys, ...retained].sort() } });
+          }
           else await tx.businessRole.create({ data: { businessId, name, permissionKeys } });
           detail = name;
         }

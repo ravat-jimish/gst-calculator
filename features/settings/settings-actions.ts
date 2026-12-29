@@ -1,7 +1,6 @@
 "use server";
 
-import { accessFor, permits } from "@/features/business-team/access";
-import { readLimitValues } from "@/features/admin/billing/configuration";
+import { accessFor, businessAllowance, permits } from "@/features/business-team/access";
 import { headers } from "next/headers";
 import { Prisma } from "@/generated/prisma/client";
 import { getCustomerSession } from "@/lib/customer-session";
@@ -65,8 +64,8 @@ export async function saveBusiness(
         if (!scope || !permits(scope.access, "business.edit")) return null;
         return tx.business.update({ where: { id: context.editingId, suspendedAt: null }, data, select: cachedBusinessSelect });
       }
-      const owned = await tx.business.findMany({ where: { ownerId: session.user.id }, select: { entitlement: true } });
-      if (owned.some(row => row.entitlement && (!row.entitlement.permissionKeys.includes("business.create") || (readLimitValues(row.entitlement.limits).businesses != null && owned.length >= readLimitValues(row.entitlement.limits).businesses!)))) return null;
+      const allowance = await businessAllowance(tx, session.user.id);
+      if (!allowance.canCreate || (allowance.limit !== null && allowance.used >= allowance.limit)) return null;
       return tx.business.create({ data: { ...data, ownerId: session.user.id }, select: cachedBusinessSelect });
     }, { isolationLevel: "Serializable" });
     if (!business) return "Your role or subscription plan does not allow this business change.";

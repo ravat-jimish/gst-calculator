@@ -1,7 +1,8 @@
 "use client";
 
+import { SubscriptionPanel } from "@/features/subscription/subscription-panel";
 import { TeamPanel } from "@/features/business-team/team-panel";
-import { UsersRound } from "lucide-react";
+import { UsersRound, CreditCard } from "lucide-react";
 import { InstallSettings } from "@/features/pwa/install";
 import { ArrowLeft, Building2, ChevronDown, ChevronRight, CircleUserRound, Eye, FileText, KeyRound, Mail, Pencil, Plus, Shield, Smartphone } from "lucide-react";
 import { LedgerLink as Link, useLedger } from "@/app/ledger-context";
@@ -17,7 +18,7 @@ import { PasswordForm } from "./password-form";
 import { InvoiceConfiguration } from "@/features/invoices/configuration/invoice-configuration";
 import { invoiceDefaults } from "@/features/invoices/domain/invoice";
 
-const settingsIcons = { profile: CircleUserRound, business: Building2, security: Shield, invoices: FileText, team: UsersRound };
+const settingsIcons = { profile: CircleUserRound, business: Building2, security: Shield, invoices: FileText, team: UsersRound, subscription: CreditCard };
 const securityItems = { email: { title: securityLabels.email, Icon: Mail }, phone: { title: securityLabels.phone, Icon: Smartphone }, password: { title: securityLabels.password, Icon: KeyRound } };
 type SecurityItem = keyof typeof securityItems;
 export function SettingsWorkspace({ query, business, businesses, month, period, settingsSection, phoneSandbox }: {
@@ -61,6 +62,7 @@ export function SettingsWorkspace({ query, business, businesses, month, period, 
       {profile && <ProfilePanel profile={{
         ...profile, email: profile.email.endsWith(phoneOnlyEmailSuffix) ? "" : profile.email,
       }} />}
+      {settingsSection === "subscription" && <SubscriptionPanel key={business?.id} business={business} businesses={businesses} />}
       {settingsSection === "team" && <TeamPanel key={business?.id} businessId={business?.id} />}
       {settingsSection === "invoices" && (business ? <InvoiceConfiguration key={business.id}
         businessId={business.id} businessName={business.name} preferences={ledger.invoicePreferences[business.id] ?? invoiceDefaults}

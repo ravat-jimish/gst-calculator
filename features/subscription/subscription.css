@@ -1,0 +1,63 @@
+.subscription { min-width: 0; align-content: start; overflow-wrap: anywhere; gap: .9rem; }
+.subscription-heading, .subscription-business, .subscription-line, .subscription-filters, .subscription-tabs {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  flex-wrap: wrap;
+}
+.subscription-heading, .subscription-line { justify-content: space-between; }
+.subscription-heading h2 { font-size: 1.35rem; }
+.subscription-heading button, .subscription-tabs button { font-size: .875rem; }
+.subscription-business { color: var(--muted); font-weight: 600; }
+.subscription > label { max-width: 30rem; }
+.subscription-plan {
+  background: var(--sidebar);
+  color: var(--sidebar-ink);
+  padding: 1.1rem;
+  border-radius: var(--radius);
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  align-items: start;
+}
+.subscription-plan > div { display: grid; gap: .2rem; flex: 1 1 7rem; }
+.subscription-plan > div:first-child { flex-basis: 11rem; }
+.subscription-plan h3 { color: inherit; font-size: 1.25rem; }
+.subscription-plan small { color: var(--sidebar-muted); }
+.subscription-plan span { color: var(--sidebar-accent); font-size: .85rem; }
+.subscription-tabs button { flex: 1 1 8rem; }
+.subscription-tabs button[aria-pressed="true"] { background: var(--selected-surface); color: var(--heading); border-color: var(--primary); }
+.subscription-usage { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: .85rem; }
+.subscription-usage h3, .subscription-features > h3 { font-size: 1.08rem; }
+.subscription-usage p { margin-top: .25rem; font-size: .875rem; }
+.subscription-usage ul { padding: 0; margin-top: .8rem; list-style: none; }
+.subscription-row { display: grid; gap: .3rem; padding-block: .85rem; border-block-start: 1px solid var(--border); font-size: .9rem; }
+.subscription-row:last-child { padding-bottom: 0; }
+.subscription-row .subscription-line { gap: .2rem .65rem; }
+.subscription-row .subscription-line span { font-variant-numeric: tabular-nums; font-weight: 600; }
+.subscription-row progress { width: 100%; height: .5rem; accent-color: var(--action); }
+.subscription-row progress[data-full="true"] { accent-color: var(--warning); }
+.subscription-warning { color: var(--warning); font-weight: 700; }
+.subscription-filters select { flex: 1 1 10rem; }
+.subscription-features details { border: 1px solid var(--border); border-radius: .75rem; }
+.subscription-features summary {
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  padding: .85rem;
+  color: var(--heading);
+}
+.subscription-features summary small { margin-left: auto; color: var(--muted); text-align: right; }
+.subscription-features details[open] summary { background: var(--surface-subtle); border-radius: .75rem .75rem 0 0; }
+.subscription-features details[open] summary svg { transform: rotate(180deg); }
+.subscription-feature { padding: .85rem; border-top: 1px solid var(--border); }
+.subscription-feature .subscription-line { font-size: .875rem; margin-top: .5rem; }
+.subscription-feature small { display: inline-flex; align-items: center; gap: .3rem; }
+.subscription-feature small svg { width: 1rem; height: 1rem; }
+.subscription-included { color: var(--green); font-weight: 600; }
+@media (min-width: 48rem) {
+  .subscription-usage { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .subscription-tabs { max-width: 24rem; }
+  .subscription-filters select { max-width: 13rem; }
+  .subscription-plan > div + div { padding-inline-start: 1rem; border-inline-start: 1px solid var(--sidebar-border); }
+}

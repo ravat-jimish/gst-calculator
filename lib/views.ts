@@ -29,7 +29,7 @@ export function invoiceSectionUrl(section: InvoiceSection, business?: string, mo
   return workspacePath("invoice", undefined, section) ?? "/invoices";
 }
 
-export const settingsLabels = { profile: "Profile", business: "Business", security: "Security", invoices: "Configure Invoice", team: "Business team" };
+export const settingsLabels = { profile: "Profile", business: "Business", security: "Security", invoices: "Configure Invoice", team: "Business team", subscription: "Subscription" };
 export type SettingsSection = keyof typeof settingsLabels;
 
 type WorkspaceRoute = { view: View; section?: SettingsSection; invoiceSection?: InvoiceSection; startInvoice?: string; invoiceType?: string; edit?: string; drafts?: string; recordPayment?: string; openOnly?: string; details?: string; security?: string };
@@ -58,6 +58,7 @@ const workspaceRoutes: Readonly<Record<string, WorkspaceRoute>> = {
   "/customers": { view: "invoice", invoiceSection: "customers" },
   "/suppliers": { view: "invoice", invoiceSection: "suppliers" },
   "/settings": { view: "settings", section: "profile" },
+  "/settings/subscription": { view: "settings", section: "subscription" },
   "/settings/team": { view: "settings", section: "team" },
   "/settings/business": { view: "settings", section: "business" },
   "/settings/security": { view: "settings", section: "security" },
@@ -139,7 +140,7 @@ export function workspaceTitle(query: { view?: string; section?: string; securit
   }
   if (view !== "settings") return `${viewLabels[view]} | LekhaVahi`;
   const section = Object.hasOwn(settingsLabels, query.section ?? "") ? query.section as SettingsSection : "profile";
-  if (section === "invoices") return `${settingsLabels[section]} | LekhaVahi`;
+  if (section === "invoices" || section === "subscription") return `${settingsLabels[section]} | LekhaVahi`;
   if (section === "business" && query.details) return `${query.edit === "1" ? "Edit business" : "Business details"} | LekhaVahi`;
   if (section === "security" && Object.hasOwn(securityLabels, query.security ?? "")) {
     return `${securityLabels[query.security as keyof typeof securityLabels]} | LekhaVahi`;

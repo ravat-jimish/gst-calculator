@@ -1,6 +1,7 @@
 "use server";
 
 import { itemInBusiness, partyInBusiness } from "@/features/business-team/master-scope";
+import { documentBytes } from "@/features/subscription/storage";
 import { accessFor, permits, invoicePermission, consumeMonthly } from "@/features/business-team/access";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -23,8 +24,7 @@ import { viewUrl } from "@/lib/views";
 
 async function fitsDocumentStorage(tx: Prisma.TransactionClient, businessId: string, limit: number | null | undefined, bytes: number, excludingId?: string) {
   if (limit == null) return true;
-  const rows = await tx.entry.findMany({ where: { businessId, id: { not: excludingId ?? "" } }, select: { invoiceDocument: true } });
-  const used = rows.reduce((sum, row) => { const metadata = row.invoiceDocument; return sum + (metadata && typeof metadata === "object" && !Array.isArray(metadata) && typeof metadata.bytes === "number" ? metadata.bytes : 0); }, 0);
+  const used = await documentBytes(tx, businessId, excludingId);
   return used + bytes <= limit * 1024 * 1024;
 }
 
