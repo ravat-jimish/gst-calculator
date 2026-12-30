@@ -2,8 +2,7 @@
 
 import { useLedger } from "@/app/ledger-context";
 import { permits } from "@/features/business-team/permissions";
-import { useRef, useState, type ReactNode } from "react";
-import { downloadReportCsv } from "./csv-export";
+import { useState, type ReactNode } from "react";
 import { ReportExportContext } from "./report-actions";
 
 export type ReportOption<Key extends string> = { key: Key; title: string };
@@ -25,48 +24,6 @@ export function ReportGenerator<Key extends string>({
   const [selected, setSelected] = useState<Key | "">("");
   const [active, setActive] = useState<Key | "">("");
   const [revision, setRevision] = useState(0);
-  const [feedback, setFeedback] = useState("");
-  const preview = useRef<HTMLDivElement>(null);
-  function download(id: string, filename: string) {
-    const report = document.getElementById(id);
-    if (!report || !preview.current?.contains(report)) return;
-    setFeedback("");
-    const title = report.querySelector("h2")?.textContent?.trim() || "Report";
-    const rows: string[][] = [[title], [businessName]];
-    for (const context of report.querySelectorAll(":scope > p")) {
-      if (context.textContent?.trim()) rows.push([context.textContent.trim()]);
-    }
-    for (const table of report.querySelectorAll("table")) {
-      rows.push([]);
-      for (const row of table.rows) {
-        if (row.closest(".financial-controls")) continue;
-        rows.push(
-          [...row.cells].map((cell) =>
-            cell.innerText.trim().replace(/\n+/g, " "),
-          ),
-        );
-      }
-    }
-    if (!report.querySelector("table")) {
-      for (const group of report.querySelectorAll<HTMLElement>(
-        ".tax-card, .metric, .report-comparison, .entry-list",
-      )) {
-        const lines = group.innerText
-          .split("\n")
-          .map((line) => line.trim())
-          .filter(Boolean);
-        if (lines.length) rows.push([], ...lines.map((line) => [line]));
-      }
-    }
-    if (!report.querySelector("table") && rows.every((row) => row.length > 0)) {
-      setFeedback(
-        "Select the report filters to load records before downloading.",
-      );
-      return;
-    }
-    downloadReportCsv(filename + ".csv", rows);
-  }
-
   return (
     <>
       <form
@@ -74,7 +31,6 @@ export function ReportGenerator<Key extends string>({
         onSubmit={(event) => {
           event.preventDefault();
           if (!selected || !mayGenerate) return;
-          setFeedback("");
           setActive(selected);
           setRevision((value) => value + 1);
         }}
@@ -111,13 +67,8 @@ export function ReportGenerator<Key extends string>({
         </div>
       </form>
       {mayGenerate && active && (
-        <div ref={preview} data-report-generator-preview key={revision}>
-          {feedback && (
-            <p role="status" className="financial-controls">
-              {feedback}
-            </p>
-          )}
-          <ReportExportContext.Provider value={download}>
+        <div data-report-generator-preview key={revision}>
+          <ReportExportContext.Provider value={true}>
             {render(active)}
           </ReportExportContext.Provider>
         </div>

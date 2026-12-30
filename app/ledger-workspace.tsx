@@ -15,15 +15,8 @@ import {
   useLedger,
 } from "./ledger-context";
 import { Building2, IndianRupee, Plus } from "lucide-react";
-import {
-  emptyTax,
-  heads,
-  invoiceAmounts,
-  rupees,
-  settle,
-  totalTax,
-} from "../lib/gst";
-import { reportingPeriod, todayInIndia } from "../lib/period";
+import { rupees, totalTax } from "../lib/gst";
+import { reportingPeriod } from "../lib/period";
 import {
   invoiceDetailUrl,
   newInvoiceUrl,
@@ -51,8 +44,8 @@ import { PartyBalancesReport } from "@/features/reports/party/party-balances-rep
 import { PartyLedgerReport } from "@/features/reports/party/party-ledger-report";
 import { EntryList } from "@/features/gst-ledger/entry-list";
 import { OpeningCreditDialog } from "@/features/gst-ledger/opening-credit";
+import { gstBook } from "@/features/gst-ledger/gst-book";
 import { BusinessForm } from "@/features/settings/business-form";
-import { calculateInvoice } from "@/features/invoices/domain/invoice";
 import { Shell } from "./shell";
 import {
   ReportIndex,
@@ -62,7 +55,6 @@ import {
   ReportActions,
   ReportComparison,
 } from "@/features/reports/report-actions";
-import { documentName, lastDayOfPeriod } from "@/lib/document-name";
 import { SettingsWorkspace } from "@/features/settings/settings-workspace";
 import { ScreenTitle } from "./screen-title";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -99,17 +91,6 @@ export function LedgerWorkspace({
   const invoiceRecords = useMemo(
     () => [...ledger.invoices.values()],
     [ledger.invoices],
-  );
-  const ledgerInvoiceIds = useMemo(
-    () =>
-      new Map(
-        invoiceRecords.flatMap((record) =>
-          record.ledgerSource
-            ? [[record.ledgerSource.entryId, record.id] as const]
-            : [],
-        ),
-      ),
-    [invoiceRecords],
   );
   const view = Object.hasOwn(viewLabels, query.view ?? "")
     ? (query.view as View)
@@ -239,7 +220,6 @@ export function LedgerWorkspace({
     () => (view === "reports" ? cashActivity(receivables) : []),
     [view, receivables],
   );
-  const today = todayInIndia();
   const {
     kind: period,
     startMonth: month,
@@ -304,97 +284,24 @@ export function LedgerWorkspace({
     view === "purchases";
   const businessEntries =
     needsGstTotals && business ? ledger.entries.get(business.id) : undefined;
-  const entries = businessEntries
-    ? [...businessEntries.values()]
-        .filter((entry) => entry.date >= start && entry.date < end)
-        .sort(
-          (a, b) =>
-            +b.date - +a.date ||
-            +b.createdAt - +a.createdAt ||
-            b.id.localeCompare(a.id),
-        )
-    : [];
-  const openingRecord =
-    needsGstTotals && business ? ledger.opening(business.id, month) : undefined;
-  const output = emptyTax();
-  const input = emptyTax();
-  const registered = entries.map((entry) => {
-    const { tax, totalPaise } = invoiceAmounts(
-      entry.inclusivePaise ?? entry.taxablePaise,
-      entry.rateBps,
-      entry.interstate,
-      entry.inclusivePaise !== null,
-    );
-    for (const head of heads) {
-      if (entry.type === "SALE") output[head] += tax[head];
-      if (entry.type === "PURCHASE" && entry.claimCredit)
-        input[head] += tax[head];
-    }
-    return {
-      ...entry,
-      invoiceRecordId: ledgerInvoiceIds.get(entry.id),
-      totalPaise,
-      gstPaise: totalTax(tax),
-      tax,
-    };
-  });
-  for (const record of needsGstTotals ? invoiceRecords : []) {
-    const { draft } = record;
-    if (
-      record.businessId !== business?.id ||
-      record.status !== "saved" ||
-      !draft.postedToGst ||
-      record.ledgerSource ||
-      (draft.format?.currency ?? "INR") !== "INR"
-    )
-      continue;
-    const date = new Date(draft.date + "T00:00:00Z");
-    if (!(date >= start && date < end)) continue;
-    const totals = calculateInvoice(draft);
-    const tax = draft.reverseCharge ? emptyTax() : totals.tax;
-    const claimCredit =
-      draft.type === "PURCHASE" &&
-      Boolean(draft.claimCredit) &&
-      !draft.reverseCharge;
-    for (const head of heads) {
-      if (draft.type === "SALE") output[head] += tax[head];
-      if (claimCredit) input[head] += tax[head];
-    }
-    registered.push({
-      id: record.id,
-      invoiceRecordId: record.id,
-      businessId: record.businessId,
-      type: draft.type,
-      invoice: draft.number,
-      referenceName: draft.client.name,
-      date,
-      createdAt: date,
-      taxablePaise: totals.taxable,
-      inclusivePaise: null,
-      rateBps: 0,
-      interstate: draft.interstate,
-      claimCredit,
-      hasInvoicePdf: false,
-      totalPaise: totals.total,
-      gstPaise: totalTax(tax),
-      tax,
-    });
-  }
-  registered.sort(
-    (a, b) =>
-      +b.date - +a.date ||
-      +b.createdAt - +a.createdAt ||
-      b.id.localeCompare(a.id),
+  const {
+    registered,
+    sales,
+    purchases,
+    output,
+    input,
+    opening,
+    available,
+    payable,
+    remaining,
+  } = gstBook(
+    businessId,
+    start,
+    end,
+    businessEntries,
+    needsGstTotals ? invoiceRecords : [],
+    needsGstTotals && business ? ledger.opening(business.id, month) : undefined,
   );
-  const opening = openingRecord ?? emptyTax();
-  const available = {
-    igst: input.igst + opening.igst,
-    cgst: input.cgst + opening.cgst,
-    state: input.state + opening.state,
-  };
-  const { payable, remaining } = settle(output, available);
-  const sales = registered.filter((entry) => entry.type === "SALE");
-  const purchases = registered.filter((entry) => entry.type === "PURCHASE");
   const entryType =
     view === "sales" ? "SALE" : view === "purchases" ? "PURCHASE" : null;
   const visibleEntries = entryType === "SALE" ? sales : purchases;
@@ -792,14 +699,8 @@ export function LedgerWorkspace({
                       <div className="section-heading">
                         <h2>GST period report</h2>
                         <ReportActions
-                          id="gst-period-report"
+                          featureKey="reports.gst_period"
                           title="GST period report"
-                          filename={documentName(
-                            business.name,
-                            "GST-PERIOD-REPORT",
-                            start.toISOString().slice(0, 10),
-                            lastDayOfPeriod(end.toISOString().slice(0, 10)),
-                          )}
                           summary={[
                             business.name,
                             periodLabel,

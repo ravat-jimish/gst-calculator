@@ -3,37 +3,20 @@
 import { db } from "@/lib/db";
 import { getCustomerSession } from "@/lib/customer-session";
 import { headers } from "next/headers";
-import {
-  accessFor,
-  consumeMonthly,
-  permits,
-  invoicePermission,
-} from "./access";
-import type { InvoiceDraft } from "@/features/invoices/domain/invoice";
+import { accessFor, consumeMonthly, permits } from "./access";
 
-export async function authorizeExport(
+export async function authorizeEmail(
   businessId: string,
   permission: string,
-  amount = 1,
   generatorPermission?: string,
 ): Promise<string | null> {
   const session = await getCustomerSession({ headers: await headers() });
   if (!session) return "Sign in again.";
-  const barcode = permission === "barcode.download";
   if (
-    !barcode &&
-    !/^(reports\.[a-z_]+\.(print|download|export_csv|email)|gst\.(summary\.print|register\.export_csv|reconciliation\.(download|export_csv)|filing\.[a-z0-9_]+\.(download|export_csv)))$/.test(
-      permission,
-    )
+    !/^reports\.[a-z_]+\.email$/.test(permission) ||
+    (generatorPermission && generatorPermission !== "reports.generator.email")
   )
-    return "Invalid export request.";
-  if (
-    generatorPermission &&
-    !/^reports\.generator\.(print|download|export_csv|email)$/.test(
-      generatorPermission,
-    )
-  )
-    return "Invalid export request.";
+    return "Invalid email request.";
   try {
     return await db.$transaction(
       async (tx) => {
@@ -51,27 +34,9 @@ export async function authorizeExport(
           }))
         )
           return "Invalid export request.";
-        const view = barcode
-          ? "barcode.view"
-          : permission.startsWith("reports.") ||
-              permission.startsWith("gst.filing.") ||
-              permission.startsWith("gst.reconciliation.")
-            ? permission.slice(0, permission.lastIndexOf(".")) + ".view"
-            : null;
-        const gstSummary =
-          permission === "gst.summary.print" ||
-          permission === "gst.register.export_csv";
+        const view = permission.slice(0, permission.lastIndexOf(".")) + ".view";
         if (
-          (gstSummary &&
-            ![
-              "overview",
-              "output",
-              "input",
-              "parties",
-              "settlement",
-              "review",
-            ].some((key) => permits(context.access, "gst." + key + ".view"))) ||
-          (view && !permits(context.access, view)) ||
+          !permits(context.access, view) ||
           (generatorPermission &&
             (!permits(context.access, "reports.generator.view") ||
               !permits(context.access, "reports.generator.generate")))
@@ -82,8 +47,7 @@ export async function authorizeExport(
             tx,
             businessId,
             context.access,
-            barcode ? "monthly_barcode_labels" : "monthly_report_exports",
-            barcode ? amount : 1,
+            "monthly_report_exports",
           ))
         )
           return "Your monthly export limit has been reached.";
@@ -94,41 +58,4 @@ export async function authorizeExport(
   } catch {
     return "Could not authorize the export. Try again.";
   }
-}
-
-export async function authorizeInvoiceExport(
-  businessId: string,
-  type: "SALE" | "PURCHASE",
-  mode: "download" | "share",
-  invoiceId?: string,
-): Promise<string | null> {
-  const session = await getCustomerSession({ headers: await headers() });
-  if (
-    !session ||
-    !["SALE", "PURCHASE"].includes(type) ||
-    !["download", "share"].includes(mode)
-  )
-    return "Invoice export is unavailable.";
-  const context = await accessFor(businessId, session.user.id);
-  if (!context || !permits(context.access, invoicePermission(type, mode)))
-    return "Your role or plan does not allow this invoice export.";
-  if (invoiceId) {
-    const record = await db.builtInvoice.findFirst({
-      where: { id: invoiceId, businessId },
-      select: { document: true },
-    });
-    if (
-      !record ||
-      (record.document as InvoiceDraft).type !== type ||
-      !permits(context.access, invoicePermission(type, "view"))
-    )
-      return "Invoice export is unavailable.";
-  } else if (
-    !["create", "edit", "draft.save"].some((action) =>
-      permits(context.access, invoicePermission(type, action)),
-    )
-  ) {
-    return "Your role or plan does not allow this invoice preview export.";
-  }
-  return null;
 }

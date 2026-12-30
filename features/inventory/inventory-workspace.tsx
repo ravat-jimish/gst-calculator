@@ -32,7 +32,7 @@ import {
 } from "@/app/list-controls";
 
 export function InventoryWorkspace({ businessId }: { businessId?: string }) {
-  const { businesses, items, commit, stockMovements, access } = useLedger();
+  const { items, commit, stockMovements, access } = useLedger();
   const allowed = (key: string) =>
     !!businessId && permits(access[businessId], key);
   const [selectedTab, setTab] = useState<"items" | "movements" | "barcodes">(
@@ -157,11 +157,7 @@ export function InventoryWorkspace({ businessId }: { businessId?: string }) {
         </button>
       </div>
       {tab === "barcodes" ? (
-        <BarcodeDesigner
-          businessName={
-            businessId ? (businesses.get(businessId)?.name ?? "") : ""
-          }
-        />
+        <BarcodeDesigner />
       ) : (
         <>
           <ListFilterSummary

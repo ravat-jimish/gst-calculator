@@ -9,7 +9,6 @@ import {
   type InvoiceCurrency,
 } from "@/features/invoices/domain/invoice";
 import { invoiceDetailUrl } from "@/lib/views";
-import { documentName } from "@/lib/document-name";
 import { ReportActions } from "../report-actions";
 import {
   activityPeriod,
@@ -76,13 +75,6 @@ export function ActivityReport({
     partyName,
     term ? "Search “" + search.trim() + "”" : "",
   ].filter((value): value is string => Boolean(value));
-  const filename = documentName(
-    businessName,
-    cash ? "CASH-IN-VS-OUT" : "SALES-VS-PURCHASES",
-    from,
-    to,
-    partyName,
-  );
   const matched = currencyRows.filter(
     (row) =>
       (!selectedParty || selectedParty === row.partyKey) &&
@@ -143,9 +135,18 @@ export function ActivityReport({
       <div className="section-heading">
         <h2>{title}</h2>
         <ReportActions
-          id={id}
+          featureKey={cash ? "reports.cash_flow" : "reports.sales_purchases"}
+          filters={{
+            from,
+            to,
+            grouping,
+            currency: selectedCurrency,
+            party: selectedParty,
+            search,
+            direction,
+            selectedPeriod,
+          }}
           title={title}
-          filename={filename}
           summary={[
             businessName,
             invoiceDisplayDate(from) + " to " + invoiceDisplayDate(to),

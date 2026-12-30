@@ -1,11 +1,9 @@
 "use client";
 
 import { palette } from "@/lib/palette";
-import { documentName } from "@/lib/document-name";
-import { todayInIndia } from "@/lib/period";
 
 import { Download, Paintbrush, Search } from "lucide-react";
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import {
   barcodeEncoding,
   barcodeFormats,
@@ -13,7 +11,7 @@ import {
 } from "./barcode-encoding";
 import { BarcodeCanvas, type LabelObject } from "./barcode-canvas";
 import { saveItemBarcode } from "./barcode-actions";
-import { authorizeExport } from "@/features/business-team/export-actions";
+import { requestFile, saveFile } from "@/features/exports/client";
 import { permits } from "@/features/business-team/permissions";
 import { useLedger } from "@/app/ledger-context";
 import { useToast } from "@/app/toast";
@@ -86,7 +84,7 @@ function NumberField({
   );
 }
 
-export function BarcodeDesigner({ businessName }: { businessName: string }) {
+export function BarcodeDesigner() {
   const { items, commit, workspaceSelection, access } = useLedger();
   const toast = useToast();
   const [query, setQuery] = useState("");
@@ -111,7 +109,6 @@ export function BarcodeDesigner({ businessName }: { businessName: string }) {
   >("a4");
   const [previewPage, setPreviewPage] = useState(0);
   const artworkId = useId();
-  const canvas = useRef<SVGSVGElement>(null);
 
   const itemQuery = query.trim().toLowerCase();
   const suggestedItems = [...items.values()]
@@ -268,80 +265,33 @@ export function BarcodeDesigner({ businessName }: { businessName: string }) {
   }
 
   async function download() {
-    if (issue || !canvas.current || pending) return;
+    if (issue || pending) return;
     setPending("print");
     if (!businessId) {
       toast("Select a business first.", "error");
       setPending(undefined);
       return;
     }
-    {
-      const error = await authorizeExport(
-        businessId,
-        "barcode.download",
-        copies,
-      ).catch(() => "Could not authorize the export. Try again.");
-      if (error) {
-        toast(error, "error");
-        setPending(undefined);
-        return;
-      }
-    }
-    const artwork = canvas.current.cloneNode(true) as SVGSVGElement;
-    const resolution = Math.min(12, 3200 / Math.max(width, height));
-    artwork.setAttribute("width", String(Math.ceil(width * resolution)));
-    artwork.setAttribute("height", String(Math.ceil(height * resolution)));
-    artwork.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-    const url = URL.createObjectURL(
-      new Blob([artwork.outerHTML], { type: "image/svg+xml;charset=utf-8" }),
-    );
     try {
-      const [{ jsPDF }, image] = await Promise.all([
-        import("jspdf"),
-        new Promise<HTMLImageElement>((resolve, reject) => {
-          const img = new Image();
-          img.onload = () => resolve(img);
-          img.onerror = reject;
-          img.src = url;
+      saveFile(
+        await requestFile(businessId, {
+          kind: "barcode",
+          code: normalizedCode,
+          format,
+          objects,
+          showCode,
+          print,
+          itemId,
         }),
-      ]);
-      const raster = document.createElement("canvas");
-      raster.width = image.width;
-      raster.height = image.height;
-      const context = raster.getContext("2d");
-      if (!context) throw new Error("Canvas unavailable");
-      context.drawImage(image, 0, 0);
-      const pdf = new jsPDF({
-        unit: "mm",
-        format: [paperWidth, paperHeight],
-        orientation: paperWidth > paperHeight ? "landscape" : "portrait",
-        compress: true,
-      });
-      for (let index = 0; index < copies; index++) {
-        const position = index % capacity;
-        if (index && !position)
-          pdf.addPage(
-            [paperWidth, paperHeight],
-            paperWidth > paperHeight ? "landscape" : "portrait",
-          );
-        const { x, y } = labelPosition(position);
-        pdf.addImage(raster, "PNG", x, y, width, height, "stock-label", "FAST");
-      }
-      const item = items.get(itemId);
-      const date = todayInIndia();
-      pdf.save(
-        documentName(
-          businessName,
-          "BARCODE-LABELS",
-          date,
-          date,
-          item?.sku || item?.name || normalizedCode,
-        ) + ".pdf",
       );
-    } catch {
-      toast("Could not prepare the label PDF. Try again.", "error");
+    } catch (error) {
+      toast(
+        error instanceof Error
+          ? error.message
+          : "Could not prepare the label PDF. Try again.",
+        "error",
+      );
     } finally {
-      URL.revokeObjectURL(url);
       setPending(undefined);
     }
   }
@@ -667,17 +617,6 @@ export function BarcodeDesigner({ businessName }: { businessName: string }) {
           </div>
         )}
         <div className="barcode-editor">
-          {width >= 5 && height >= 5 && width <= 500 && height <= 500 && (
-            <div hidden>
-              <svg
-                ref={canvas}
-                viewBox={`0 0 ${width} ${height}`}
-                aria-hidden="true"
-              >
-                {renderArtwork()}
-              </svg>
-            </div>
-          )}
           {preview === "single" && (
             <div className="barcode-preview barcode-label-stage">
               {width >= 5 && height >= 5 && width <= 500 && height <= 500 && (

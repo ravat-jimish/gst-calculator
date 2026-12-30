@@ -2,18 +2,28 @@ import { jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
 import { palette } from "@/lib/palette";
 
-export function downloadFinancialReport(
-  id: string,
-  filename: string,
-  title: string,
-  summary: string[],
-) {
-  const report = document.getElementById(id);
-  if (!report) throw new Error("Report unavailable");
-  const tables = [...report.querySelectorAll("table")].filter(
-    (table) => !table.closest(".financial-controls"),
-  );
-  const wide = tables.some((table) => table.rows[0]?.cells.length >= 8);
+export type FinancialReport = {
+  title: string;
+  filename: string;
+  summary: string[];
+  tables: string[][][];
+  csv?: string[][];
+  signature?: {
+    image?: string;
+    business: string;
+    party: string;
+    notice: string;
+  };
+};
+
+export function financialPdf({
+  title,
+  filename,
+  summary,
+  tables,
+  signature,
+}: FinancialReport) {
+  const wide = tables.some((table) => table[0]?.length >= 8);
   const pdf = new jsPDF({
     format: "a4",
     orientation: wide ? "landscape" : "portrait",
@@ -22,7 +32,7 @@ export function downloadFinancialReport(
   const margin = 12;
   const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
-  pdf.setProperties({ title, creator: "LekhaVahi" });
+  pdf.setProperties({ title: filename, creator: "LekhaVahi" });
   let y = 18;
   const write = (text: string, size: number, bold = false) => {
     pdf
@@ -46,18 +56,10 @@ export function downloadFinancialReport(
   for (const detail of summary) write(detail, 10);
   y += 4;
   for (const table of tables) {
-    const cells = (rows: HTMLTableRowElement[]) =>
-      rows.map((row) =>
-        [...row.cells].map((cell) =>
-          cell.innerText.trim().replaceAll("₹", "INR "),
-        ),
-      );
-    const head = cells([
-      ...table.querySelectorAll("thead tr"),
-    ] as HTMLTableRowElement[]);
-    const body = cells([
-      ...table.querySelectorAll("tbody tr, tfoot tr"),
-    ] as HTMLTableRowElement[]);
+    const [columns, ...body] = table.map((row) =>
+      row.map((cell) => cell.replaceAll("₹", "INR ")),
+    );
+    const head = columns ? [columns] : [];
     if (!head.length && !body.length) continue;
     if (y > height - 25) {
       pdf.addPage();
@@ -82,37 +84,42 @@ export function downloadFinancialReport(
       (pdf as jsPDF & { lastAutoTable: { finalY: number } }).lastAutoTable
         .finalY + 6;
   }
-  if (!tables.length) {
-    const content = report.cloneNode(true) as HTMLElement;
-    content
-      .querySelectorAll(".financial-controls, button, dialog")
-      .forEach((element) => element.remove());
-    for (const line of (content.textContent ?? "")
-      .trim()
-      .split(/\n+/)
-      .map((line) => line.trim())
-      .filter(Boolean))
-      write(line, 10);
-    const signature = report.querySelector<HTMLImageElement>(
-      ".balance-confirmation-document img",
-    );
-    if (signature?.complete && signature.naturalWidth) {
-      if (y > height - 40) {
-        pdf.addPage();
-        y = 18;
-      }
-      const imageHeight = Math.min(
-        20,
-        (45 * signature.naturalHeight) / signature.naturalWidth,
-      );
+  if (signature) {
+    if (y > height - 65) {
+      pdf.addPage();
+      y = 18;
+    }
+    const right = width / 2 + 8;
+    if (signature.image) {
+      const image = pdf.getImageProperties(signature.image);
+      const scale = Math.min(45 / image.width, 20 / image.height);
       pdf.addImage(
-        signature,
+        signature.image,
         margin,
-        y,
-        (imageHeight * signature.naturalWidth) / signature.naturalHeight,
-        imageHeight,
+        y + 22 - image.height * scale,
+        image.width * scale,
+        image.height * scale,
       );
     }
+    y += 25;
+    pdf
+      .setDrawColor(palette.border)
+      .line(margin, y, right - 16, y)
+      .line(right, y, width - margin, y);
+    pdf.setFont("helvetica", "bold").setFontSize(10);
+    pdf.text("For " + signature.business, margin, y + 6, {
+      maxWidth: right - margin - 16,
+    });
+    pdf.text("For " + signature.party, right, y + 6, {
+      maxWidth: width - margin - right,
+    });
+    pdf.setFont("helvetica", "normal").setFontSize(9);
+    pdf.text("Authorised signature", margin, y + 17);
+    pdf.text("Confirmation signature and date", right, y + 17);
+    if (signature.image)
+      pdf.setFontSize(7).text(signature.notice, margin, y + 23, {
+        maxWidth: right - margin - 16,
+      });
   }
   for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
     pdf
@@ -123,5 +130,5 @@ export function downloadFinancialReport(
     pdf.text("LekhaVahi", margin, height - 7);
     pdf.text(String(page), width - margin, height - 7, { align: "right" });
   }
-  pdf.save(filename + ".pdf");
+  return pdf;
 }

@@ -4,14 +4,12 @@ import { permits } from "@/features/business-team/permissions";
 import { useLedger } from "@/app/ledger-context";
 import { useMemo, useState } from "react";
 import { ClipboardCheck } from "lucide-react";
-import { useToast } from "@/app/toast";
 import { invoiceDisplayDate } from "@/features/invoices/domain/invoice";
 import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
 import { ReportActions } from "@/features/reports/report-actions";
-import { downloadReportCsv } from "@/features/reports/csv-export";
 import type { emptyTax } from "@/lib/gst";
 import type { PeriodKind } from "@/lib/period";
-import { documentName, lastDayOfPeriod } from "@/lib/document-name";
+import { lastDayOfPeriod } from "@/lib/document-name";
 import type { GstBookEntry } from "../gst-register";
 import {
   buildFilingDocument,
@@ -48,8 +46,6 @@ export function GstFilingWorkspace({
   payable: ReturnType<typeof emptyTax>;
 }) {
   const [selection, setSelection] = useState<FilingKey>("outward");
-  const [pdfPending, setPdfPending] = useState(false);
-  const toast = useToast();
   const ledger = useLedger();
   const access = ledger.workspaceSelection?.businessId
     ? ledger.access[ledger.workspaceSelection.businessId]
@@ -70,65 +66,15 @@ export function GstFilingWorkspace({
   const lastDate = lastDayOfPeriod(end);
   const dateRange =
     invoiceDisplayDate(start) + " to " + invoiceDisplayDate(lastDate);
-  const filename = documentName(businessName, report.title, start, lastDate);
-
-  async function downloadPdf() {
-    setPdfPending(true);
-    try {
-      const { buildFilingPdf } = await import("./filing-pdf");
-      buildFilingPdf(report, [businessName, gstin, dateRange].join(" | ")).save(
-        filename + ".pdf",
-      );
-    } catch {
-      toast("Could not download the filing worksheet. Try again.", "error");
-    } finally {
-      setPdfPending(false);
-    }
-  }
-
-  if (!availableKeys.length)
-    return (
-      <p className="panel">
-        No filing worksheet is available for this period and role.
-      </p>
-    );
   return (
     <section className="panel stack financial-report" id="gst-preparation">
       <div className="section-heading">
         <h2>Return preparation</h2>
         <ReportActions
-          id="gst-preparation"
           featureKey={filingFeatures[key]}
           title={report.title}
-          filename={filename}
           summary={[businessName, gstin, dateRange, report.note]}
-          onDownloadPdf={downloadPdf}
-          pdfPending={pdfPending}
-          onDownloadCsv={() =>
-            downloadReportCsv(filename + ".csv", [
-              [
-                "Document",
-                "Business",
-                "GSTIN",
-                "Period start",
-                "Period end",
-                "Currency",
-                "Preparation notes",
-              ],
-              [
-                report.title,
-                businessName,
-                gstin,
-                start,
-                lastDate,
-                "INR",
-                report.note,
-              ],
-              [],
-              report.columns,
-              ...report.rows,
-            ])
-          }
+          csv
         />
       </div>
       <p className="report-context">

@@ -1,6 +1,6 @@
 "use client";
 
-import { authorizeInvoiceExport } from "@/features/business-team/export-actions";
+import { requestFile, saveFile, fileBlob } from "@/features/exports/client";
 import {
   permits,
   invoicePermission,
@@ -56,7 +56,6 @@ import {
   type InvoiceTemplate,
 } from "@/features/invoices/domain/invoice";
 import { todayInIndia, validDate, type PeriodKind } from "@/lib/period";
-import { invoiceDocumentName } from "@/lib/document-name";
 import { invoiceDetailUrl, newInvoiceUrl, viewUrl } from "@/lib/views";
 import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
 import { EntryForm } from "./entry-form";
@@ -842,29 +841,17 @@ export function DownloadInvoice({
     if (downloading) return;
     setDownloading(true);
     try {
-      const permissionError = await authorizeInvoiceExport(
-        businessId,
-        draft.type,
-        share ? "share" : "download",
-        invoiceId,
-      );
-      if (permissionError) {
-        toast(permissionError, "error");
-        return;
-      }
-      const { buildInvoicePdf } =
-        await import("@/features/invoices/pdf/invoice-pdf");
-      const pdf = buildInvoicePdf(draft, template);
-      const name =
-        invoiceDocumentName(
-          draft.business.name,
-          draft.type,
-          draft.number,
-          draft.date,
-        ) + ".pdf";
+      const prepare = (action: "download" | "share") =>
+        requestFile(businessId, {
+          kind: "invoice",
+          type: draft.type,
+          action,
+          ...(invoiceId ? { invoiceId } : { preview: { draft, template } }),
+        });
+      let file = await prepare(share ? "share" : "download");
       if (share) {
         const files = [
-          new File([pdf.output("blob")], name, { type: "application/pdf" }),
+          new File([fileBlob(file)], file.name, { type: "application/pdf" }),
         ];
         if (navigator.canShare?.({ files })) {
           try {
@@ -879,24 +866,20 @@ export function DownloadInvoice({
           toast("Sharing is unavailable on this device.", "error");
           return;
         }
-        const error = await authorizeInvoiceExport(
-          businessId,
-          draft.type,
-          "download",
-          invoiceId,
-        );
-        if (error) {
-          toast(error, "error");
-          return;
-        }
+        file = await prepare("download");
         toast(
           "Sharing was unavailable. The PDF was downloaded instead.",
           "info",
         );
       } else toast("Invoice PDF prepared.");
-      pdf.save(name);
-    } catch {
-      toast("Could not create the invoice PDF. Try again.", "error");
+      saveFile(file);
+    } catch (error) {
+      toast(
+        error instanceof Error
+          ? error.message
+          : "Could not create the invoice PDF. Try again.",
+        "error",
+      );
     } finally {
       setDownloading(false);
     }

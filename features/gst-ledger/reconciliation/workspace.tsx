@@ -6,10 +6,7 @@ import { LedgerLink, useLedger } from "@/app/ledger-context";
 import { ListSearch } from "@/app/list-controls";
 import { useExportPermission } from "@/features/business-team/use-export-permission";
 import { permits } from "@/features/business-team/permissions";
-import { useToast } from "@/app/toast";
 import { invoiceDisplayDate } from "@/features/invoices/domain/invoice";
-import { downloadReportCsv } from "@/features/reports/csv-export";
-import { documentName, lastDayOfPeriod } from "@/lib/document-name";
 import { rupees } from "@/lib/gst";
 import { reportingPeriod } from "@/lib/period";
 import { invoiceDetailUrl } from "@/lib/views";
@@ -19,13 +16,11 @@ import {
   bookPurchases,
   reconcileGstr2b,
   reconciliationLabels,
-  type ReconciliationRow,
   type ReconciliationStatus,
 } from "./reconcile";
 import {
   gstr2bAmounts,
   validGstr2bPeriod,
-  type Gstr2bInvoice,
   type SavedGstr2b,
 } from "./statement";
 
@@ -34,27 +29,7 @@ const pageSize = 25;
 const comparisonNote =
   "Compare regular B2B purchase invoices in your books with your GST portal statement.";
 const statuses = Object.keys(reconciliationLabels) as ReconciliationStatus[];
-const portalItcLabels = {
-  available: "Available",
-  unavailable: "Unavailable",
-  unknown: "Unspecified",
-};
-const amountHeads = gstr2bAmounts.slice(1);
-
-function totalTax(invoice?: Pick<Gstr2bInvoice, "amounts">) {
-  return invoice
-    ? rupees(
-        amountHeads.reduce(
-          (sum, head) => sum + BigInt(invoice.amounts[head]),
-          0n,
-        ),
-      )
-    : "–";
-}
-
-function statusText(row: ReconciliationRow) {
-  return [reconciliationLabels[row.status], ...row.notes].join(" · ");
-}
+import { filterResults, totalTax, portalItcLabels } from "./export-data";
 
 export function Gstr2bWorkspace({
   business,
@@ -247,8 +222,7 @@ function Results({
   const [status, setStatus] = useState<ReconciliationStatus | "all">("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
-  const [pdfPending, setPdfPending] = useState(false);
-  const toast = useToast();
+
   const { statement } = snapshot;
   const rows = useMemo(
     () =>
@@ -262,140 +236,20 @@ function Results({
       ),
     [statement, business.id, businessEntries, invoices],
   );
-  const totals = {
-    matched: 0,
-    difference: 0,
-    portalOnly: 0,
-    booksOnly: 0,
-    review: 0,
-  };
-  const query = search.trim().toLowerCase();
-  const filtered = rows.filter((row) => {
-    totals[row.status]++;
-    return (
-      (status === "all" || row.status === status) &&
-      (!query ||
-        [row.book, row.portal].some(
-          (invoice) =>
-            invoice &&
-            [invoice.number, invoice.supplier, invoice.gstin].some((value) =>
-              value.toLowerCase().includes(query),
-            ),
-        ))
-    );
-  });
+  const { totals, filtered } = filterResults(rows, status, search);
   const month = reportingPeriod(statement.period, "monthly");
-  const start = month.start.toISOString().slice(0, 10);
-  const dateEnd = lastDayOfPeriod(month.end.toISOString().slice(0, 10));
-  const filename = documentName(
-    business.name,
-    "GSTR-2B-RECONCILIATION",
-    start,
-    dateEnd,
-  );
   const otherTables = statement.otherTables.length
     ? "Review these statement tables separately: " +
       statement.otherTables.join(", ") +
       "."
     : "";
-  const note = [
-    "Regular B2B invoices. Books-only counts cover the selected month.",
-    otherTables,
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const columns = [
-    "Supplier",
-    "GSTIN",
-    "Invoice",
-    "Books date",
-    "Portal date",
-    "Books GST",
-    "Portal GST",
-    "Portal ITC",
-    "Result",
-  ];
   const maxPage = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
   const currentPage = Math.min(page, maxPage);
   const visible = filtered.slice(
     currentPage * pageSize,
     (currentPage + 1) * pageSize,
   );
-  const resultContext =
-    status === "all" ? "All results" : reconciliationLabels[status];
-
-  function flatRow(row: ReconciliationRow) {
-    const invoice = row.book ?? row.portal!;
-    return [
-      invoice.supplier || row.portal?.supplier || "",
-      invoice.gstin,
-      invoice.number,
-      row.book?.date ?? "",
-      row.portal?.date ?? "",
-      totalTax(row.book).replace(/^₹/, ""),
-      totalTax(row.portal).replace(/^₹/, ""),
-      row.portal
-        ? [portalItcLabels[row.portal.itc], row.portal.reason]
-            .filter(Boolean)
-            .join(" / ")
-        : "",
-      statusText(row).replaceAll(" · ", " / "),
-    ];
-  }
-
-  function csv() {
-    downloadReportCsv(filename + ".csv", [
-      ["Business", "GSTIN", "Statement month", "Results", "Notes"],
-      [business.name, business.gstin, month.label, resultContext, note],
-      [],
-      [
-        ...columns,
-        ...gstr2bAmounts.flatMap((head) => [
-          "Books " + amountLabels[head],
-          "Portal " + amountLabels[head],
-        ]),
-        "Books ITC flag",
-      ],
-      ...filtered.map((row) => [
-        ...flatRow(row),
-        ...gstr2bAmounts.flatMap((head) =>
-          [row.book, row.portal].map((invoice) =>
-            invoice
-              ? rupees(BigInt(invoice.amounts[head])).replace(/^₹/, "")
-              : "",
-          ),
-        ),
-        row.book
-          ? row.book.claimCredit
-            ? "Marked for claim"
-            : "Not marked for claim"
-          : "",
-      ]),
-    ]);
-  }
-
-  async function pdf() {
-    setPdfPending(true);
-    try {
-      const { buildFilingPdf } = await import("../filing/filing-pdf");
-      buildFilingPdf(
-        {
-          title: "GSTR-2B reconciliation",
-          note,
-          columns,
-          rows: filtered.map(flatRow),
-          amountColumns: [5, 6],
-        },
-        [business.name, business.gstin, month.label, resultContext].join(" | "),
-        "Reconciliation report",
-      ).save(filename + ".pdf");
-    } catch {
-      toast("Could not download the reconciliation PDF.", "error");
-    } finally {
-      setPdfPending(false);
-    }
-  }
-
+  const filters = { period: statement.period, status, search };
   return (
     <>
       <div className="section-heading gstr2b-results-heading">
@@ -413,7 +267,7 @@ function Results({
               className="secondary button-with-icon"
               disabled={exporter.busy}
               onClick={() =>
-                void exporter.run("gst.reconciliation.export_csv", csv)
+                void exporter.file("gst.reconciliation", "export_csv", filters)
               }
             >
               <FileDown aria-hidden /> Download CSV
@@ -424,12 +278,12 @@ function Results({
               type="button"
               className="secondary button-with-icon"
               onClick={() =>
-                void exporter.run("gst.reconciliation.download", pdf)
+                void exporter.file("gst.reconciliation", "download", filters)
               }
-              disabled={pdfPending || exporter.busy}
+              disabled={exporter.busy}
             >
               <Download aria-hidden />{" "}
-              {pdfPending ? "Preparing PDF…" : "Download PDF"}
+              {exporter.busy ? "Preparing PDF…" : "Download PDF"}
             </button>
           )}
         </div>

@@ -1,23 +1,18 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { registerData } from "./register-data";
+import { useState } from "react";
 import { permits } from "@/features/business-team/permissions";
 import { useLedger } from "@/app/ledger-context";
 import { LedgerLink } from "@/app/ledger-context";
-import {
-  invoiceDisplayDate,
-  invoiceSupplyLabel,
-} from "@/features/invoices/domain/invoice";
+import { invoiceDisplayDate } from "@/features/invoices/domain/invoice";
 import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
-import { invoiceCustomerKey } from "@/features/payments/receivables";
-import { downloadReportCsv } from "@/features/reports/csv-export";
 import {
   ReportActions,
   ReportComparison,
 } from "@/features/reports/report-actions";
-import { emptyTax, heads, rupees, totalTax } from "@/lib/gst";
+import { emptyTax, rupees, totalTax } from "@/lib/gst";
 import { invoiceDetailUrl } from "@/lib/views";
-import { documentName } from "@/lib/document-name";
 
 export type GstBookEntry = {
   id: string;
@@ -35,7 +30,6 @@ export type GstBookEntry = {
   interstate: boolean;
 };
 
-const numeric = (amount: bigint) => amount.toString();
 const tableHeaders = [
   "Date",
   "Invoice",
@@ -56,8 +50,6 @@ export function GstRegister({
   businessName,
   gstin,
   period,
-  start,
-  lastDay,
   byParty,
   initial,
 }: {
@@ -66,8 +58,6 @@ export function GstRegister({
   businessName: string;
   gstin: string;
   period: string;
-  start: string;
-  lastDay: string;
   byParty?: boolean;
   initial?: "SALE" | "PURCHASE" | "itc";
 }) {
@@ -99,101 +89,21 @@ export function GstRegister({
   const [rate, setRate] = useState("");
   const [claim, setClaim] = useState(initial === "itc" ? "claimed" : "");
   const [party, setParty] = useState("");
-  const indexed = useMemo(
-    () => new Map(records.map((record) => [record.id, record])),
-    [records],
-  );
-  const directional = entries
-    .filter((entry) => entry.type === direction)
-    .map((entry) => {
-      const record = indexed.get(entry.invoiceRecordId ?? "");
-      const client = record?.draft.client;
-      const rates =
-        record && !record.ledgerSource
-          ? [...new Set(record.draft.lines.map((line) => Number(line.rate)))]
-          : [entry.rateBps / 100];
-      return {
-        ...entry,
-        party: client?.name || entry.referenceName || "Unspecified party",
-        gstin: client?.gstin || "",
-        partyKey: client
-          ? invoiceCustomerKey(client, entry.id)
-          : entry.referenceName?.trim().toUpperCase() || entry.id,
-        source:
-          !record || record.ledgerSource
-            ? record?.ledgerSource?.hasPdf
-              ? "upload"
-              : "recorded"
-            : "built",
-        rates,
-        place: invoiceSupplyLabel(record?.draft.placeOfSupply ?? ""),
-        reverseCharge: Boolean(record?.draft.reverseCharge),
-      };
-    });
-  const rates = [...new Set(directional.flatMap((row) => row.rates))].sort(
-    (a, b) => a - b,
-  );
-  const term = search.trim().toLowerCase();
-  const matched = directional.filter(
-    (row) =>
-      (!source || source === row.source) &&
-      (!rate || row.rates.includes(Number(rate))) &&
-      (!claim || (claim === "claimed") === row.claimCredit) &&
-      (!term ||
-        [row.invoice, row.party, row.gstin].some((value) =>
-          value.toLowerCase().includes(term),
-        )),
-  );
-  const visible = matched.filter((row) => !party || row.partyKey === party);
-  const groups = new Map<
-    string,
-    {
-      name: string;
-      gstin: string;
-      count: number;
-      taxable: bigint;
-      tax: ReturnType<typeof emptyTax>;
-    }
-  >();
-  for (const row of matched) {
-    const current = groups.get(row.partyKey) ?? {
-      name: row.party,
-      gstin: row.gstin,
-      count: 0,
-      taxable: 0n,
-      tax: emptyTax(),
-    };
-    current.count++;
-    current.taxable += row.taxablePaise;
-    for (const head of heads) current.tax[head] += row.tax[head];
-    groups.set(row.partyKey, current);
-  }
-  const total = visible.reduce(
-    (sum, row) => ({
-      taxable: sum.taxable + row.taxablePaise,
-      gst: sum.gst + row.gstPaise,
-    }),
-    { taxable: 0n, gst: 0n },
+  const { rates, visible, groups, total } = registerData(
+    entries,
+    records,
+    direction,
+    search,
+    source,
+    rate,
+    claim,
+    party,
   );
   const title = byParty
     ? "Party-wise GST"
     : direction === "SALE"
       ? "Output GST register"
       : "Input GST register";
-  const purpose = byParty
-    ? direction === "SALE"
-      ? "GST-CUSTOMERS"
-      : "GST-SUPPLIERS"
-    : direction === "SALE"
-      ? "GST-OUTPUT-REGISTER"
-      : "GST-INPUT-REGISTER";
-  const filename = documentName(
-    businessName,
-    purpose,
-    start,
-    lastDay,
-    groups.get(party)?.name,
-  );
   const id = byParty ? "gst-party-report" : "gst-transaction-register";
   const status = (row: (typeof visible)[number]) =>
     direction === "SALE"
@@ -208,40 +118,16 @@ export function GstRegister({
       <div className="section-heading">
         <h2>{title}</h2>
         <ReportActions
-          id={id}
-          title={title}
-          filename={filename}
-          onDownloadCsv={() =>
-            downloadReportCsv(filename + ".csv", [
-              [
-                ...tableHeaders.slice(0, 4),
-                "Taxable (paise)",
-                "CGST (paise)",
-                "SGST / UTGST (paise)",
-                "IGST (paise)",
-                "GST (paise)",
-                "Total (paise)",
-                "Books status",
-                "Place of supply",
-                "GST rates",
-              ],
-              ...visible.map((row) => [
-                row.date.toISOString().slice(0, 10),
-                row.invoice,
-                row.party,
-                row.gstin,
-                numeric(row.taxablePaise),
-                numeric(row.tax.cgst),
-                numeric(row.tax.state),
-                numeric(row.tax.igst),
-                numeric(row.gstPaise),
-                numeric(row.totalPaise),
-                status(row),
-                row.place,
-                row.rates.join(", "),
-              ]),
-            ])
+          featureKey={
+            byParty
+              ? "gst.parties"
+              : direction === "SALE"
+                ? "gst.output"
+                : "gst.input"
           }
+          csv
+          filters={{ direction, search, source, rate, claim, party }}
+          title={title}
           summary={[
             businessName,
             gstin,

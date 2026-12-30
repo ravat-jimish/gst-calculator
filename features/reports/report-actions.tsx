@@ -3,85 +3,53 @@
 import { useExportPermission } from "@/features/business-team/use-export-permission";
 import { createContext, useContext, useId, useRef, useState } from "react";
 import { FileDown, Mail, Printer, X } from "lucide-react";
-import { printFinancialReport } from "./print-financial-report";
+import type { Filters, FileAction } from "@/features/exports/contract";
+import { reportingPeriod } from "@/lib/period";
+import { useLedger } from "@/app/ledger-context";
 
-export const ReportExportContext = createContext<
-  ((id: string, filename: string) => void) | null
->(null);
+export const ReportExportContext = createContext(false);
 
 export function ReportActions({
-  id,
   title,
   summary,
-  filename,
   featureKey,
-  onDownloadPdf,
-  onDownloadCsv,
-  pdfPending,
+  filters = {},
+  csv = false,
 }: {
-  id: string;
   title: string;
   summary: string[];
-  filename: string;
-  featureKey?: string;
-  onDownloadPdf?: () => void;
-  onDownloadCsv?: () => void;
-  pdfPending?: boolean;
+  featureKey: string;
+  filters?: Filters;
+  csv?: boolean;
 }) {
-  const { can: allowed, run: authorize, busy } = useExportPermission();
-  const downloadCsv = useContext(ReportExportContext);
-  const report = (
-    {
-      "ageing-report": title.startsWith("Receivables")
-        ? "receivables"
-        : "payables",
-      "cash-activity-report": "cash_flow",
-      "invoice-activity-report": "sales_purchases",
-      "party-balances": "balances",
-      "party-ledger-report": title.includes("confirmation")
-        ? "balance_confirmation"
-        : title.includes("Supplier")
-          ? "supplier_ledger"
-          : title.includes("Statement")
-            ? "statement"
-            : "customer_ledger",
-      "inventory-margin-report": "inventory",
-      "gst-period-report": "gst_period",
-    } as Record<string, string>
-  )[id];
-  const prefix = featureKey ?? (report ? "reports." + report : "gst");
-  const filing =
-    id === "gst-preparation"
-      ? title.toLowerCase().includes("3b")
-        ? "gstr3b"
-        : title.toLowerCase().includes("annual")
-          ? "gstr9"
-          : title.toLowerCase().includes("hsn")
-            ? "hsn"
-            : title.toLowerCase().includes("purchase")
-              ? "purchase_register"
-              : "gstr1"
-      : null;
+  const { can: allowed, run: authorize, file, busy } = useExportPermission();
+  const generator = useContext(ReportExportContext);
+  const selection = useLedger().workspaceSelection;
+  const period = reportingPeriod(selection?.month, selection?.period);
+  const filing = featureKey.startsWith("gst.filing.");
+  const gst = featureKey.startsWith("gst.") && !filing;
   const exportKey = (action: string) =>
-    featureKey?.startsWith("gst.filing.")
-      ? featureKey + "." + (action === "export_csv" ? action : "download")
-      : report || featureKey
-        ? prefix + "." + action
-        : filing
-          ? "gst.filing." +
-            filing +
-            "." +
-            (action === "export_csv" ? action : "download")
-          : action === "export_csv"
-            ? "gst.register.export_csv"
-            : "gst.summary.print";
+    gst
+      ? action === "export_csv"
+        ? "gst.register.export_csv"
+        : "gst.summary.print"
+      : featureKey + "." + action;
   const generatorKey = (action: string) =>
-    downloadCsv ? "reports.generator." + action : undefined;
+    generator ? "reports.generator." + action : undefined;
   const can = (action: string) =>
     allowed(exportKey(action)) &&
-    (!downloadCsv || allowed(generatorKey(action)!));
-  const run = (action: string, perform: () => void | Promise<void>) =>
-    authorize(exportKey(action), perform, 1, generatorKey(action));
+    (!generator || allowed(generatorKey(action)!));
+  const download = (action: FileAction) =>
+    file(
+      featureKey,
+      action,
+      {
+        month: period.startMonth,
+        period: period.kind,
+        ...filters,
+      },
+      generator,
+    );
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [recipient, setRecipient] = useState("");
@@ -98,66 +66,46 @@ export function ReportActions({
 
   return (
     <div className="report-actions financial-controls">
-      {can(onDownloadPdf ? "download" : "print") &&
-        (onDownloadPdf ? (
-          <button
-            type="button"
-            className="secondary button-with-icon"
-            disabled={pdfPending || busy}
-            onClick={() => void run("download", onDownloadPdf)}
-          >
-            <FileDown aria-hidden />{" "}
-            {pdfPending ? "Preparing PDF…" : "Download PDF"}
-          </button>
-        ) : (
+      {!filing && can("print") ? (
+        <button
+          type="button"
+          className="secondary button-with-icon"
+          disabled={busy}
+          onClick={() => void download("print")}
+        >
+          <Printer aria-hidden /> Print / Save as PDF
+        </button>
+      ) : (
+        !gst &&
+        can("download") && (
           <button
             type="button"
             className="secondary button-with-icon"
             disabled={busy}
-            onClick={() =>
-              void run("print", () => printFinancialReport(id, filename))
-            }
+            onClick={() => void download("download")}
           >
-            <Printer aria-hidden /> Print / Save as PDF
+            <FileDown aria-hidden /> {busy ? "Preparing PDF…" : "Download PDF"}
           </button>
-        ))}
-      {!onDownloadPdf && !can("print") && report && can("download") && (
-        <button
-          type="button"
-          className="secondary button-with-icon"
-          disabled={busy}
-          onClick={() =>
-            void run("download", async () => {
-              const { downloadFinancialReport } =
-                await import("./download-financial-report");
-              downloadFinancialReport(id, filename, title, summary);
-            })
-          }
-        >
-          <FileDown aria-hidden /> Download PDF
-        </button>
+        )
       )}
-      {can("export_csv") && (onDownloadCsv || downloadCsv) && (
+      {(csv || generator) && can("export_csv") && (
         <button
           type="button"
           className="secondary button-with-icon"
           disabled={busy}
-          onClick={() =>
-            void run(
-              "export_csv",
-              onDownloadCsv ?? (() => downloadCsv?.(id, filename)),
-            )
-          }
+          onClick={() => void download("export_csv")}
         >
           <FileDown aria-hidden /> Download CSV
         </button>
       )}
-      {can("email") && (
+      {!gst && !filing && can("email") && (
         <button
           type="button"
           className="secondary button-with-icon"
           disabled={busy}
-          onClick={() => void run("email", openEmail)}
+          onClick={() =>
+            void authorize(exportKey("email"), openEmail, generatorKey("email"))
+          }
         >
           <Mail aria-hidden /> Email summary
         </button>

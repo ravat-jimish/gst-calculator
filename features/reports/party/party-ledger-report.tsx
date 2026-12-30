@@ -12,10 +12,8 @@ import {
   invoiceAmountInWords,
 } from "@/features/invoices/domain/invoice-footer";
 import { todayInIndia } from "@/lib/period";
-import { documentName } from "@/lib/document-name";
 import { invoiceDetailUrl } from "@/lib/views";
 import { ReportActions, ReportComparison } from "../report-actions";
-import { downloadReportCsv } from "../csv-export";
 import type { ActivityRow } from "../activity/activity-data";
 import { partyLedger } from "./party-ledger-data";
 
@@ -85,13 +83,6 @@ export function PartyLedgerReport({
     : type === "SALE"
       ? "Customer general ledger"
       : "Supplier general ledger";
-  const filename = documentName(
-    businessName,
-    confirmation ? "BALANCE-CONFIRMATION" : direction ? "LEDGER" : "STATEMENT",
-    confirmation ? through : from,
-    through,
-    selected?.[1],
-  );
   const id = "party-ledger-report";
   const dateLabel = invoiceDisplayDate(through);
   const period = invoiceDisplayDate(from) + " to " + dateLabel;
@@ -120,51 +111,12 @@ export function PartyLedgerReport({
       : type === "SALE"
         ? "Sales invoice"
         : "Purchase invoice";
-  const csv = () =>
-    downloadReportCsv(filename + ".csv", [
-      [title, businessName, selected?.[1] ?? "", code, period],
-      heading,
-      [
-        from,
-        "Opening from recorded transactions",
-        "",
-        "",
-        "",
-        "",
-        balance(ledger.opening),
-      ],
-      ...ledger.rows.map((row) => [
-        row.date,
-        narration(row.payment),
-        row.reference || row.invoices.map(({ number }) => number).join(", "),
-        row.payment
-          ? type === "SALE"
-            ? "Receipt"
-            : "Payment"
-          : type === "SALE"
-            ? "Sale"
-            : "Purchase",
-        money(row.debit),
-        money(row.credit),
-        balance(row.balance),
-      ]),
-      [
-        through,
-        "Closing balance",
-        "",
-        "",
-        money(ledger.debitTotal),
-        money(ledger.creditTotal),
-        balance(ledger.balance),
-      ],
-    ]);
   return (
     <section className="panel stack financial-report" id={id}>
       <div className="section-heading">
         <h2>{title}</h2>
         {valid && (
           <ReportActions
-            id={id}
             featureKey={
               confirmation
                 ? "reports.balance_confirmation"
@@ -175,8 +127,14 @@ export function PartyLedgerReport({
                     : "reports.supplier_ledger"
             }
             title={title}
-            filename={filename}
-            onDownloadCsv={confirmation ? undefined : csv}
+            csv={!confirmation}
+            filters={{
+              from: confirmation ? through : from,
+              to: through,
+              direction: type,
+              party,
+              currency: code,
+            }}
             summary={
               confirmation
                 ? [

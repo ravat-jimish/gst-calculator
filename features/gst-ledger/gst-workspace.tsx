@@ -6,7 +6,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ClipboardCheck, ReceiptText, Wallet } from "lucide-react";
 import { ReportActions } from "@/features/reports/report-actions";
 import { heads, rupees, totalTax, type emptyTax } from "@/lib/gst";
-import { documentName, lastDayOfPeriod } from "@/lib/document-name";
 import { activityPeriod } from "@/features/reports/activity/activity-data";
 import { invoiceDisplayDate } from "@/features/invoices/domain/invoice";
 import { validMonth, type PeriodKind } from "@/lib/period";
@@ -117,7 +116,6 @@ export function GstWorkspace({
     return () => window.removeEventListener("hashchange", readSection);
   }, [initialSection]);
   const { id, name, gstin } = business;
-  const lastDay = lastDayOfPeriod(end);
   const taxHeads = { igst: "IGST", cgst: "CGST", state: "SGST / UTGST" };
   const outward = entries.filter((row) => row.type === "SALE");
   const inward = entries.filter((row) => row.type === "PURCHASE");
@@ -194,9 +192,8 @@ export function GstWorkspace({
           <div className="section-heading">
             <h2>GST overview</h2>
             <ReportActions
-              id="gst-overview-report"
+              featureKey="gst.overview"
               title="GST overview"
-              filename={documentName(name, "GST-OVERVIEW", start, lastDay)}
               summary={[
                 name,
                 gstin,
@@ -327,8 +324,6 @@ export function GstWorkspace({
           businessName={name}
           gstin={gstin}
           period={periodLabel}
-          start={start}
-          lastDay={lastDay}
         />
       )}
       {sectionAllowed(section) && section === "parties" && (
@@ -339,8 +334,6 @@ export function GstWorkspace({
           businessName={name}
           gstin={gstin}
           period={periodLabel}
-          start={start}
-          lastDay={lastDay}
         />
       )}
       {sectionAllowed(section) && section === "settlement" && (
@@ -348,9 +341,8 @@ export function GstWorkspace({
           <div className="section-heading">
             <h2>Tax settlement estimate</h2>
             <ReportActions
-              id="gst-settlement"
+              featureKey="gst.settlement"
               title="GST settlement estimate"
-              filename={documentName(name, "GST-SETTLEMENT", start, lastDay)}
               summary={[
                 name,
                 gstin,

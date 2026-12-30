@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import { LedgerLink } from "@/app/ledger-context";
 import { todayInIndia } from "@/lib/period";
-import { documentName } from "@/lib/document-name";
 import { invoiceDetailUrl } from "@/lib/views";
 import {
   formatInvoiceAmount,
@@ -75,13 +74,6 @@ export function AgeingReport({
         ? "Partially paid"
         : "";
   const title = type === "SALE" ? "Receivables ageing" : "Payables ageing";
-  const filename = documentName(
-    businessName,
-    type === "SALE" ? "RECEIVABLES-AGEING" : "PAYABLES-AGEING",
-    asOf,
-    asOf,
-    partyName,
-  );
   function drillDown(next: string) {
     setBucket(next);
     document.getElementById("ageing-invoices")?.focus();
@@ -92,9 +84,18 @@ export function AgeingReport({
       <div className="section-heading">
         <h2>{title}</h2>
         <ReportActions
-          id="ageing-report"
+          featureKey={
+            type === "SALE" ? "reports.receivables" : "reports.payables"
+          }
+          filters={{
+            from: asOf,
+            to: asOf,
+            party: selectedParty,
+            currency: selectedCurrency,
+            status,
+            bucket,
+          }}
           title={title}
-          filename={filename}
           summary={[
             businessName,
             "As of " + invoiceDisplayDate(asOf),

@@ -1,7 +1,4 @@
-export function downloadReportCsv(
-  filename: string,
-  rows: readonly (readonly (string | number)[])[],
-) {
+export function reportCsv(rows: readonly (readonly (string | number)[])[]) {
   const csv = rows
     .map((row) =>
       row
@@ -15,12 +12,5 @@ export function downloadReportCsv(
         .join(","),
     )
     .join("\r\n");
-  const url = URL.createObjectURL(
-    new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }),
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return new TextEncoder().encode("\ufeff" + csv);
 }
