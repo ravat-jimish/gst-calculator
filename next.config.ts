@@ -9,15 +9,23 @@ const config: NextConfig = {
   devIndicators: false,
   async headers() {
     return [
-      { source: "/api/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
-      { source: "/", headers: [{ key: releaseVersionHeader, value: packageInfo.version }] },
+      {
+        source: "/api/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
+      {
+        source: "/",
+        headers: [{ key: releaseVersionHeader, value: packageInfo.version }],
+      },
     ];
   },
   experimental: {
     serverActions: {
       bodySizeLimit: "11mb",
       // Next compares hostnames (with ports), while Better Auth expects full origins.
-      allowedOrigins: [...new Set(trustedAuthOrigins.map((origin) => new URL(origin).host))],
+      allowedOrigins: [
+        ...new Set(trustedAuthOrigins.map((origin) => new URL(origin).host)),
+      ],
     },
   },
   outputFileTracingIncludes: {
@@ -31,7 +39,13 @@ const config: NextConfig = {
       "./node_modules/{bmp-js,is-url,regenerator-runtime,wasm-feature-detect}/**/*",
     ],
   },
-  serverExternalPackages: ["pdfjs-dist", "@napi-rs/canvas", "tesseract.js", "@tesseract.js-data/eng", "cloudinary"],
+  serverExternalPackages: [
+    "pdfjs-dist",
+    "@napi-rs/canvas",
+    "tesseract.js",
+    "@tesseract.js-data/eng",
+    "cloudinary",
+  ],
 };
 
 export default config;

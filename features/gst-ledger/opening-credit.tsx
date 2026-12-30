@@ -14,26 +14,52 @@ type OpeningCreditProps = {
   values: { igst: string; cgst: string; state: string };
 };
 
-export function OpeningCreditDialog({ periodLabel, ...props }: OpeningCreditProps & { periodLabel: string }) {
+export function OpeningCreditDialog({
+  periodLabel,
+  ...props
+}: OpeningCreditProps & { periodLabel: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [formVersion, setFormVersion] = useState(0);
 
-  return <>
-    <button type="button" className="secondary button-with-icon opening-credit-trigger" aria-haspopup="dialog"
-      onClick={() => dialog.current?.showModal()}>
-      <WalletCards aria-hidden /> Opening credit
-    </button>
-    <dialog ref={dialog} className="workspace-dialog opening-credit-dialog" aria-labelledby="opening-credit-title"
-      aria-describedby="opening-credit-period" onClose={() => setFormVersion((version) => version + 1)}>
-      <div className="workspace-dialog-heading">
-        <h2 id="opening-credit-title">Opening credit</h2>
-        <button type="button" className="icon-button" aria-label="Close opening credit"
-          onClick={() => dialog.current?.close()}><X aria-hidden /></button>
-      </div>
-      <p id="opening-credit-period" className="muted">Carried-forward input tax credit for {periodLabel}.</p>
-      <OpeningCreditForm key={formVersion} {...props} onSaved={() => dialog.current?.close()} />
-    </dialog>
-  </>;
+  return (
+    <>
+      <button
+        type="button"
+        className="secondary button-with-icon opening-credit-trigger"
+        aria-haspopup="dialog"
+        onClick={() => dialog.current?.showModal()}
+      >
+        <WalletCards aria-hidden /> Opening credit
+      </button>
+      <dialog
+        ref={dialog}
+        className="workspace-dialog opening-credit-dialog"
+        aria-labelledby="opening-credit-title"
+        aria-describedby="opening-credit-period"
+        onClose={() => setFormVersion((version) => version + 1)}
+      >
+        <div className="workspace-dialog-heading">
+          <h2 id="opening-credit-title">Opening credit</h2>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Close opening credit"
+            onClick={() => dialog.current?.close()}
+          >
+            <X aria-hidden />
+          </button>
+        </div>
+        <p id="opening-credit-period" className="muted">
+          Carried-forward input tax credit for {periodLabel}.
+        </p>
+        <OpeningCreditForm
+          key={formVersion}
+          {...props}
+          onSaved={() => dialog.current?.close()}
+        />
+      </dialog>
+    </>
+  );
 }
 
 function OpeningCreditForm({
@@ -43,15 +69,22 @@ function OpeningCreditForm({
   values,
   onSaved,
 }: OpeningCreditProps & { onSaved: () => void }) {
-  const [error, action, pending] = useLedgerAction(saveOpeningCredit.bind(null, businessId, month, period),
-    "Opening credit saved.", onSaved);
+  const [error, action, pending] = useLedgerAction(
+    saveOpeningCredit.bind(null, businessId, month, period),
+    "Opening credit saved.",
+    onSaved,
+  );
   return (
-    <form className="stack opening-credit-form" action={action} onSubmit={(event) => {
-      event.preventDefault();
-      if (pending) return;
-      const values = new FormData(event.currentTarget);
-      startTransition(() => action(values));
-    }}>
+    <form
+      className="stack opening-credit-form"
+      action={action}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (pending) return;
+        const values = new FormData(event.currentTarget);
+        startTransition(() => action(values));
+      }}
+    >
       <div className="opening-credit-fields">
         {(
           [
@@ -80,7 +113,9 @@ function OpeningCreditForm({
         </p>
       )}
       <button disabled={pending}>
-        <LoadingLabel pending={pending} label="Saving opening credit…">Save opening credit</LoadingLabel>
+        <LoadingLabel pending={pending} label="Saving opening credit…">
+          Save opening credit
+        </LoadingLabel>
       </button>
     </form>
   );

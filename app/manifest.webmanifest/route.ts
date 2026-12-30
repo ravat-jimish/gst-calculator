@@ -15,12 +15,32 @@ const manifest: MetadataRoute.Manifest = {
   background_color: palette.forest,
   theme_color: palette.forest,
   icons: [
-    { src: appPath("/app-icon-192.png"), sizes: "192x192", type: "image/png", purpose: "any" },
-    { src: appPath("/app-icon-512.png"), sizes: "512x512", type: "image/png", purpose: "any" },
-    { src: appPath("/app-icon-maskable.png"), sizes: "512x512", type: "image/png", purpose: "maskable" },
+    {
+      src: appPath("/app-icon-192.png"),
+      sizes: "192x192",
+      type: "image/png",
+      purpose: "any",
+    },
+    {
+      src: appPath("/app-icon-512.png"),
+      sizes: "512x512",
+      type: "image/png",
+      purpose: "any",
+    },
+    {
+      src: appPath("/app-icon-maskable.png"),
+      sizes: "512x512",
+      type: "image/png",
+      purpose: "maskable",
+    },
   ],
 };
 
 export function GET() {
-  return Response.json(manifest, { headers: { "Content-Type": "application/manifest+json", "Cache-Control": "no-cache" } });
+  return Response.json(manifest, {
+    headers: {
+      "Content-Type": "application/manifest+json",
+      "Cache-Control": "no-cache",
+    },
+  });
 }

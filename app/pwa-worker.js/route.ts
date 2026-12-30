@@ -3,7 +3,15 @@ import { appBasePath } from "@/lib/app-path";
 import packageInfo from "@/package.json";
 
 // The release is embedded so the browser can detect a new worker script.
-const worker = "const version = " + JSON.stringify(packageInfo.version) + ";\nconst brandName = " + JSON.stringify(brandName) + ";\nconst releaseVersionHeader = " + JSON.stringify(releaseVersionHeader) + ";\n" + String.raw`const workspacePath = new URL(self.registration.scope).pathname.replace(
+const worker =
+  "const version = " +
+  JSON.stringify(packageInfo.version) +
+  ";\nconst brandName = " +
+  JSON.stringify(brandName) +
+  ";\nconst releaseVersionHeader = " +
+  JSON.stringify(releaseVersionHeader) +
+  ";\n" +
+  String.raw`const workspacePath = new URL(self.registration.scope).pathname.replace(
   /\/$/,
   "",
 );
@@ -52,9 +60,11 @@ self.addEventListener("fetch", (event) => {
 `;
 
 export function GET() {
-  return new Response(worker, { headers: {
-    "Content-Type": "text/javascript; charset=utf-8",
-    "Cache-Control": "no-cache",
-    "Service-Worker-Allowed": appBasePath,
-  } });
+  return new Response(worker, {
+    headers: {
+      "Content-Type": "text/javascript; charset=utf-8",
+      "Cache-Control": "no-cache",
+      "Service-Worker-Allowed": appBasePath,
+    },
+  });
 }

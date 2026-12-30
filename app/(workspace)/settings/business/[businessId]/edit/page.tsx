@@ -1,4 +1,8 @@
-import { WorkspaceEntry, workspaceScreenMetadata, type WorkspacePageProps } from "@/features/workspace/workspace-entry";
+import {
+  WorkspaceEntry,
+  workspaceScreenMetadata,
+  type WorkspacePageProps,
+} from "@/features/workspace/workspace-entry";
 
 type Props = WorkspacePageProps & { params: Promise<{ businessId: string }> };
 

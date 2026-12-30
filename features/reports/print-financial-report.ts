@@ -4,8 +4,13 @@ export function printFinancialReport(id: string, filename: string) {
   const report = document.getElementById(id);
   if (!report) return;
   finishPrinting?.();
-  const wide = [...report.querySelectorAll("thead tr")].some((row) => row.children.length >= 8);
-  report.setAttribute("data-print-financial-report", wide ? "wide" : "standard");
+  const wide = [...report.querySelectorAll("thead tr")].some(
+    (row) => row.children.length >= 8,
+  );
+  report.setAttribute(
+    "data-print-financial-report",
+    wide ? "wide" : "standard",
+  );
   const previousTitle = document.title;
   document.title = filename;
   const reset = () => {

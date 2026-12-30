@@ -7,5 +7,9 @@ import { AdminLogin } from "@/features/admin/auth-forms";
 export default async function Page() {
   const session = await getAdminSession();
   if (session?.verified) redirect("/admin");
-  return <AdminAuthFrame title="Administrator sign in"><AdminLogin configured={adminAuthConfigured()} /></AdminAuthFrame>;
+  return (
+    <AdminAuthFrame title="Administrator sign in">
+      <AdminLogin configured={adminAuthConfigured()} />
+    </AdminAuthFrame>
+  );
 }

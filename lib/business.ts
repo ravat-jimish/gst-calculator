@@ -1,9 +1,15 @@
 import type { PeriodKind } from "./period";
 
 export const businessConstitutions = [
-  "Sole proprietorship", "Partnership", "Limited liability partnership (LLP)",
-  "Private limited company", "Public limited company", "One person company (OPC)",
-  "Hindu undivided family (HUF)", "Trust or society", "Other",
+  "Sole proprietorship",
+  "Partnership",
+  "Limited liability partnership (LLP)",
+  "Private limited company",
+  "Public limited company",
+  "One person company (OPC)",
+  "Hindu undivided family (HUF)",
+  "Trust or society",
+  "Other",
 ];
 
 export type BusinessDetails = {
@@ -15,6 +21,14 @@ export type BusinessDetails = {
   constitution: string | null;
 };
 
-export function businessDetailsUrl(id: string, activeBusinessId: string, month: string, editing = false, period?: PeriodKind) {
-  return "/settings/business/" + encodeURIComponent(id) + (editing ? "/edit" : "");
+export function businessDetailsUrl(
+  id: string,
+  activeBusinessId: string,
+  month: string,
+  editing = false,
+  period?: PeriodKind,
+) {
+  return (
+    "/settings/business/" + encodeURIComponent(id) + (editing ? "/edit" : "")
+  );
 }

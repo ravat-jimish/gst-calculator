@@ -11,7 +11,8 @@ async function handleAuth(request: Request) {
     url.pathname = appBasePath + url.pathname;
     authRequest = new Request(url, request);
   }
-  if (!url.pathname.startsWith(authBasePath + "/")) return new Response(null, { status: 404 });
+  if (!url.pathname.startsWith(authBasePath + "/"))
+    return new Response(null, { status: 404 });
   const authResponse = await auth.handler(authRequest);
   const response = new Response(authResponse.body, authResponse);
   response.headers.append("Vary", "Origin");
@@ -28,13 +29,16 @@ export function OPTIONS(request: Request) {
   if (!origin || !trustedAuthOrigins.includes(origin)) {
     return new Response(null, { status: 403, headers: { Vary: "Origin" } });
   }
-  return new Response(null, { status: 204, headers: {
-    "Access-Control-Allow-Origin": origin,
-    "Access-Control-Allow-Credentials": "true",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": `Content-Type, ${agreementHeader}`,
-    Vary: "Origin",
-  } });
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Credentials": "true",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": `Content-Type, ${agreementHeader}`,
+      Vary: "Origin",
+    },
+  });
 }
 
 export { handleAuth as GET, handleAuth as POST };

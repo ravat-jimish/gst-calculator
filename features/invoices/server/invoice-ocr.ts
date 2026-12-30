@@ -149,7 +149,12 @@ export async function extractInvoiceText(bytes: Uint8Array) {
       errorName: error instanceof Error ? error.name : "UnknownError",
       code: (error as NodeJS.ErrnoException | undefined)?.code,
     });
-    return { text: pages.join("\n").slice(0, maxText), scannedPages, pagesRead: pages.length, pageCount };
+    return {
+      text: pages.join("\n").slice(0, maxText),
+      scannedPages,
+      pagesRead: pages.length,
+      pageCount,
+    };
   } finally {
     finished = true;
     clearTimeout(timer);

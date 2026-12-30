@@ -7,20 +7,37 @@ import { getCustomerSession } from "@/lib/customer-session";
 
 import { permits, type BusinessAccess } from "./permissions";
 export { permits, invoicePermission } from "./permissions";
-export async function accessFor(businessId: string, userId: string, tx: Prisma.TransactionClient = db) {
+export async function accessFor(
+  businessId: string,
+  userId: string,
+  tx: Prisma.TransactionClient = db,
+) {
   const business = await tx.business.findFirst({
-    where: { id: businessId, suspendedAt: null, owner: { suspendedAt: null },
-      OR: [{ ownerId: userId }, { members: { some: { userId, status: "ACTIVE" } } }] },
-    include: { entitlement: { include: { plan: { select: { name: true } } } },
-      members: { where: { userId, status: "ACTIVE" }, include: { role: true } } },
+    where: {
+      id: businessId,
+      suspendedAt: null,
+      owner: { suspendedAt: null },
+      OR: [
+        { ownerId: userId },
+        { members: { some: { userId, status: "ACTIVE" } } },
+      ],
+    },
+    include: {
+      entitlement: { include: { plan: { select: { name: true } } } },
+      members: { where: { userId, status: "ACTIVE" }, include: { role: true } },
+    },
   });
   if (!business) return null;
   const owner = business.ownerId === userId;
   const roleKeys = business.members[0]?.role.permissionKeys ?? [];
   const planKeys = business.entitlement?.permissionKeys;
   const access: BusinessAccess = {
-    owner, permissions: owner ? planKeys ?? null : roleKeys.filter(key => !planKeys || planKeys.includes(key)),
-    limits: readLimitValues(business.entitlement?.limits), plan: business.entitlement?.plan.name ?? null,
+    owner,
+    permissions: owner
+      ? (planKeys ?? null)
+      : roleKeys.filter((key) => !planKeys || planKeys.includes(key)),
+    limits: readLimitValues(business.entitlement?.limits),
+    plan: business.entitlement?.plan.name ?? null,
   };
   return { business, access };
 }
@@ -29,7 +46,8 @@ export async function sessionAccess(businessId: string, permission?: string) {
   const session = await getCustomerSession({ headers: await headers() });
   if (!session) return null;
   const result = await accessFor(businessId, session.user.id);
-  if (!result || (permission && !permits(result.access, permission))) return null;
+  if (!result || (permission && !permits(result.access, permission)))
+    return null;
   return { ...result, actorId: session.user.id };
 }
 
@@ -37,7 +55,10 @@ export function usageMonth() {
   return todayInIndia().slice(0, 7);
 }
 
-export async function businessAllowance(tx: Prisma.TransactionClient, ownerId: string) {
+export async function businessAllowance(
+  tx: Prisma.TransactionClient,
+  ownerId: string,
+) {
   const owned = await tx.business.findMany({
     where: { ownerId },
     select: { entitlement: { select: { permissionKeys: true, limits: true } } },
@@ -46,20 +67,40 @@ export async function businessAllowance(tx: Prisma.TransactionClient, ownerId: s
   let canCreate = true;
   for (const { entitlement } of owned) {
     if (!entitlement) continue;
-    if (!entitlement.permissionKeys.includes("business.create")) canCreate = false;
+    if (!entitlement.permissionKeys.includes("business.create"))
+      canCreate = false;
     const cap = readLimitValues(entitlement.limits).businesses;
     if (cap != null && (limit === null || cap < limit)) limit = cap;
   }
   return { used: owned.length, limit, canCreate };
 }
 
-export async function consumeMonthly(tx: Prisma.TransactionClient, businessId: string, access: BusinessAccess, key: string, amount = 1) {
+export async function consumeMonthly(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+  access: BusinessAccess,
+  key: string,
+  amount = 1,
+) {
   const limit = access.limits[key];
-  if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 1000000 || (limit != null && limit < amount)) return false;
+  if (
+    !Number.isSafeInteger(amount) ||
+    amount <= 0 ||
+    amount > 1000000 ||
+    (limit != null && limit < amount)
+  )
+    return false;
   const periodKey = usageMonth();
-  const where = { businessId_limitKey_periodKey: { businessId, limitKey: key, periodKey } };
+  const where = {
+    businessId_limitKey_periodKey: { businessId, limitKey: key, periodKey },
+  };
   const counter = await tx.businessUsageCounter.findUnique({ where });
-  if (limit != null && (counter?.used ?? 0n) + BigInt(amount) > BigInt(limit)) return false;
-  await tx.businessUsageCounter.upsert({ where, create: { businessId, limitKey: key, periodKey, used: BigInt(amount) }, update: { used: { increment: amount } } });
+  if (limit != null && (counter?.used ?? 0n) + BigInt(amount) > BigInt(limit))
+    return false;
+  await tx.businessUsageCounter.upsert({
+    where,
+    create: { businessId, limitKey: key, periodKey, used: BigInt(amount) },
+    update: { used: { increment: amount } },
+  });
   return true;
 }

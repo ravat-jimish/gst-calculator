@@ -6,7 +6,11 @@ import { useLedger } from "@/app/ledger-context";
 import { useToast } from "@/app/toast";
 import type { LedgerWrite } from "@/lib/ledger-data";
 
-export function useLedgerAction(write: (form: FormData) => Promise<LedgerWrite>, success: string, onSaved?: () => void) {
+export function useLedgerAction(
+  write: (form: FormData) => Promise<LedgerWrite>,
+  success: string,
+  onSaved?: () => void,
+) {
   const showToast = useToast();
   const { commit, navigate, rememberWorkspace } = useLedger();
   return useActionState(async (_: string, form: FormData) => {
@@ -15,7 +19,8 @@ export function useLedgerAction(write: (form: FormData) => Promise<LedgerWrite>,
       result = await write(form);
     } catch (error) {
       unstable_rethrow(error);
-      const message = "Could not confirm the save. Check your connection and try again.";
+      const message =
+        "Could not confirm the save. Check your connection and try again.";
       showToast(message, "error");
       return message;
     }
