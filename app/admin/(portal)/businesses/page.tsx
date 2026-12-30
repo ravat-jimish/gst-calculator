@@ -46,6 +46,7 @@ export default async function Page({
         gstin: true,
         constitution: true,
         suspendedAt: true,
+        upgradeRequest: { select: { plan: { select: { name: true } } } },
         entitlement: {
           select: { customized: true, plan: { select: { name: true } } },
         },
@@ -122,6 +123,11 @@ export default async function Page({
                     {business.entitlement?.customized && (
                       <small className="admin-muted admin-block">
                         Customized
+                      </small>
+                    )}
+                    {business.upgradeRequest && (
+                      <small className="admin-block">
+                        Requested {business.upgradeRequest.plan.name}
                       </small>
                     )}
                   </td>

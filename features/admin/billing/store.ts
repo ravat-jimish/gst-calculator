@@ -27,6 +27,7 @@ export function toPlanView(plan: PlanRecord): PlanView {
     billingInterval: plan.billingInterval,
     pricePaise: plan.pricePaise,
     active: plan.active,
+    customerVisible: plan.customerVisible,
     revision: plan.revision,
     permissions: plan.permissions.map((row) => row.permissionKey).sort(),
     limits: Object.fromEntries(
@@ -115,6 +116,14 @@ export async function refreshAssignedBusinesses(
   tx: Prisma.TransactionClient,
   plan: PlanView,
 ) {
+  await tx.planUpgradeRequest.deleteMany({
+    where: {
+      OR: [
+        { planId: plan.id },
+        { business: { entitlement: { planId: plan.id } } },
+      ],
+    },
+  });
   await tx.businessEntitlement.updateMany({
     where: { planId: plan.id, customized: false },
     data: snapshot(plan),

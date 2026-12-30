@@ -9,7 +9,7 @@ export type PlanMetadata = {
   active: boolean;
 };
 export type PlanView = PlanConfiguration &
-  PlanMetadata & { id: string; revision: number };
+  PlanMetadata & { id: string; revision: number; customerVisible: boolean };
 export type FeatureOption = {
   key: string;
   label: string;

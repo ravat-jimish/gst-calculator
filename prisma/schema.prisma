@@ -167,6 +167,7 @@ model Business {
   stockLevels StockLevel[]
   gstr2bImports Gstr2bImport[]
   entitlement BusinessEntitlement?
+  upgradeRequest PlanUpgradeRequest?
   usageCounters BusinessUsageCounter[]
 
   @@unique([ownerId, gstin])
@@ -453,12 +454,26 @@ model SubscriptionPlan {
   billingInterval String                @default("FREE")
   pricePaise      Int?
   active          Boolean               @default(false)
+  customerVisible Boolean               @default(true)
+  requests        PlanUpgradeRequest[]
   revision        Int                   @default(1)
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
   permissions     PlanPermission[]
   limits          PlanLimit[]
   businesses      BusinessEntitlement[]
+}
+
+model PlanUpgradeRequest {
+  businessId String @id
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  planId String
+  plan SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  planRevision Int
+  assignmentRevision String
+  createdAt DateTime @default(now())
+
+  @@index([planId])
 }
 
 model PlanPermission {

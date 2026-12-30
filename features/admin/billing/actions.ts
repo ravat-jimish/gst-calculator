@@ -32,9 +32,13 @@ export async function savePlan(
   form: FormData,
 ): Promise<SaveResult> {
   const actor = await requireAdmin("plans:manage");
-  const metadata = parseMetadata(form);
-  if (typeof metadata === "string") return fail(metadata);
+  const details = parseMetadata(form);
+  if (typeof details === "string") return fail(details);
   const assignBusinessId = form.get("assignBusinessId");
+  const metadata = {
+    ...details,
+    customerVisible: !assignBusinessId && form.get("customerVisible") === "on",
+  };
   if (
     assignBusinessId &&
     (id || typeof assignBusinessId !== "string" || !metadata.active)
@@ -127,6 +131,9 @@ export async function savePlan(
         await refreshAssignedBusinesses(tx, view);
         if (typeof assignBusinessId === "string" && assignBusinessId) {
           const data = { planId: plan.id, ...snapshot(view) };
+          await tx.planUpgradeRequest.deleteMany({
+            where: { businessId: assignBusinessId },
+          });
           await tx.businessEntitlement.upsert({
             where: { businessId: assignBusinessId },
             create: { businessId: assignBusinessId, ...data },
@@ -201,7 +208,24 @@ export async function assignBusinessPlan(
           );
         if ((existing?.updatedAt.toISOString() ?? "") !== form.get("revision"))
           return fail("This assignment changed. Reload it before saving.");
+        const requested = form.get("requestRevision");
+        if (requested) {
+          const request = await tx.planUpgradeRequest.findUnique({
+            where: { businessId },
+          });
+          if (
+            !request ||
+            request.createdAt.toISOString() !== requested ||
+            request.assignmentRevision !== form.get("revision") ||
+            (request.planId === planId &&
+              request.planRevision !== plan.revision)
+          )
+            return fail(
+              "The upgrade request changed. Reload before applying a plan.",
+            );
+        }
         const data = { planId, ...snapshot(toPlanView(plan)) };
+        await tx.planUpgradeRequest.deleteMany({ where: { businessId } });
         await tx.businessEntitlement.upsert({
           where: { businessId },
           create: { businessId, ...data },
@@ -259,6 +283,7 @@ export async function customizeBusinessPlan(
         );
         if (typeof desired === "string") return fail(desired);
         const base = toPlanView(assignment.plan);
+        await tx.planUpgradeRequest.deleteMany({ where: { businessId } });
         const overrides = buildOverrides(base, desired);
         const data = snapshot(
           base,

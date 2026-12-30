@@ -105,6 +105,17 @@ export function PlanEditor({
               disabled={readOnly}
             />
           </label>
+          {!assignBusiness && (
+            <label className="admin-plan-active">
+              <span>Show active plan to customers</span>
+              <input
+                type="checkbox"
+                name="customerVisible"
+                defaultChecked={plan?.customerVisible ?? true}
+                disabled={readOnly}
+              />
+            </label>
+          )}
           <label className="admin-wide-field">
             Description
             <textarea
@@ -169,6 +180,7 @@ export function PlanEditor({
 
 export function BusinessPlanEditor({
   businessId,
+  request,
   plans,
   assignment,
   features,
@@ -176,6 +188,7 @@ export function BusinessPlanEditor({
   readOnly,
 }: {
   businessId: string;
+  request: { planId: string; revision: string } | null;
   plans: { id: string; name: string; active: boolean }[];
   assignment:
     | (PlanConfiguration & {
@@ -224,6 +237,15 @@ export function BusinessPlanEditor({
             className="admin-form"
             onSubmit={(event) => {
               if (
+                request &&
+                !window.confirm(
+                  "Applying a plan closes the pending upgrade request. Confirm payment before activating a paid plan.",
+                )
+              ) {
+                event.preventDefault();
+                return;
+              }
+              if (
                 assignment?.customized &&
                 !window.confirm(
                   "Assign the selected plan template and clear this business’s overrides?",
@@ -237,13 +259,20 @@ export function BusinessPlanEditor({
               name="revision"
               value={assignment?.revision ?? ""}
             />
+            {request && (
+              <input
+                type="hidden"
+                name="requestRevision"
+                value={request.revision}
+              />
+            )}
             <div className="admin-form-grid">
               <label>
                 Plan template
                 <select
                   name="planId"
                   required
-                  defaultValue={assignment?.planId ?? ""}
+                  defaultValue={request?.planId ?? assignment?.planId ?? ""}
                 >
                   <option value="" disabled>
                     Select a plan

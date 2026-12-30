@@ -13,6 +13,7 @@ import { ListSearch } from "@/app/list-controls";
 import { billingIntervals } from "@/features/admin/billing/configuration";
 import type { BusinessDetails } from "@/lib/business";
 import { loadSubscription } from "./actions";
+import { PlanComparison } from "./plan-comparison";
 import "./subscription.css";
 
 type Subscription = NonNullable<Awaited<ReturnType<typeof loadSubscription>>>;
@@ -203,7 +204,8 @@ export function SubscriptionPanel({
   const [data, setData] = useState<Subscription | null>(null);
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
-  const [tab, setTab] = useState<"usage" | "features">("usage");
+  const [tab, setTab] = useState<"usage" | "features" | "plans">("usage");
+  const [notice, setNotice] = useState("");
   const id = business?.id;
   useEffect(() => {
     if (!id) return;
@@ -248,7 +250,10 @@ export function SubscriptionPanel({
           type="button"
           className="secondary button-with-icon"
           disabled={loading}
-          onClick={() => setRevision((value) => value + 1)}
+          onClick={() => {
+            setNotice("");
+            setRevision((value) => value + 1);
+          }}
         >
           <RefreshCw aria-hidden /> Refresh
         </button>
@@ -324,40 +329,66 @@ export function SubscriptionPanel({
                 : "Your role determines your access."}
             </p>
           )}
-          {data.owner ? (
-            <>
-              <div
-                className="subscription-tabs"
-                role="group"
-                aria-label="Subscription details"
+          {notice && <p role="status">{notice}</p>}
+          {data.pending && (
+            <p className="subscription-pending">
+              Upgrade to{" "}
+              {
+                data.plans.find((plan) => plan.id === data.pending?.planId)
+                  ?.name
+              }{" "}
+              awaiting review.
+            </p>
+          )}
+          <div
+            className="subscription-tabs"
+            role="group"
+            aria-label="Subscription details"
+          >
+            {data.owner && (
+              <button
+                className="secondary"
+                aria-pressed={tab === "usage"}
+                onClick={() => setTab("usage")}
               >
-                <button
-                  className="secondary"
-                  aria-pressed={tab === "usage"}
-                  onClick={() => setTab("usage")}
-                >
-                  Limits & usage
-                </button>
-                <button
-                  className="secondary"
-                  aria-pressed={tab === "features"}
-                  onClick={() => setTab("features")}
-                >
-                  Features
-                </button>
-              </div>
-              {tab === "usage" ? (
-                <UsagePanel data={data} />
-              ) : (
-                <FeaturePanel data={data} />
-              )}
-            </>
+                Limits & usage
+              </button>
+            )}
+            <button
+              className="secondary"
+              aria-pressed={tab === "features"}
+              onClick={() => setTab("features")}
+            >
+              Features
+            </button>
+            <button
+              className="secondary"
+              aria-pressed={tab === "plans"}
+              onClick={() => setTab("plans")}
+            >
+              Compare plans
+            </button>
+          </div>
+          {tab === "plans" ? (
+            <PlanComparison
+              data={data}
+              business={business}
+              onChange={(message) => {
+                setNotice(message);
+                setRevision((value) => value + 1);
+                setTab("usage");
+              }}
+            />
+          ) : data.owner && tab === "usage" ? (
+            <UsagePanel data={data} />
           ) : (
             <>
-              <p className="muted">
-                Business owners can view billing and usage. Your access reflects
-                your role and this business’s plan.
-              </p>
+              {!data.owner && (
+                <p className="muted">
+                  Business owners can view billing and usage. Your access
+                  reflects your role and this business’s plan.
+                </p>
+              )}
               <FeaturePanel data={data} />
             </>
           )}

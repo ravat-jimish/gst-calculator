@@ -22,6 +22,15 @@ export default async function Page({
         id: true,
         name: true,
         gstin: true,
+        upgradeRequest: {
+          select: {
+            planId: true,
+            createdAt: true,
+            plan: {
+              select: { name: true, pricePaise: true, billingInterval: true },
+            },
+          },
+        },
         entitlement: {
           select: {
             planId: true,
@@ -82,9 +91,34 @@ export default async function Page({
             </Link>
           )}
       </div>
+      {business.upgradeRequest && (
+        <section className="admin-card admin-config-section">
+          <h2>Pending upgrade request</h2>
+          <p>
+            {business.upgradeRequest.plan.name} · ₹
+            {(business.upgradeRequest.plan.pricePaise ?? 0) / 100} ·{" "}
+            {business.upgradeRequest.plan.billingInterval} ·{" "}
+            {business.upgradeRequest.createdAt.toLocaleDateString("en-IN", {
+              timeZone: "Asia/Kolkata",
+            })}
+          </p>
+          <p>
+            Verify payment before applying the requested template. Applying a
+            plan closes the request.
+          </p>
+        </section>
+      )}
       <BusinessPlanEditor
         key={record?.updatedAt.toISOString() ?? "unassigned"}
         businessId={business.id}
+        request={
+          business.upgradeRequest
+            ? {
+                planId: business.upgradeRequest.planId,
+                revision: business.upgradeRequest.createdAt.toISOString(),
+              }
+            : null
+        }
         plans={plans}
         assignment={assignment}
         features={features}
