@@ -159,9 +159,7 @@ export function InvoiceBuilder({
   const [invoiceType, setInvoiceType] = useState(initialType);
   const ledger = useLedger();
   const can = (type: string, action: string, id = listBusinessId) =>
-    !id ||
-    !ledger.access[id] ||
-    permits(ledger.access[id], invoicePermission(type, action));
+    !!id && permits(ledger.access[id], invoicePermission(type, action));
   const discardDialog = useRef<HTMLDialogElement>(null);
   const [draftToDiscard, setDraftToDiscard] = useState<InvoiceRecord>();
   const [discardPending, setDiscardPending] = useState(false);
@@ -832,10 +830,11 @@ export function DownloadInvoice({
 }) {
   const [downloading, setDownloading] = useState(false);
   const access = useLedger().access[businessId];
-  const canDownload =
-    !access || permits(access, invoicePermission(draft.type, "download"));
-  const canShare =
-    !access || permits(access, invoicePermission(draft.type, "share"));
+  const canDownload = permits(
+    access,
+    invoicePermission(draft.type, "download"),
+  );
+  const canShare = permits(access, invoicePermission(draft.type, "share"));
   const share =
     (draft.format?.delivery === "share" || !canDownload) && canShare;
   const toast = useToast();
@@ -1774,7 +1773,7 @@ function ItemEditor({
   const titleId = useId();
   const { items, stockMovements, invoices, access } = useLedger();
   const permission = access[businessId];
-  const mayView = (key: string) => !permission || permits(permission, key);
+  const mayView = (key: string) => permits(permission, key);
   const [catalogId, setCatalogId] = useState("");
   const index = draft.lines.findIndex(({ id }) => id === item.id);
   const currency = draft.format?.currency ?? "INR";

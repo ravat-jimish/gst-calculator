@@ -16,14 +16,7 @@ export async function saveTradingParty(
   businessId?: string,
 ): Promise<DirectoryParty | string> {
   if (kind !== "CUSTOMER" && kind !== "SUPPLIER") return "Invalid directory.";
-  const scope = await masterScope(
-    businessId,
-    (kind === "CUSTOMER" ? "customers." : "suppliers.") +
-      (id ? "edit" : "create"),
-  );
-  if (!scope) return "You cannot save contacts for this business.";
-  const { userId, teamBusinessId, owner } = scope;
-
+  if (id !== null && (typeof id !== "string" || !id)) return "Invalid contact.";
   const name = String(form.get("name") ?? "").trim();
   const gstin = String(form.get("gstin") ?? "")
     .trim()
@@ -38,18 +31,32 @@ export async function saveTradingParty(
     return "Keep the address to 500 characters or fewer.";
 
   const data = { name, gstin, address };
-  if (id === null)
-    return db.$transaction(
+  try {
+    return await db.$transaction(
       async (tx) => {
-        const limit =
-          scope.access?.limits[kind === "CUSTOMER" ? "customers" : "suppliers"];
+        const directory = kind === "CUSTOMER" ? "customers" : "suppliers";
+        const scope = await masterScope(
+          tx,
+          businessId,
+          directory + (id === null ? ".create" : ".edit"),
+        );
+        if (!scope) return "You cannot save contacts for this business.";
+        if (id !== null) {
+          return tx.tradingParty.update({
+            where: { id, kind, ...scope.where },
+            data,
+            select: cachedPartySelect,
+          });
+        }
+        const { userId, teamBusinessId } = scope;
+        const limit = scope.access.limits[directory];
         if (
           limit != null &&
           (await tx.tradingParty.count({
             where: {
               userId,
               kind,
-              OR: [{ teamBusinessId: businessId }, { teamBusinessId: null }],
+              OR: [{ teamBusinessId }, { teamBusinessId: null }],
             },
           })) >= limit
         )
@@ -61,13 +68,6 @@ export async function saveTradingParty(
       },
       { isolationLevel: "Serializable" },
     );
-
-  try {
-    return await db.tradingParty.update({
-      where: { id, userId, kind, ...(!owner ? { teamBusinessId } : {}) },
-      data,
-      select: cachedPartySelect,
-    });
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -84,15 +84,20 @@ export async function deleteTradingParty(
   businessId?: string,
 ): Promise<string | null> {
   if (kind !== "CUSTOMER" && kind !== "SUPPLIER") return "Invalid directory.";
-  const scope = await masterScope(
-    businessId,
-    (kind === "CUSTOMER" ? "customers." : "suppliers.") + "delete",
+  if (typeof id !== "string" || !id) return "Contact no longer available.";
+  return db.$transaction(
+    async (tx) => {
+      const scope = await masterScope(
+        tx,
+        businessId,
+        (kind === "CUSTOMER" ? "customers." : "suppliers.") + "delete",
+      );
+      if (!scope) return "You cannot delete contacts for this business.";
+      const { count } = await tx.tradingParty.deleteMany({
+        where: { id, kind, ...scope.where },
+      });
+      return count ? null : "Contact no longer available.";
+    },
+    { isolationLevel: "Serializable" },
   );
-  if (!scope) return "You cannot delete contacts for this business.";
-  const { userId, teamBusinessId, owner } = scope;
-
-  const { count } = await db.tradingParty.deleteMany({
-    where: { id, userId, kind, ...(!owner ? { teamBusinessId } : {}) },
-  });
-  return count ? null : "Contact no longer available.";
 }

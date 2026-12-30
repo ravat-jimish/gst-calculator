@@ -11,8 +11,7 @@ import { headers } from "next/headers";
 import { getCustomerSession } from "@/lib/customer-session";
 import { db } from "@/lib/db";
 import { readInvoicePreferences } from "@/features/invoices/configuration/invoice-preferences";
-import { cachedBusinessSelect, cachedPartySelect } from "@/lib/ledger-data";
-import { cachedItemSelect } from "@/features/inventory/items/item-data";
+import { cachedBusinessSelect } from "@/lib/ledger-data";
 import { phoneSandboxEnabled } from "@/lib/minimoth";
 import { LoginForm } from "@/app/forms";
 import { LedgerProvider } from "@/app/ledger-context";
@@ -151,7 +150,7 @@ export async function WorkspaceLayout({ children }: { children: ReactNode }) {
   if (!session) return children;
 
   const ownerId = session.user.id;
-  const [profile, credential, businesses, items, contacts] = await Promise.all([
+  const [profile, credential, businesses] = await Promise.all([
     db.user.findUnique({
       where: { id: ownerId },
       select: {
@@ -189,14 +188,6 @@ export async function WorkspaceLayout({ children }: { children: ReactNode }) {
         suspendedAt: true,
       },
     }),
-    db.catalogItem.findMany({
-      where: { userId: ownerId },
-      select: cachedItemSelect,
-    }),
-    db.tradingParty.findMany({
-      where: { userId: ownerId },
-      select: { ...cachedPartySelect, kind: true },
-    }),
   ]);
   if (!profile) return null;
 
@@ -221,7 +212,24 @@ export async function WorkspaceLayout({ children }: { children: ReactNode }) {
         owner: { ...profile, hasPassword: !!credential },
         expiresAt: new Date(session.session.expiresAt).getTime(),
         businesses: activeBusinesses.map(
-          ({ invoicePreferences: _, suspendedAt: __, ...business }) => business,
+          ({ invoicePreferences: _, suspendedAt: __, ...business }) =>
+            permits(access[business.id], "business.view")
+              ? business
+              : {
+                  ...business,
+                  ownerName: null,
+                  constitution: null,
+                  address: ["SALE", "PURCHASE"].some((type) =>
+                    ["create", "edit", "draft.save"].some((action) =>
+                      permits(
+                        access[business.id],
+                        invoicePermission(type, action),
+                      ),
+                    ),
+                  )
+                    ? business.address
+                    : null,
+                },
         ),
         suspendedBusinessCount,
         access,
@@ -229,8 +237,7 @@ export async function WorkspaceLayout({ children }: { children: ReactNode }) {
           activeBusinesses.map(({ id, invoicePreferences }) => [
             id,
             readInvoicePreferences(
-              access[id].owner ||
-                permits(access[id], "invoice.settings.view") ||
+              permits(access[id], "invoice.settings.view") ||
                 ["SALE", "PURCHASE"].some((type) =>
                   ["view", "create", "edit", "draft.save"].some((action) =>
                     permits(access[id], invoicePermission(type, action)),
@@ -241,8 +248,6 @@ export async function WorkspaceLayout({ children }: { children: ReactNode }) {
             ),
           ]),
         ),
-        items,
-        contacts,
       }}
     >
       {children}

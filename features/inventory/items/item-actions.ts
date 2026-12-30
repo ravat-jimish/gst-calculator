@@ -17,13 +17,7 @@ export async function saveItem(
   form: FormData,
   businessId?: string,
 ): Promise<CatalogItem | string> {
-  const scope = await masterScope(
-    businessId,
-    "inventory.items." + (id ? "edit" : "create"),
-  );
-  if (!scope) return "You cannot save items for this business.";
-  const { userId, teamBusinessId, owner, access } = scope;
-
+  if (id !== null && (typeof id !== "string" || !id)) return "Invalid item.";
   const name = String(form.get("name") ?? "").trim();
   const description = String(form.get("description") ?? "").trim();
   const hsnSac = String(form.get("hsnSac") ?? "").trim();
@@ -78,9 +72,16 @@ export async function saveItem(
   };
 
   try {
-    if (id === null)
-      return await db.$transaction(
-        async (tx) => {
+    return await db.$transaction(
+      async (tx) => {
+        const scope = await masterScope(
+          tx,
+          businessId,
+          "inventory.items." + (id === null ? "create" : "edit"),
+        );
+        if (!scope) return "You cannot save items for this business.";
+        const { userId, teamBusinessId, access, where } = scope;
+        if (id === null) {
           if (
             access &&
             ((purchasePricePaise !== null &&
@@ -109,13 +110,9 @@ export async function saveItem(
             }),
             access,
           );
-        },
-        { isolationLevel: "Serializable" },
-      );
-    return await db.$transaction(
-      async (tx) => {
+        }
         const item = await tx.catalogItem.findUnique({
-          where: { id, userId, ...(!owner ? { teamBusinessId } : {}) },
+          where: { id, ...where },
           select: {
             unit: true,
             purchasePricePaise: true,
@@ -137,7 +134,7 @@ export async function saveItem(
         }
         return visibleCatalogItem(
           await tx.catalogItem.update({
-            where: { id, userId, ...(!owner ? { teamBusinessId } : {}) },
+            where: { id, ...where },
             data,
             select: cachedItemSelect,
           }),
@@ -165,25 +162,20 @@ export async function deleteItem(
   id: string,
   businessId?: string,
 ): Promise<string | null> {
-  const scope = await masterScope(businessId, "inventory.items.delete");
-  if (!scope) return "You cannot delete items for this business.";
-  const { userId, teamBusinessId, owner } = scope;
   if (typeof id !== "string" || !id) return "This item is no longer available.";
-  const { count } = await db.catalogItem.deleteMany({
-    where: {
-      id,
-      userId,
-      ...(!owner ? { teamBusinessId } : {}),
-      stockMovements: { none: {} },
+  return db.$transaction(
+    async (tx) => {
+      const scope = await masterScope(tx, businessId, "inventory.items.delete");
+      if (!scope) return "You cannot delete items for this business.";
+      const where = { id, ...scope.where };
+      const { count } = await tx.catalogItem.deleteMany({
+        where: { ...where, stockMovements: { none: {} } },
+      });
+      if (count) return null;
+      return (await tx.catalogItem.findFirst({ where, select: { id: true } }))
+        ? "Items with stock history cannot be deleted."
+        : "This item is no longer available.";
     },
-  });
-  if (
-    !count &&
-    (await db.catalogItem.findUnique({
-      where: { id, userId, ...(!owner ? { teamBusinessId } : {}) },
-      select: { id: true },
-    }))
-  )
-    return "Items with stock history cannot be deleted.";
-  return count ? null : "This item is no longer available.";
+    { isolationLevel: "Serializable" },
+  );
 }

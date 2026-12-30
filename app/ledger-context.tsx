@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { visibleCatalogItem } from "@/features/inventory/items/item-data";
 import { WorkspaceLoader } from "./workspace-loader";
 import { useRouter } from "next/navigation";
 import {
@@ -50,20 +49,12 @@ function makeMaps(snapshot: LedgerSnapshot) {
     ),
     entries: new Map<string, Map<string, CachedEntry>>(),
     invoices: new Map<string, InvoiceRecord>(),
-    items: new Map(snapshot.items.map((item) => [item.id, item])),
+    items: new Map<string, BusinessLedgerData["memberItems"][number]>(),
     stockMovements: new Map<string, Movement>(),
     stockLevels: new Map<string, BusinessLedgerData["stockLevels"][number]>(),
     contacts: {
-      CUSTOMER: new Map(
-        snapshot.contacts
-          .filter(({ kind }) => kind === "CUSTOMER")
-          .map((contact) => [contact.id, contact]),
-      ),
-      SUPPLIER: new Map(
-        snapshot.contacts
-          .filter(({ kind }) => kind === "SUPPLIER")
-          .map((contact) => [contact.id, contact]),
-      ),
+      CUSTOMER: new Map<string, BusinessLedgerData["memberContacts"][number]>(),
+      SUPPLIER: new Map<string, BusinessLedgerData["memberContacts"][number]>(),
     },
     receipts: new Map<string, Map<string, Receipt>>(),
     openings: new Map<string, CachedOpening>(),
@@ -361,17 +352,26 @@ export function LedgerProvider({
         ensureBusiness,
         commit: (change) => {
           for (const load of loads.current.values())
-            if (load.status === "loading") load.changes.push(change);
+            if (
+              load.status === "loading" &&
+              !["item", "delete-item", "contact", "delete-contact"].includes(
+                change.kind,
+              )
+            )
+              load.changes.push(change);
           setMaps((current) => {
             const id = workspaceSelection?.businessId;
             if (
               id &&
-              snapshot.access[id]?.owner === false &&
+              snapshot.access[id] &&
               ["item", "delete-item", "contact", "delete-contact"].includes(
                 change.kind,
               )
             ) {
-              const master = current.memberMasters.get(id) ?? {};
+              const master = current.memberMasters.get(id) ?? {
+                memberItems: [],
+                memberContacts: [],
+              };
               const memberItems = new Map(
                 (master.memberItems ?? []).map((row) => [row.id, row]),
               );
@@ -433,7 +433,7 @@ export function useLedger() {
   if (!ledger) throw new Error("Ledger context is unavailable.");
   const selected =
     ledger.workspaceSelection?.businessId ?? [...ledger.businesses.keys()][0];
-  if (selected && ledger.access[selected]?.owner === false) {
+  if (selected) {
     const masters = ledger.memberMasters.get(selected);
     return {
       ...ledger,
@@ -454,17 +454,6 @@ export function useLedger() {
       },
     };
   }
-  const access = selected ? ledger.access[selected] : undefined;
-  if (access?.owner && access.permissions !== null)
-    return {
-      ...ledger,
-      items: new Map(
-        [...ledger.items].map(([id, item]) => [
-          id,
-          visibleCatalogItem(item, access),
-        ]),
-      ),
-    };
   return ledger;
 }
 

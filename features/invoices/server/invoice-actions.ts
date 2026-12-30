@@ -222,7 +222,7 @@ export async function persistInvoice(
           existing &&
           (existing.business.ownerId !== business.ownerId ||
             existing.business.suspendedAt ||
-            (!access.owner && existing.businessId !== business.id) ||
+            existing.businessId !== business.id ||
             (existing.document as InvoiceDraft).type !== draft.type)
         )
           return "Invoice unavailable.";
@@ -262,6 +262,16 @@ export async function persistInvoice(
         }
         const previousDraft = existing?.document as InvoiceDraft | undefined;
         if (
+          previousDraft?.trackStock &&
+          !permits(
+            access,
+            draft.type === "SALE"
+              ? "inventory.stock.issue"
+              : "inventory.stock.receipt",
+          )
+        )
+          return "You cannot change stock for this invoice.";
+        if (
           editSaved &&
           previousDraft &&
           JSON.stringify(previousDraft.lines) !== JSON.stringify(draft.lines) &&
@@ -281,11 +291,48 @@ export async function persistInvoice(
           status === "saved" &&
           (draft.format?.currency ?? "INR") === "INR" &&
           (!editSaved || Boolean(previousDraft?.postedToGst));
+        const partyId =
+          draft.type === "SALE"
+            ? draft.client.customerId
+            : draft.client.supplierId;
+        const priorParty =
+          draft.type === "SALE"
+            ? previousDraft?.client.customerId
+            : previousDraft?.client.supplierId;
+        if (
+          partyId &&
+          partyId !== priorParty &&
+          !permits(
+            access,
+            draft.type === "SALE" ? "customers.view" : "suppliers.view",
+          )
+        )
+          return "This party is unavailable in this business.";
+        if (
+          !permits(access, "inventory.items.view") &&
+          draft.lines.some(
+            (line) =>
+              line.catalogItemId &&
+              !previousDraft?.lines.some(
+                (old) => old.catalogItemId === line.catalogItemId,
+              ),
+          )
+        )
+          return "You cannot link items from the Item Master.";
+        if (
+          partyId &&
+          !(await tx.tradingParty.findFirst({
+            where: {
+              id: partyId,
+              userId: business.ownerId,
+              kind: draft.type === "SALE" ? "CUSTOMER" : "SUPPLIER",
+              OR: [{ teamBusinessId: business.id }, { teamBusinessId: null }],
+            },
+            select: { id: true },
+          }))
+        )
+          return "This party is unavailable in this business.";
         if (!access.owner) {
-          const partyId =
-            draft.type === "SALE"
-              ? draft.client.customerId
-              : draft.client.supplierId;
           if (partyId && !(await partyInBusiness(tx, business.id, partyId)))
             return "This party is unavailable in this business.";
           for (const line of draft.lines)
@@ -295,15 +342,13 @@ export async function persistInvoice(
             )
               return "This item is unavailable in this business.";
         }
-        if (
-          status === "saved" &&
-          draft.lines.some((line) => line.catalogItemId)
-        ) {
+        if (draft.lines.some((line) => line.catalogItemId)) {
           const tracked = draft.lines.filter((line) => line.catalogItemId);
           const prior = previousDraft?.lines ?? [];
           const items = await tx.catalogItem.findMany({
             where: {
               userId: business.ownerId,
+              OR: [{ teamBusinessId: business.id }, { teamBusinessId: null }],
               id: { in: tracked.map((line) => line.catalogItemId!) },
             },
             select: { id: true, unit: true },
@@ -312,14 +357,16 @@ export async function persistInvoice(
           if (
             tracked.some(
               (line) =>
-                !invoiceQuantity(line.quantity) ||
-                (units.get(line.catalogItemId!) !== line.unit &&
-                  !prior.some(
-                    (old) =>
-                      old.id === line.id &&
-                      old.catalogItemId === line.catalogItemId &&
-                      old.unit === line.unit,
-                  )),
+                !units.has(line.catalogItemId!) ||
+                (status === "saved" &&
+                  (!invoiceQuantity(line.quantity) ||
+                    (units.get(line.catalogItemId!) !== line.unit &&
+                      !prior.some(
+                        (old) =>
+                          old.id === line.id &&
+                          old.catalogItemId === line.catalogItemId &&
+                          old.unit === line.unit,
+                      )))),
             )
           ) {
             return "Use the saved Item Master unit for linked items.";

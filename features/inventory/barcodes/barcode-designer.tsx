@@ -100,8 +100,7 @@ export function BarcodeDesigner({ businessName }: { businessName: string }) {
   const [selectedId, setSelectedId] = useState(barcode.id);
   const businessId = workspaceSelection?.businessId;
   const businessAccess = businessId ? access[businessId] : undefined;
-  const can = (action: string) =>
-    !businessAccess || permits(businessAccess, "barcode." + action);
+  const can = (action: string) => permits(businessAccess, "barcode." + action);
   const [print, setPrint] = useState(initialPrint);
   const [pending, setPending] = useState<"save" | "print">();
   const [showCode, setShowCode] = useState(true);

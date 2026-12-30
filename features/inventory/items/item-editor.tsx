@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { LoadingLabel } from "@/app/loading-indicator";
 import { rupees } from "@/lib/gst";
 import { decimalPrice } from "@/features/inventory/stock/stock-calculations";
+import { permits } from "@/features/business-team/permissions";
 import { invoiceUnits } from "@/features/invoices/domain/invoice";
 import { deleteItem, saveItem } from "./item-actions";
 import type { CatalogItem } from "./item-data";
@@ -24,7 +25,8 @@ export function ItemEditor({
   onSaved: (item: CatalogItem) => void;
   onDeleted: (id: string) => void;
 }) {
-  const { workspaceSelection } = useLedger();
+  const { workspaceSelection, access } = useLedger();
+  const scope = access[workspaceSelection?.businessId ?? ""];
   const modal = useRef<HTMLDialogElement>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -188,51 +190,57 @@ export function ItemEditor({
                     required
                   />
                 </label>
-                <label>
-                  Purchase price (₹)
-                  <input
-                    name="purchasePrice"
-                    type="number"
-                    min="0"
-                    step=".01"
-                    defaultValue={
-                      item?.purchasePricePaise != null
-                        ? decimalPrice(item.purchasePricePaise)
-                        : undefined
-                    }
-                    placeholder="Use base price"
-                  />
-                </label>
-                <label>
-                  Selling price (₹)
-                  <input
-                    name="sellingPrice"
-                    type="number"
-                    min="0"
-                    step=".01"
-                    defaultValue={
-                      item?.sellingPricePaise != null
-                        ? decimalPrice(item.sellingPricePaise)
-                        : undefined
-                    }
-                    placeholder="Use base price"
-                  />
-                </label>
-                <label>
-                  Target margin (%)
-                  <input
-                    name="targetMargin"
-                    type="number"
-                    min="0"
-                    max="100"
-                    step=".01"
-                    defaultValue={
-                      item?.targetMarginBps != null
-                        ? item.targetMarginBps / 100
-                        : undefined
-                    }
-                  />
-                </label>
+                {permits(scope, "inventory.purchase_price.edit") && (
+                  <label>
+                    Purchase price (₹)
+                    <input
+                      name="purchasePrice"
+                      type="number"
+                      min="0"
+                      step=".01"
+                      defaultValue={
+                        item?.purchasePricePaise != null
+                          ? decimalPrice(item.purchasePricePaise)
+                          : undefined
+                      }
+                      placeholder="Use base price"
+                    />
+                  </label>
+                )}
+                {permits(scope, "inventory.selling_price.edit") && (
+                  <label>
+                    Selling price (₹)
+                    <input
+                      name="sellingPrice"
+                      type="number"
+                      min="0"
+                      step=".01"
+                      defaultValue={
+                        item?.sellingPricePaise != null
+                          ? decimalPrice(item.sellingPricePaise)
+                          : undefined
+                      }
+                      placeholder="Use base price"
+                    />
+                  </label>
+                )}
+                {permits(scope, "inventory.margin.edit") && (
+                  <label>
+                    Target margin (%)
+                    <input
+                      name="targetMargin"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step=".01"
+                      defaultValue={
+                        item?.targetMarginBps != null
+                          ? item.targetMarginBps / 100
+                          : undefined
+                      }
+                    />
+                  </label>
+                )}
                 <label>
                   GST (%)
                   <input

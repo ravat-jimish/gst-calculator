@@ -96,7 +96,7 @@ export function EntryForm({
   const contacts = ledger.contacts[directoryKind];
   const access = ledger.access[businessId];
   const can = (action: string) =>
-    !access || permits(access, invoicePermission(type, action));
+    permits(access, invoicePermission(type, action));
   const [partyId, setPartyId] = useState(
     savedPartyId && contacts.has(savedPartyId) ? savedPartyId : "",
   );

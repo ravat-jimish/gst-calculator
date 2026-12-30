@@ -89,7 +89,7 @@ export function Payments({
   const businessId = business?.id;
   const { commit, access } = useLedger();
   const scope = businessId ? access[businessId] : undefined;
-  const can = (key: string) => !scope || permits(scope, key);
+  const can = (key: string) => permits(scope, key);
   const canRecord = (invoice: Receivable) =>
     can("payments.allocation.create") &&
     can(

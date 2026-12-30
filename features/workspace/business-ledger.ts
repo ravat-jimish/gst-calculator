@@ -125,7 +125,7 @@ export async function loadBusinessLedger(
         ...new Set([
           ...stockMovements.map((row) => row.itemId),
           ...stockLevels.map((row) => row.itemId),
-          ...invoices.flatMap(
+          ...permittedInvoices.flatMap(
             (row) =>
               (row.document as InvoiceDraft).lines?.flatMap((line) =>
                 line.catalogItemId ? [line.catalogItemId] : [],
@@ -135,7 +135,7 @@ export async function loadBusinessLedger(
       ];
       const linkedParties = [
         ...new Set(
-          invoices.flatMap((row) => {
+          permittedInvoices.flatMap((row) => {
             const client = (row.document as InvoiceDraft).client;
             return [client.customerId, client.supplierId].filter(
               (id): id is string => !!id,
@@ -143,27 +143,34 @@ export async function loadBusinessLedger(
           }),
         ),
       ];
-      const memberItems = access.owner
-        ? undefined
-        : await tx.catalogItem.findMany({
-            where: {
-              userId: business.ownerId,
-              OR: [{ teamBusinessId: businessId }, { id: { in: linkedItems } }],
-            },
-            select: cachedItemSelect,
-          });
-      const memberContacts = access.owner
-        ? undefined
-        : await tx.tradingParty.findMany({
-            where: {
-              userId: business.ownerId,
-              OR: [
-                { teamBusinessId: businessId },
-                { id: { in: linkedParties } },
-              ],
-            },
-            select: { ...cachedPartySelect, kind: true },
-          });
+      const masterScope = (linked: string[]) => ({
+        userId: business.ownerId,
+        OR: [
+          { teamBusinessId: businessId },
+          ...(access.owner
+            ? [{ teamBusinessId: null }]
+            : [{ teamBusinessId: null, id: { in: linked } }]),
+        ],
+      });
+      const kinds = (["CUSTOMER", "SUPPLIER"] as const).filter((kind) =>
+        can(kind === "CUSTOMER" ? "customers.view" : "suppliers.view"),
+      );
+      const [memberItems, memberContacts] = await Promise.all([
+        can("inventory.items.view") ||
+        can("barcode.view") ||
+        can("inventory.movements.view")
+          ? tx.catalogItem.findMany({
+              where: masterScope(linkedItems),
+              select: cachedItemSelect,
+            })
+          : [],
+        kinds.length
+          ? tx.tradingParty.findMany({
+              where: { ...masterScope(linkedParties), kind: { in: kinds } },
+              select: { ...cachedPartySelect, kind: true },
+            })
+          : [],
+      ]);
       const cachedEntries = entries
         .filter((row) => can(invoicePermission(row.type, "view")))
         .map(toCachedEntry);
@@ -209,12 +216,10 @@ export async function loadBusinessLedger(
               }))
             : [],
         stockLevels: can("inventory.stock.view") ? stockLevels : [],
-        memberItems: memberItems
-          ?.filter(() => can("inventory.items.view"))
-          .map((item) => visibleCatalogItem(item, access)),
-        memberContacts: memberContacts?.filter((item) =>
-          can(item.kind === "CUSTOMER" ? "customers.view" : "suppliers.view"),
+        memberItems: memberItems.map((item) =>
+          visibleCatalogItem(item, access),
         ),
+        memberContacts,
         invoices: permittedInvoices.map(
           ({ document, entryId, totalMinor, ...invoice }) =>
             ({

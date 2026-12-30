@@ -69,7 +69,11 @@ export async function postInvoiceStock(
   if (!ids.length) return [];
   const [items, balances] = await Promise.all([
     tx.catalogItem.findMany({
-      where: { userId: business.ownerId, id: { in: ids } },
+      where: {
+        userId: business.ownerId,
+        id: { in: ids },
+        OR: [{ teamBusinessId: business.id }, { teamBusinessId: null }],
+      },
     }),
     tx.stockMovement.findMany({
       where: { businessId: business.id, itemId: { in: ids } },

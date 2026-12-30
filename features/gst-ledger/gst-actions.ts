@@ -185,6 +185,7 @@ export async function saveEntry(
         where: {
           id: partyId,
           userId: business.ownerId,
+          OR: [{ teamBusinessId: business.id }, { teamBusinessId: null }],
           kind: supplier ? "SUPPLIER" : "CUSTOMER",
         },
       })
@@ -295,6 +296,60 @@ export async function saveEntry(
             })
           : null;
         const previous = existing?.document as InvoiceDraft | undefined;
+        if (existing && (!previous || previous.type !== type))
+          return "This invoice is unavailable.";
+        if (
+          editId &&
+          pdf &&
+          !permits(fresh.access, invoicePermission(type, "attachment.replace"))
+        )
+          return "You cannot replace this attachment.";
+        if (
+          paymentValidation &&
+          !permits(
+            fresh.access,
+            type === "SALE" ? "payments.receive.create" : "payments.pay.create",
+          )
+        )
+          return "You cannot record this payment.";
+        if (
+          (form.get("inventoryTrack") === "on" || previous?.trackStock) &&
+          !permits(
+            fresh.access,
+            type === "SALE"
+              ? "inventory.stock.issue"
+              : "inventory.stock.receipt",
+          )
+        )
+          return "You cannot record stock.";
+        if (
+          form.get("inventoryAllowNegative") === "on" &&
+          !permits(fresh.access, "inventory.stock.negative.allow")
+        )
+          return "Negative stock requires permission.";
+        if (
+          partyId &&
+          !permits(
+            fresh.access,
+            supplier ? "suppliers.view" : "customers.view",
+          ) &&
+          partyId !==
+            (supplier
+              ? previous?.client.supplierId
+              : previous?.client.customerId)
+        )
+          return "This party is unavailable in this business.";
+        if (
+          inventoryLines.some(
+            (line) =>
+              line.catalogItemId &&
+              !previous?.lines.some(
+                (old) => old.catalogItemId === line.catalogItemId,
+              ),
+          ) &&
+          !permits(fresh.access, "inventory.items.view")
+        )
+          return "You cannot link items from the Item Master.";
         if (
           editId &&
           previous &&
@@ -318,23 +373,28 @@ export async function saveEntry(
         }
         if (ids.length) {
           const own = await tx.catalogItem.findMany({
-            where: { id: { in: ids }, userId: business.ownerId },
+            where: {
+              id: { in: ids },
+              userId: business.ownerId,
+              OR: [{ teamBusinessId: business.id }, { teamBusinessId: null }],
+            },
             select: { id: true, unit: true },
           });
           if (
             inventoryLines.some(
               (line) =>
                 line.catalogItemId &&
-                !own.some(
-                  (item) =>
-                    item.id === line.catalogItemId && item.unit === line.unit,
-                ) &&
-                !previous?.lines.some(
-                  (old) =>
-                    old.id === line.id &&
-                    old.catalogItemId === line.catalogItemId &&
-                    old.unit === line.unit,
-                ),
+                (!own.some((item) => item.id === line.catalogItemId) ||
+                  (!own.some(
+                    (item) =>
+                      item.id === line.catalogItemId && item.unit === line.unit,
+                  ) &&
+                    !previous?.lines.some(
+                      (old) =>
+                        old.id === line.id &&
+                        old.catalogItemId === line.catalogItemId &&
+                        old.unit === line.unit,
+                    ))),
             )
           ) {
             return "Choose items from your Item Master.";
@@ -391,7 +451,7 @@ export async function saveEntry(
               select: cachedEntrySelect,
             })
           : await tx.entry.upsert({
-              where: { id: sourceId, businessId: business.id },
+              where: { id: sourceId, businessId: business.id, type },
               create: { ...data, ...attachment, id: sourceId },
               update: {},
               select: cachedEntrySelect,

@@ -32,6 +32,8 @@ export function visibleCatalogItem(
   if (!access) return item;
   return {
     ...item,
+    barcode: permits(access, "barcode.view") ? item.barcode : null,
+    barcodeFormat: permits(access, "barcode.view") ? item.barcodeFormat : null,
     purchasePricePaise: permits(access, "inventory.purchase_price.view")
       ? item.purchasePricePaise
       : null,

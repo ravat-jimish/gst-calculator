@@ -83,7 +83,6 @@ export async function recordReceipt(input: {
           where: { id },
           select: cachedReceiptSelect,
         });
-        if (previous) return checkRecordedReceipt(previous);
         const invoices = await tx.builtInvoice.findMany({
           where: { id: { in: ids }, businessId: business.id, status: "saved" },
           include: { allocations: { select: { amountMinor: true } } },
@@ -96,6 +95,15 @@ export async function recordReceipt(input: {
         );
         for (const invoice of invoices) {
           const draft = invoice.document as InvoiceDraft;
+          if (
+            !permits(
+              fresh.access,
+              draft.type === "SALE"
+                ? "sales.invoice.view"
+                : "purchase.invoice.view",
+            )
+          )
+            return "An invoice is no longer available.";
           if (
             !permits(
               fresh.access,
@@ -116,11 +124,12 @@ export async function recordReceipt(input: {
             (sum, allocation) => sum + allocation.amountMinor,
             0n,
           );
-          if (byId.get(invoice.id)! > invoice.totalMinor - paid)
+          if (!previous && byId.get(invoice.id)! > invoice.totalMinor - paid)
             return "A payment exceeds an invoice balance. Refresh the balances and try again.";
         }
         if (keys.size > 1)
           return "Choose invoices of the same type, party, and currency.";
+        if (previous) return checkRecordedReceipt(previous);
         const receipt = await tx.paymentReceipt.create({
           data: {
             id,

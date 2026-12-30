@@ -43,7 +43,7 @@ export function ItemList({
 }) {
   const { items, invoices, stockLevels, access } = useLedger();
   const permission = businessId ? access[businessId] : undefined;
-  const can = (key: string) => !permission || permits(permission, key);
+  const can = (key: string) => permits(permission, key);
   const stock = new Map<string, bigint>();
   for (const record of invoices.values()) {
     if (

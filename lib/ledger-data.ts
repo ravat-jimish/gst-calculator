@@ -97,8 +97,8 @@ export type CachedOpening = {
 };
 export type BusinessLedgerData = {
   entries: CachedEntry[];
-  memberItems?: CatalogItem[];
-  memberContacts?: (DirectoryParty & { kind: TradingPartyKind })[];
+  memberItems: CatalogItem[];
+  memberContacts: (DirectoryParty & { kind: TradingPartyKind })[];
   openings: CachedOpening[];
   invoices: InvoiceRecord[];
   receipts: Receipt[];
@@ -116,8 +116,6 @@ export type LedgerSnapshot = {
   businesses: BusinessDetails[];
   suspendedBusinessCount?: number;
   invoicePreferences: Record<string, InvoicePreferences>;
-  items: CatalogItem[];
-  contacts: (DirectoryParty & { kind: TradingPartyKind })[];
 };
 
 export type LedgerChange =

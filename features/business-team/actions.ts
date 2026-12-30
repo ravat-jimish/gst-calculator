@@ -34,12 +34,17 @@ export async function loadTeam(businessId: string) {
           orderBy: { createdAt: "asc" },
         })
       : [],
-    db.businessFeature.findMany({
-      include: {
-        permissions: { where: { planned: false }, orderBy: { label: "asc" } },
-      },
-      orderBy: [{ section: "asc" }, { label: "asc" }],
-    }),
+    permits(access, "business.roles.view")
+      ? db.businessFeature.findMany({
+          include: {
+            permissions: {
+              where: { planned: false },
+              orderBy: { label: "asc" },
+            },
+          },
+          orderBy: [{ section: "asc" }, { label: "asc" }],
+        })
+      : [],
     permits(access, "business.audit.view")
       ? db.businessTeamAudit.findMany({
           where: { businessId },

@@ -2,6 +2,7 @@
 
 import { SubscriptionPanel } from "@/features/subscription/subscription-panel";
 import { TeamPanel } from "@/features/business-team/team-panel";
+import { permits } from "@/features/business-team/permissions";
 import { UsersRound, CreditCard } from "lucide-react";
 import { InstallSettings } from "@/features/pwa/install";
 import {
@@ -75,7 +76,18 @@ export function SettingsWorkspace({
   const businessSection = settingsSection === "business";
   const detailId = query.details ?? "";
   const detail =
-    businessSection && detailId ? ledger.businesses.get(detailId) : null;
+    businessSection &&
+    detailId &&
+    permits(ledger.access[detailId], "business.view")
+      ? ledger.businesses.get(detailId)
+      : null;
+  const canEdit =
+    !!detail && permits(ledger.access[detail.id], "business.edit");
+  const canCreate = businesses.every(
+    (item) =>
+      !ledger.access[item.id]?.owner ||
+      permits(ledger.access[item.id], "business.create"),
+  );
   const securityHref = viewUrl(
     "settings",
     business?.id,
@@ -115,6 +127,12 @@ export function SettingsWorkspace({
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
           {(Object.keys(settingsLabels) as SettingsSection[]).map((section) => {
+            if (
+              section === "invoices" &&
+              business &&
+              !permits(ledger.access[business.id], "invoice.settings.view")
+            )
+              return null;
             const Icon = settingsIcons[section];
             return (
               <Link
@@ -187,7 +205,7 @@ export function SettingsWorkspace({
                   ? "Edit business"
                   : "Business details"}
               </h2>
-              {detail && query.edit !== "1" && (
+              {canEdit && detail && query.edit !== "1" && (
                 <Link
                   className="icon-button profile-button"
                   href={detailHref(detail.id, true)}
@@ -200,7 +218,7 @@ export function SettingsWorkspace({
             </div>
             {!detail ? (
               <p className="muted">This business is unavailable.</p>
-            ) : query.edit === "1" ? (
+            ) : query.edit === "1" && canEdit ? (
               <BusinessForm
                 key={detail.id}
                 month={month}
@@ -255,30 +273,34 @@ export function SettingsWorkspace({
                     {item.id === business?.id && (
                       <span className="settings-current-business">Active</span>
                     )}
-                    <Link
-                      className="icon-button view-business"
-                      href={detailHref(item.id)}
-                      aria-label={`View details for ${item.name}`}
-                      title="View business details"
-                    >
-                      <Eye aria-hidden />
-                    </Link>
+                    {permits(ledger.access[item.id], "business.view") && (
+                      <Link
+                        className="icon-button view-business"
+                        href={detailHref(item.id)}
+                        aria-label={`View details for ${item.name}`}
+                        title="View business details"
+                      >
+                        <Eye aria-hidden />
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>
             )}
-            <details
-              key={business?.id ?? "first-business"}
-              className="add-business"
-            >
-              <summary className="home-link">
-                <Plus aria-hidden /> Add a business{" "}
-                <ChevronDown className="dropdown-chevron" aria-hidden />
-              </summary>
-              <div className="add-business-form">
-                <BusinessForm month={month} period={period} fromSettings />
-              </div>
-            </details>
+            {canCreate && (
+              <details
+                key={business?.id ?? "first-business"}
+                className="add-business"
+              >
+                <summary className="home-link">
+                  <Plus aria-hidden /> Add a business{" "}
+                  <ChevronDown className="dropdown-chevron" aria-hidden />
+                </summary>
+                <div className="add-business-form">
+                  <BusinessForm month={month} period={period} fromSettings />
+                </div>
+              </details>
+            )}
           </section>
         )}
         {settingsSection === "security" &&

@@ -34,7 +34,7 @@ import {
 export function InventoryWorkspace({ businessId }: { businessId?: string }) {
   const { businesses, items, commit, stockMovements, access } = useLedger();
   const allowed = (key: string) =>
-    !businessId || !access[businessId] || permits(access[businessId], key);
+    !!businessId && permits(access[businessId], key);
   const [selectedTab, setTab] = useState<"items" | "movements" | "barcodes">(
     "items",
   );
@@ -111,7 +111,7 @@ export function InventoryWorkspace({ businessId }: { businessId?: string }) {
               label="Inventory filters"
               onToggle={() => setFiltersOpen(!filtersOpen)}
             />
-            {allowed("inventory.items.create") && (
+            {tab === "items" && allowed("inventory.items.create") && (
               <button
                 type="button"
                 className="button-with-icon"

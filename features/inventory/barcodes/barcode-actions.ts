@@ -1,9 +1,7 @@
 "use server";
 
 import { masterScope } from "@/features/business-team/master-scope";
-import { headers } from "next/headers";
 import { Prisma } from "@/generated/prisma/client";
-import { getCustomerSession } from "@/lib/customer-session";
 import {
   barcodeEncoding,
   barcodeFormats,
@@ -21,31 +19,30 @@ export async function saveItemBarcode(
   format: BarcodeFormat,
   businessId?: string,
 ) {
-  const session = await getCustomerSession({ headers: await headers() });
-  if (!session) return "Sign in again to save a barcode.";
   if (
     typeof itemId !== "string" ||
     typeof code !== "string" ||
     !barcodeFormats.includes(format)
   )
     return "Invalid barcode.";
-  const scope = await masterScope(businessId, "barcode.save");
-  if (!scope) return "You cannot save barcodes for this business.";
   const barcode = code.trim();
   if (!barcodeEncoding(barcode, format))
     return "Enter a valid barcode for the selected format.";
   try {
-    return visibleCatalogItem(
-      await db.catalogItem.update({
-        where: {
-          id: itemId,
-          userId: scope.userId,
-          ...(!scope.owner ? { teamBusinessId: businessId } : {}),
-        },
-        data: { barcode, barcodeFormat: format },
-        select: cachedItemSelect,
-      }),
-      scope.access,
+    return await db.$transaction(
+      async (tx) => {
+        const scope = await masterScope(tx, businessId, "barcode.save");
+        if (!scope) return "You cannot save barcodes for this business.";
+        return visibleCatalogItem(
+          await tx.catalogItem.update({
+            where: { id: itemId, ...scope.where },
+            data: { barcode, barcodeFormat: format },
+            select: cachedItemSelect,
+          }),
+          scope.access,
+        );
+      },
+      { isolationLevel: "Serializable" },
     );
   } catch (error) {
     if (

@@ -20,7 +20,13 @@ export async function saveStock(
   form: FormData,
 ): Promise<string | Extract<LedgerChange, { kind: "stock" }>> {
   const session = await getCustomerSession({ headers: await headers() });
-  if (!session || !businessId || !itemId)
+  if (
+    !session ||
+    typeof businessId !== "string" ||
+    !businessId ||
+    typeof itemId !== "string" ||
+    !itemId
+  )
     return "Choose a business and an item.";
   const userId = session.user.id;
   const operation = String(form.get("operation") ?? "");
@@ -82,7 +88,12 @@ export async function saveStock(
           return "Negative stock requires permission.";
         const business = context.business;
         const item = await tx.catalogItem.findUnique({
-          where: { id: itemId, userId: business.ownerId, trackInventory: true },
+          where: {
+            id: itemId,
+            userId: business.ownerId,
+            trackInventory: true,
+            OR: [{ teamBusinessId: businessId }, { teamBusinessId: null }],
+          },
           select: { id: true },
         });
         if (!business || !item)
@@ -98,7 +109,8 @@ export async function saveStock(
         const previous = await tx.stockMovement.findUnique({ where: { id } });
         if (previous)
           return previous.businessId === businessId &&
-            previous.itemId === itemId
+            previous.itemId === itemId &&
+            previous.kind === operation
             ? { kind: "stock", movements: [previous] }
             : "This operation is unavailable.";
         const movements = await tx.stockMovement.findMany({

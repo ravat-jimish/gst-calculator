@@ -90,8 +90,7 @@ export function Shell({
   }, []);
   const showToast = useToast();
   const { navigate, rememberWorkspace, access } = useLedger();
-  const can = (key: string) =>
-    !business || !access[business.id] || permits(access[business.id], key);
+  const can = (key: string) => !!business && permits(access[business.id], key);
   const closeDrawer = () => drawer.current?.close();
 
   const navigation = (surface: "sidebar" | "drawer") => (

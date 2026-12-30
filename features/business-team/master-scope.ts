@@ -1,37 +1,47 @@
-import { db } from "@/lib/db";
 import { getCustomerSession } from "@/lib/customer-session";
 import { headers } from "next/headers";
 import { accessFor, permits } from "./access";
 import type { Prisma } from "@/generated/prisma/client";
 
 export async function masterScope(
+  tx: Prisma.TransactionClient,
   businessId: string | undefined,
   permission: string,
 ) {
+  if (typeof businessId !== "string" || !businessId) return null;
   const session = await getCustomerSession({ headers: await headers() });
   if (!session) return null;
-  if (!businessId) {
-    // Legacy account master access is preserved for accounts without an assigned business plan.
-    const assigned = await db.business.count({
-      where: { ownerId: session.user.id, entitlement: { isNot: null } },
-    });
-    return assigned
-      ? null
-      : {
-          userId: session.user.id,
-          teamBusinessId: undefined,
-          owner: true,
-          limit: null,
-          access: undefined,
-        };
-  }
-  const context = await accessFor(businessId, session.user.id);
+  const context = await accessFor(businessId, session.user.id, tx);
   if (!context || !permits(context.access, permission)) return null;
+  const userId = context.business.ownerId;
+  // Legacy records without a business ID are shared across the owner's registrations.
+  const shared =
+    context.access.owner &&
+    !(await tx.business.findFirst({
+      where: {
+        ownerId: userId,
+        id: { not: businessId },
+        OR: [
+          { suspendedAt: { not: null } },
+          {
+            entitlement: {
+              is: { NOT: { permissionKeys: { has: permission } } },
+            },
+          },
+        ],
+      },
+      select: { id: true },
+    }));
   return {
-    userId: context.business.ownerId,
+    userId,
     teamBusinessId: businessId,
-    owner: context.access.owner,
     access: context.access,
+    where: {
+      userId,
+      OR: shared
+        ? [{ teamBusinessId: businessId }, { teamBusinessId: null }]
+        : [{ teamBusinessId: businessId }],
+    },
   };
 }
 

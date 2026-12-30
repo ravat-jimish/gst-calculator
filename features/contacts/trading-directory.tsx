@@ -34,8 +34,7 @@ export function TradingDirectory({ kind }: { kind: TradingPartyKind }) {
   const scope = workspaceSelection?.businessId
     ? access[workspaceSelection.businessId]
     : undefined;
-  const can = (action: string) =>
-    !scope || permits(scope, plural + "." + action);
+  const can = (action: string) => permits(scope, plural + "." + action);
   const contacts = directories[kind];
   const [dialog, setDialog] = useState<DirectoryDialog>();
   const [search, setSearch] = useState("");

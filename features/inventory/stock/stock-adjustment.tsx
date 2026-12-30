@@ -8,6 +8,16 @@ import { useLedger } from "@/app/ledger-context";
 import { todayInIndia } from "@/lib/period";
 import { LoadingLabel } from "@/app/loading-indicator";
 import { useToast } from "@/app/toast";
+import { permits } from "@/features/business-team/permissions";
+
+const operations = [
+  ["Opening", "opening.create"],
+  ["Count", "adjust"],
+  ["Damage", "damage.create"],
+  ["Return in", "return_in"],
+  ["Return out", "return_out"],
+  ["Threshold", "threshold.edit"],
+] as const;
 
 export function StockAdjustment({
   businessId,
@@ -22,12 +32,15 @@ export function StockAdjustment({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const requestId = useRef<string>(undefined);
-  const [operation, setOperation] = useState(
-    hasMovements ? "Count" : "Opening",
+  const { commit, stockLevels, businesses, access } = useLedger();
+  const allowed = operations.filter(
+    ([name, action]) =>
+      (name !== "Opening" || !hasMovements) &&
+      permits(access[businessId], "inventory.stock." + action),
   );
+  const [operation, setOperation] = useState<string>(allowed[0]?.[0] ?? "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const { commit, stockLevels, businesses } = useLedger();
   const toast = useToast();
   const threshold = stockLevels.get(`${businessId}:${item.id}`)?.reorderAtMilli;
   const thresholdText =
@@ -101,12 +114,11 @@ export function StockAdjustment({
                 onChange={(e) => setOperation(e.target.value)}
                 disabled={pending}
               >
-                {!hasMovements && <option>Opening</option>}
-                <option>Count</option>
-                <option>Damage</option>
-                <option>Return in</option>
-                <option>Return out</option>
-                <option value="Threshold">Low-stock threshold</option>
+                {allowed.map(([name]) => (
+                  <option key={name} value={name}>
+                    {name === "Threshold" ? "Low-stock threshold" : name}
+                  </option>
+                ))}
               </select>
             </label>
             <label>
@@ -149,10 +161,15 @@ export function StockAdjustment({
                   Reason
                   <input name="reason" maxLength={180} required />
                 </label>
-                <label className="checkbox inventory-field-wide inventory-stock-toggle">
-                  <input name="allowNegative" type="checkbox" /> Allow negative
-                  stock if there is a shortage
-                </label>
+                {permits(
+                  access[businessId],
+                  "inventory.stock.negative.allow",
+                ) && (
+                  <label className="checkbox inventory-field-wide inventory-stock-toggle">
+                    <input name="allowNegative" type="checkbox" /> Allow
+                    negative stock if there is a shortage
+                  </label>
+                )}
               </>
             )}
           </div>

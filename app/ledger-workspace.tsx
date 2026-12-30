@@ -186,11 +186,7 @@ export function LedgerWorkspace({
   const preferredGstPeriod = businessId
     ? ledger.invoicePreferences[businessId]?.gstReportingPeriod
     : undefined;
-  const needsLedger =
-    !blocked &&
-    view !== "settings" &&
-    (access?.owner === false ||
-      !(view === "invoice" && invoiceSection && invoiceSection !== "create"));
+  const needsLedger = !blocked && view !== "settings";
   const businessLedger = useBusinessLedger(
     needsLedger && workspaceSelection ? businessId : undefined,
   );
@@ -554,7 +550,7 @@ export function LedgerWorkspace({
             </div>
           </section>
         ) : view === "items" ? (
-          <InventoryWorkspace businessId={business?.id} />
+          <InventoryWorkspace key={business?.id} businessId={business?.id} />
         ) : paymentsView ? (
           <Payments
             key={`${view}:${business?.id}:${query.invoiceType ?? ""}:${query.openOnly ?? ""}:${query.recordPayment ?? ""}`}
@@ -576,7 +572,7 @@ export function LedgerWorkspace({
         ) : view === "invoice" &&
           (invoiceSection === "customers" || invoiceSection === "suppliers") ? (
           <TradingDirectory
-            key={invoiceSection}
+            key={business?.id + ":" + invoiceSection}
             kind={invoiceSection === "suppliers" ? "SUPPLIER" : "CUSTOMER"}
           />
         ) : view === "invoice" ? (

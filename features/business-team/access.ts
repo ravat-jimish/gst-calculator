@@ -12,6 +12,7 @@ export async function accessFor(
   userId: string,
   tx: Prisma.TransactionClient = db,
 ) {
+  if (typeof businessId !== "string" || !businessId) return null;
   const business = await tx.business.findFirst({
     where: {
       id: businessId,

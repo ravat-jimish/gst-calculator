@@ -62,7 +62,7 @@ export function InvoiceConfiguration({
     purchaseNumbering: false,
   });
   const access = useLedger().access[businessId];
-  const can = (permission: string) => !access || permits(access, permission);
+  const can = (permission: string) => permits(access, permission);
   const canSave = can(
     "invoice.settings." +
       (selectedGroup === "numbering"
