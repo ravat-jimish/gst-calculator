@@ -1,4 +1,8 @@
-import { WorkspaceEntry, workspaceScreenMetadata, type WorkspacePageProps } from "@/features/workspace/workspace-entry";
+import {
+  WorkspaceEntry,
+  workspaceScreenMetadata,
+  type WorkspacePageProps,
+} from "@/features/workspace/workspace-entry";
 
 const path = "/gst-ledger/purchases";
 export function generateMetadata({ searchParams }: WorkspacePageProps) {

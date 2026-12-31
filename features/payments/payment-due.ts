@@ -9,7 +9,10 @@ export const dueLabels = {
   undated: "No due date",
 } as const;
 
-export function paymentDueStatus(dueDate: string | undefined, today: string): keyof typeof dueLabels {
+export function paymentDueStatus(
+  dueDate: string | undefined,
+  today: string,
+): keyof typeof dueLabels {
   const due = dueDate ? validDate(dueDate) : null;
   const current = validDate(today);
   if (!due || !current) return "undated";

@@ -1,5 +1,9 @@
 import { notFound } from "next/navigation";
-import { WorkspaceEntry, workspaceScreenMetadata, type WorkspacePageProps } from "@/features/workspace/workspace-entry";
+import {
+  WorkspaceEntry,
+  workspaceScreenMetadata,
+  type WorkspacePageProps,
+} from "@/features/workspace/workspace-entry";
 import { invoiceDetailUrl } from "@/lib/views";
 
 type Props = WorkspacePageProps & { params: Promise<{ invoiceId: string }> };
@@ -16,5 +20,11 @@ export default async function Page({ searchParams, params }: Props) {
   } catch {
     notFound();
   }
-  return <WorkspaceEntry searchParams={searchParams} signedInPath={invoiceDetailUrl(invoiceId)} invoiceId={invoiceId} />;
+  return (
+    <WorkspaceEntry
+      searchParams={searchParams}
+      signedInPath={invoiceDetailUrl(invoiceId)}
+      invoiceId={invoiceId}
+    />
+  );
 }

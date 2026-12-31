@@ -1,7 +1,15 @@
 "use client";
 
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 type Tone = "success" | "error" | "info";
 type Toast = { id: number; text: string; tone: Tone };
@@ -42,23 +50,41 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!toast) return;
-    const timeout = window.setTimeout(() => setToast(undefined), toast.tone === "error" ? 6500 : 4000);
+    const timeout = window.setTimeout(
+      () => setToast(undefined),
+      toast.tone === "error" ? 6500 : 4000,
+    );
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
-  const Icon = toast?.tone === "error" ? CircleAlert : toast?.tone === "info" ? Info : CircleCheck;
+  const Icon =
+    toast?.tone === "error"
+      ? CircleAlert
+      : toast?.tone === "info"
+        ? Info
+        : CircleCheck;
 
-  return <ToastContext.Provider value={show}>
-    {children}
-    <div className="visually-hidden" role="status">{toast?.text}</div>
-    {toast && <div className="toast" data-tone={toast.tone}>
-      <Icon aria-hidden="true" />
-      <span aria-hidden="true">{toast.text}</span>
-      <button type="button" onClick={() => setToast(undefined)} aria-label="Dismiss notification">
-        <X aria-hidden="true" />
-      </button>
-    </div>}
-  </ToastContext.Provider>;
+  return (
+    <ToastContext.Provider value={show}>
+      {children}
+      <div className="visually-hidden" role="status">
+        {toast?.text}
+      </div>
+      {toast && (
+        <div className="toast" data-tone={toast.tone}>
+          <Icon aria-hidden="true" />
+          <span aria-hidden="true">{toast.text}</span>
+          <button
+            type="button"
+            onClick={() => setToast(undefined)}
+            aria-label="Dismiss notification"
+          >
+            <X aria-hidden="true" />
+          </button>
+        </div>
+      )}
+    </ToastContext.Provider>
+  );
 }
 
 export function useToast() {
@@ -68,17 +94,23 @@ export function useToast() {
 export function useFeedbackText(tone: Tone, initial = "") {
   const show = useToast();
   const [text, setText] = useState(initial);
-  return [text, (next: string) => {
-    setText(next);
-    if (next) show(next, tone);
-  }] as const;
+  return [
+    text,
+    (next: string) => {
+      setText(next);
+      if (next) show(next, tone);
+    },
+  ] as const;
 }
 
 export function useFeedbackMessage() {
   const show = useToast();
   const [message, setMessage] = useState<{ text: string; error: boolean }>();
-  return [message, (next?: { text: string; error: boolean }) => {
-    setMessage(next);
-    if (next) show(next.text, next.error ? "error" : "success");
-  }] as const;
+  return [
+    message,
+    (next?: { text: string; error: boolean }) => {
+      setMessage(next);
+      if (next) show(next.text, next.error ? "error" : "success");
+    },
+  ] as const;
 }

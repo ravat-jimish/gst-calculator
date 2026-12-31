@@ -5,4 +5,3 @@ export function appPath(path = "/") {
 }
 
 export const authBasePath = appPath("/api/auth");
-

@@ -1,4 +1,7 @@
-import { calculateInvoice, type InvoiceCurrency } from "@/features/invoices/domain/invoice";
+import {
+  calculateInvoice,
+  type InvoiceCurrency,
+} from "@/features/invoices/domain/invoice";
 import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
 import type { Receivables } from "@/features/payments/receivables";
 import type { CachedEntry } from "@/lib/ledger-data";
@@ -19,20 +22,41 @@ export type ActivityRow = {
   gst?: bigint;
 };
 
-export function invoiceActivity(data: Receivables, records: readonly InvoiceRecord[], entries?: ReadonlyMap<string, CachedEntry>): ActivityRow[] {
+export function invoiceActivity(
+  data: Receivables,
+  records: readonly InvoiceRecord[],
+  entries?: ReadonlyMap<string, CachedEntry>,
+): ActivityRow[] {
   const byId = new Map(records.map((record) => [record.id, record]));
   return data.invoices.map((invoice) => {
     const record = byId.get(invoice.id);
     const source = record?.ledgerSource;
     const entry = source ? entries?.get(source.entryId) : undefined;
-    const totals = record && !source ? calculateInvoice(record.draft) : undefined;
-    const recorded = entry ? invoiceAmounts(entry.inclusivePaise ?? entry.taxablePaise,
-      entry.rateBps, entry.interstate, entry.inclusivePaise !== null) : undefined;
+    const totals =
+      record && !source ? calculateInvoice(record.draft) : undefined;
+    const recorded = entry
+      ? invoiceAmounts(
+          entry.inclusivePaise ?? entry.taxablePaise,
+          entry.rateBps,
+          entry.interstate,
+          entry.inclusivePaise !== null,
+        )
+      : undefined;
     return {
-      id: invoice.id, date: invoice.date, type: invoice.type, currency: invoice.format?.currency ?? "INR",
-      party: invoice.customer, partyKey: invoice.customerKey, amount: invoice.total, reference: invoice.number,
+      id: invoice.id,
+      date: invoice.date,
+      type: invoice.type,
+      currency: invoice.format?.currency ?? "INR",
+      party: invoice.customer,
+      partyKey: invoice.customerKey,
+      amount: invoice.total,
+      reference: invoice.number,
       taxable: totals?.taxable ?? recorded?.taxablePaise,
-      gst: totals ? totalTax(totals.tax) : recorded ? totalTax(recorded.tax) : undefined,
+      gst: totals
+        ? totalTax(totals.tax)
+        : recorded
+          ? totalTax(recorded.tax)
+          : undefined,
       invoices: [{ id: invoice.id, number: invoice.number }],
     };
   });
@@ -48,11 +72,22 @@ export function cashActivity(data: Receivables): ActivityRow[] {
       const currency = invoice.format?.currency ?? "INR";
       const key = JSON.stringify([invoice.type, currency, invoice.customerKey]);
       const row = groups.get(key) ?? {
-        id: receipt.id + key, date: receipt.date, type: invoice.type, currency, party: invoice.customer,
-        partyKey: invoice.customerKey, amount: 0n, reference: receipt.reference, invoices: [],
+        id: receipt.id + key,
+        date: receipt.date,
+        type: invoice.type,
+        currency,
+        party: invoice.customer,
+        partyKey: invoice.customerKey,
+        amount: 0n,
+        reference: receipt.reference,
+        invoices: [],
       };
       row.amount += allocation.amount;
-      row.invoices.push({ id: invoice.id, number: invoice.number, allocated: allocation.amount });
+      row.invoices.push({
+        id: invoice.id,
+        number: invoice.number,
+        allocated: allocation.amount,
+      });
       groups.set(key, row);
     }
     return [...groups.values()];
@@ -63,11 +98,16 @@ export function activityPeriod(date: string, grouping: "month" | "week") {
   if (grouping === "month") return date.slice(0, 7) + "-01";
   const day = validDate(date);
   if (!day) return date;
-  day.setUTCDate(day.getUTCDate() - (day.getUTCDay() + 6) % 7);
+  day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
   return day.toISOString().slice(0, 10);
 }
 
-export function activityTimeline(rows: ActivityRow[], from: string, to: string, grouping: "month" | "week") {
+export function activityTimeline(
+  rows: ActivityRow[],
+  from: string,
+  to: string,
+  grouping: "month" | "week",
+) {
   const periods = new Map<string, { SALE: bigint; PURCHASE: bigint }>();
   const start = validDate(activityPeriod(from, grouping));
   if (!start || !validDate(to) || from > to) return [];

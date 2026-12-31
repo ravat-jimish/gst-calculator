@@ -1,4 +1,8 @@
-import { WorkspaceEntry, workspaceScreenMetadata, type WorkspacePageProps } from "@/features/workspace/workspace-entry";
+import {
+  WorkspaceEntry,
+  workspaceScreenMetadata,
+  type WorkspacePageProps,
+} from "@/features/workspace/workspace-entry";
 import { invoiceSettingsPath } from "@/lib/views";
 
 export function generateMetadata({ searchParams }: WorkspacePageProps) {
@@ -6,5 +10,10 @@ export function generateMetadata({ searchParams }: WorkspacePageProps) {
 }
 
 export default function Page({ searchParams }: WorkspacePageProps) {
-  return <WorkspaceEntry searchParams={searchParams} signedInPath={invoiceSettingsPath} />;
+  return (
+    <WorkspaceEntry
+      searchParams={searchParams}
+      signedInPath={invoiceSettingsPath}
+    />
+  );
 }

@@ -14,20 +14,36 @@
   --neutral-highlight: var(--palette-ivory);
   --selected-surface: var(--palette-sage);
   --action: var(--palette-jade);
-  --action-hover: color-mix(in srgb, var(--palette-jade), var(--palette-forest) 35%);
+  --action-hover: color-mix(
+    in srgb,
+    var(--palette-jade),
+    var(--palette-forest) 35%
+  );
   --on-action: var(--palette-white);
   --focus: var(--primary);
   --green: var(--palette-success-ink);
   --green-light: color-mix(in srgb, var(--palette-success) 10%, var(--surface));
   --warning: var(--palette-warning-ink);
-  --warning-light: color-mix(in srgb, var(--palette-warning) 14%, var(--surface));
+  --warning-light: color-mix(
+    in srgb,
+    var(--palette-warning) 14%,
+    var(--surface)
+  );
   --danger: var(--palette-danger-ink);
   --danger-light: color-mix(in srgb, var(--palette-danger) 10%, var(--surface));
   --info: var(--palette-information-ink);
-  --info-light: color-mix(in srgb, var(--palette-information) 12%, var(--surface));
+  --info-light: color-mix(
+    in srgb,
+    var(--palette-information) 12%,
+    var(--surface)
+  );
   --gold-light: color-mix(in srgb, var(--palette-gold) 24%, var(--surface));
   --sidebar: var(--palette-forest);
-  --sidebar-panel: color-mix(in srgb, var(--palette-forest), var(--palette-jade) 30%);
+  --sidebar-panel: color-mix(
+    in srgb,
+    var(--palette-forest),
+    var(--palette-jade) 30%
+  );
   --sidebar-ink: var(--palette-ivory);
   --sidebar-muted: var(--palette-sage);
   --sidebar-accent: var(--palette-gold);

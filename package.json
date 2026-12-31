@@ -10,7 +10,10 @@
     "start": "next start",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
-    "test:gstr2b": "node --test scripts/gstr2b.test.cjs"
+    "test:gstr2b": "node --test scripts/gstr2b.test.cjs",
+    "admin:create": "node scripts/create-admin.mjs",
+    "test:admin": "node --test scripts/admin-permissions.test.cjs",
+    "test:entitlements": "node --test scripts/business-entitlements.test.cjs"
   },
   "dependencies": {
     "@better-auth/prisma-adapter": "1.7.28",
@@ -31,6 +34,7 @@
     "next": "16.4.6",
     "pdfjs-dist": "6.5.438",
     "pg": "8.23.1",
+    "qrcode.react": "4.2.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "tesseract.js": "7.0.0"
@@ -39,6 +43,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "jiti": "2.7.0",
     "prisma": "7.10.1",
     "typescript": "^5"
   }

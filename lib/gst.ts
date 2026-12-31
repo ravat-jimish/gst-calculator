@@ -1,5 +1,5 @@
 export const heads = ["igst", "cgst", "state"] as const;
-type Head = typeof heads[number];
+type Head = (typeof heads)[number];
 
 export function emptyTax(): Record<Head, bigint> {
   return { igst: 0n, cgst: 0n, state: 0n };
@@ -11,7 +11,12 @@ export function decimalToHundredths(value: string): bigint | null {
   return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
 }
 
-export function invoiceAmounts(amount: bigint, rateBps: number, interstate: boolean, includesGst: boolean) {
+export function invoiceAmounts(
+  amount: bigint,
+  rateBps: number,
+  interstate: boolean,
+  includesGst: boolean,
+) {
   const rate = BigInt(rateBps);
   const numerator = amount * rate;
   // For an inclusive price, Rule 35 uses 100 plus the combined GST rate.
@@ -31,7 +36,10 @@ export function totalTax(tax: Record<Head, bigint>) {
   return tax.igst + tax.cgst + tax.state;
 }
 
-export function settle(output: Record<Head, bigint>, input: Record<Head, bigint>) {
+export function settle(
+  output: Record<Head, bigint>,
+  input: Record<Head, bigint>,
+) {
   const payable = { ...output };
   const remaining = { ...input };
   function offset(credit: Head, liability: Head, limit = payable[liability]) {
