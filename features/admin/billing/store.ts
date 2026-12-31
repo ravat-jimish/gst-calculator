@@ -42,32 +42,30 @@ export async function catalogue(
     "businessFeature" | "businessLimitDefinition"
   > = db,
 ) {
-  const [features, limits] = await Promise.all([
-    client.businessFeature.findMany({
-      orderBy: [{ section: "asc" }, { label: "asc" }],
-      select: {
-        key: true,
-        label: true,
-        section: true,
-        description: true,
-        permissions: {
-          orderBy: { label: "asc" },
-          select: { key: true, label: true, description: true, planned: true },
-        },
+  const features = await client.businessFeature.findMany({
+    orderBy: [{ section: "asc" }, { label: "asc" }],
+    select: {
+      key: true,
+      label: true,
+      section: true,
+      description: true,
+      permissions: {
+        orderBy: { label: "asc" },
+        select: { key: true, label: true, description: true, planned: true },
       },
-    }),
-    client.businessLimitDefinition.findMany({
-      orderBy: [{ scope: "asc" }, { label: "asc" }],
-      select: {
-        key: true,
-        label: true,
-        description: true,
-        unit: true,
-        scope: true,
-        period: true,
-      },
-    }),
-  ]);
+    },
+  });
+  const limits = await client.businessLimitDefinition.findMany({
+    orderBy: [{ scope: "asc" }, { label: "asc" }],
+    select: {
+      key: true,
+      label: true,
+      description: true,
+      unit: true,
+      scope: true,
+      period: true,
+    },
+  });
   return { features, limits };
 }
 
@@ -112,16 +110,58 @@ export function snapshot(
   };
 }
 
+export async function assignOwnerPlan(
+  tx: Prisma.TransactionClient,
+  ownerId: string,
+  plan: PlanView,
+) {
+  const businesses = await tx.business.findMany({
+    where: { ownerId },
+    select: {
+      id: true,
+      entitlement: {
+        select: { permissionOverrides: true, limitOverrides: true },
+      },
+    },
+  });
+  const cap = plan.limits.businesses;
+  if (cap != null && businesses.length > cap)
+    return "The plan must cover all registered businesses.";
+
+  await tx.billingAccount.update({
+    where: { ownerId },
+    data: { planId: plan.id, reviewRequired: false },
+  });
+  await tx.planUpgradeRequest.deleteMany({ where: { business: { ownerId } } });
+  for (const { id, entitlement } of businesses) {
+    const permissions = readPermissionOverrides(
+      entitlement?.permissionOverrides,
+    );
+    const limits = readLimitValues(entitlement?.limitOverrides);
+    // Registration is controlled by the account. Keep all business-specific overrides.
+    delete permissions["business.create"];
+    delete limits.businesses;
+    const data = { planId: plan.id, ...snapshot(plan, permissions, limits) };
+    await tx.businessEntitlement.upsert({
+      where: { businessId: id },
+      create: { businessId: id, ...data },
+      update: data,
+    });
+  }
+  return null;
+}
+
 export async function refreshAssignedBusinesses(
   tx: Prisma.TransactionClient,
   plan: PlanView,
 ) {
+  await tx.billingAccount.updateMany({
+    where: { planId: plan.id },
+    data: { updatedAt: new Date() },
+  });
   await tx.planUpgradeRequest.deleteMany({
     where: {
-      OR: [
-        { planId: plan.id },
-        { business: { entitlement: { planId: plan.id } } },
-      ],
+      OR: [{ planId: plan.id }, { billingAccount: { planId: plan.id } }],
     },
   });
   await tx.businessEntitlement.updateMany({

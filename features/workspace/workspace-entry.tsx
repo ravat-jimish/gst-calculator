@@ -6,9 +6,9 @@ import {
 import type { InvoiceDraft } from "@/features/invoices/domain/invoice";
 import type { Metadata } from "next";
 import { cache, type ReactNode } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { getCustomerSession } from "@/lib/customer-session";
+import { getCustomerIdentity } from "@/lib/customer-session";
 import { db } from "@/lib/db";
 import { readInvoicePreferences } from "@/features/invoices/configuration/invoice-preferences";
 import { cachedBusinessSelect } from "@/lib/ledger-data";
@@ -26,7 +26,7 @@ import {
 import { matchWorkspacePath, workspaceTitle } from "@/lib/views";
 
 const getSession = cache(async () =>
-  getCustomerSession({ headers: await headers() }),
+  getCustomerIdentity({ headers: await headers() }),
 );
 
 export type WorkspacePageProps = {
@@ -121,6 +121,7 @@ export async function WorkspaceEntry({
       </AuthFrame>
     );
 
+  if (session.user.onboardingStep !== "complete") redirect("/onboarding");
   const invoice = invoiceId
     ? await db.builtInvoice.findFirst({
         where: { id: invoiceId },
@@ -148,6 +149,7 @@ export async function WorkspaceEntry({
 export async function WorkspaceLayout({ children }: { children: ReactNode }) {
   const session = await getSession();
   if (!session) return children;
+  if (session.user.onboardingStep !== "complete") redirect("/onboarding");
 
   const ownerId = session.user.id;
   const [profile, credential, businesses] = await Promise.all([

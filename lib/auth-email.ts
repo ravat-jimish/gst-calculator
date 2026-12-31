@@ -1,8 +1,9 @@
 import { palette } from "@/lib/palette";
 import { after } from "next/server";
 
-type EmailKind =
+export type EmailKind =
   "verify" | "reset" | "adminReset" | "approveChange" | "linkCode";
+export type EmailSender = "auth" | "noReply";
 
 const content = {
   verify: {
@@ -40,7 +41,7 @@ const content = {
   },
 };
 
-function escapeHtml(value: string) {
+export function escapeHtml(value: string) {
   return value.replace(
     /[&<>"']/g,
     (char) =>
@@ -50,7 +51,8 @@ function escapeHtml(value: string) {
   );
 }
 
-export function queueAuthEmail(
+export function queueEmail(
+  sender: EmailSender,
   kind: EmailKind,
   to: string,
   action: string,
@@ -82,30 +84,46 @@ export function queueAuthEmail(
       </div>
     </div></body></html>`;
   after(async () => {
-    const apiKey = process.env.RESEND_API_KEY;
-    const from = process.env.RESEND_FROM_EMAIL;
-    if (!apiKey || !from) {
-      console.error(
-        "Authentication email unavailable: configure RESEND_API_KEY and RESEND_FROM_EMAIL.",
-      );
-      return;
-    }
-    try {
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ from, to: [to], subject, html, text }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!response.ok)
-        console.error(
-          `Authentication email delivery rejected by Resend (HTTP ${response.status}).`,
-        );
-    } catch {
-      console.error("Authentication email delivery could not reach Resend.");
-    }
+    await deliverEmail(sender, { to, subject, html, text });
   });
+}
+
+export async function deliverEmail(
+  sender: EmailSender,
+  {
+    to,
+    subject,
+    html,
+    text,
+  }: { to: string; subject: string; html: string; text: string },
+) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const senderSetting =
+    sender === "auth" ? "RESEND_AUTH_FROM_EMAIL" : "RESEND_NO_REPLY_FROM_EMAIL";
+  const from = process.env[senderSetting] ?? process.env.RESEND_FROM_EMAIL;
+  if (!apiKey || !from) {
+    console.error(
+      `Email unavailable: configure RESEND_API_KEY and ${senderSetting} (or the legacy RESEND_FROM_EMAIL).`,
+    );
+    return false;
+  }
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ from, to: [to], subject, html, text }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok)
+      console.error(
+        `Email delivery rejected by Resend (HTTP ${response.status}).`,
+      );
+    return response.ok;
+  } catch {
+    console.error("Email delivery could not reach Resend.");
+    return false;
+  }
 }

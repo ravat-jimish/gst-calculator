@@ -26,7 +26,13 @@ export function PlanEditor({
   features: FeatureOption[];
   limits: LimitOption[];
   readOnly: boolean;
-  assignBusiness?: { id: string; name: string; revision: string };
+  assignBusiness?: {
+    id: string;
+    name: string;
+    revision: string;
+    ownerName: string;
+    count: number;
+  };
 }) {
   const draft = plan ?? initialPlan;
   const router = useRouter();
@@ -141,10 +147,13 @@ export function PlanEditor({
             name="assignmentRevision"
             value={assignBusiness.revision}
           />
-          <p className="admin-muted">
-            The new active template will be assigned to {assignBusiness.name}{" "}
-            when saved.
-          </p>
+          <label className="admin-plan-active">
+            <span>
+              Apply this plan to all {assignBusiness.count} businesses owned by{" "}
+              {assignBusiness.ownerName}. This closes pending upgrade requests.
+            </span>
+            <input type="checkbox" name="confirmOwner" required />
+          </label>
         </>
       )}
       <EntitlementFields
@@ -180,6 +189,8 @@ export function PlanEditor({
 
 export function BusinessPlanEditor({
   businessId,
+  accountRevision,
+  reviewRequired,
   request,
   plans,
   assignment,
@@ -188,6 +199,8 @@ export function BusinessPlanEditor({
   readOnly,
 }: {
   businessId: string;
+  accountRevision: string;
+  reviewRequired: boolean;
   request: { planId: string; revision: string } | null;
   plans: { id: string; name: string; active: boolean }[];
   assignment:
@@ -219,7 +232,7 @@ export function BusinessPlanEditor({
     <>
       <section className="admin-card admin-config-section">
         <div className="admin-page-heading">
-          <h2>Assigned plan</h2>
+          <h2>Owner subscription</h2>
           {assignment && (
             <span className="admin-status is-active">
               {assignment.customized ? "Customized" : "Template"}
@@ -227,38 +240,15 @@ export function BusinessPlanEditor({
           )}
         </div>
         <p>
-          {assignment
-            ? `${assignment.planName} · revision ${assignment.planRevision}`
-            : "No plan assigned"}
+          {reviewRequired
+            ? "Review required"
+            : assignment
+              ? `${assignment.planName} · revision ${assignment.planRevision}`
+              : "No plan assigned"}
         </p>
         {!readOnly && (
-          <form
-            action={assign}
-            className="admin-form"
-            onSubmit={(event) => {
-              if (
-                request &&
-                !window.confirm(
-                  "Applying a plan closes the pending upgrade request. Confirm payment before activating a paid plan.",
-                )
-              ) {
-                event.preventDefault();
-                return;
-              }
-              if (
-                assignment?.customized &&
-                !window.confirm(
-                  "Assign the selected plan template and clear this business’s overrides?",
-                )
-              )
-                event.preventDefault();
-            }}
-          >
-            <input
-              type="hidden"
-              name="revision"
-              value={assignment?.revision ?? ""}
-            />
+          <form action={assign} className="admin-form">
+            <input type="hidden" name="revision" value={accountRevision} />
             {request && (
               <input
                 type="hidden"
@@ -272,32 +262,36 @@ export function BusinessPlanEditor({
                 <select
                   name="planId"
                   required
-                  defaultValue={request?.planId ?? assignment?.planId ?? ""}
+                  defaultValue={
+                    request?.planId ??
+                    (reviewRequired ? "" : assignment?.planId) ??
+                    ""
+                  }
                 >
                   <option value="" disabled>
                     Select a plan
                   </option>
                   {plans
-                    .filter(
-                      (plan) => plan.active || plan.id === assignment?.planId,
-                    )
+                    .filter((plan) => plan.active)
                     .map((plan) => (
                       <option key={plan.id} value={plan.id}>
                         {plan.name}
-                        {!plan.active ? " (inactive)" : ""}
                       </option>
                     ))}
                 </select>
               </label>
               <button disabled={assigning}>
-                {assigning ? "Assigning…" : "Apply plan template"}
+                {assigning ? "Assigning…" : "Apply to all businesses"}
               </button>
             </div>
-            {assignment?.customized && (
-              <p className="admin-muted">
-                Applying a template clears business-specific overrides.
-              </p>
-            )}
+            <label className="admin-plan-active">
+              <span>
+                Confirm this plan for every business owned by this user.
+                Business overrides stay in place. Registration limits follow the
+                selected plan. Pending requests will close.
+              </span>
+              <input name="confirmOwner" type="checkbox" required />
+            </label>
             {state.message && (
               <p
                 role="status"
@@ -309,7 +303,7 @@ export function BusinessPlanEditor({
           </form>
         )}
       </section>
-      {assignment && (
+      {assignment && !reviewRequired && (
         <form
           action={customize}
           className="admin-form"
@@ -321,9 +315,21 @@ export function BusinessPlanEditor({
             the template will retain the customized differences.
           </p>
           <EntitlementFields
-            features={features}
-            limits={limits}
-            configuration={assignment}
+            features={features
+              .map((feature) => ({
+                ...feature,
+                permissions: feature.permissions.filter(
+                  (permission) => permission.key !== "business.create",
+                ),
+              }))
+              .filter((feature) => feature.permissions.length)}
+            limits={limits.filter((limit) => limit.scope !== "ACCOUNT")}
+            configuration={{
+              ...assignment,
+              permissions: assignment.permissions.filter(
+                (key) => key !== "business.create",
+              ),
+            }}
             disabled={readOnly}
           />
           {!readOnly && (

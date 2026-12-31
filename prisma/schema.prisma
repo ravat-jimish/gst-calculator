@@ -17,6 +17,9 @@ model User {
   phoneNumber   String?   @unique
   phoneNumberVerified Boolean?
   jobTitle      String?
+  onboardingStep String @default("welcome")
+  onboardingDraft Json?
+  onboardingRevision Int @default(0)
   image         String?
   suspendedAt   DateTime?
   suspensionReason String?
@@ -25,6 +28,7 @@ model User {
   sessions      Session[]
   accounts      Account[]
   businesses    Business[]
+  billingAccount BillingAccount?
   tradingParties TradingParty[]
   items          CatalogItem[]
   legalAcceptances LegalAcceptance[]
@@ -456,6 +460,7 @@ model SubscriptionPlan {
   active          Boolean               @default(false)
   customerVisible Boolean               @default(true)
   requests        PlanUpgradeRequest[]
+  billingAccounts BillingAccount[]
   revision        Int                   @default(1)
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
@@ -464,7 +469,21 @@ model SubscriptionPlan {
   businesses      BusinessEntitlement[]
 }
 
+model BillingAccount {
+  ownerId String @id
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  planId String?
+  plan SubscriptionPlan? @relation(fields: [planId], references: [id], onDelete: Restrict)
+  reviewRequired Boolean @default(false)
+  updatedAt DateTime @updatedAt
+  upgradeRequest PlanUpgradeRequest?
+
+  @@index([planId])
+}
+
 model PlanUpgradeRequest {
+  accountOwnerId String? @unique
+  billingAccount BillingAccount? @relation(fields: [accountOwnerId], references: [ownerId], onDelete: Cascade)
   businessId String @id
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
   planId String

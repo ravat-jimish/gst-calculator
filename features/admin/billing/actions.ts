@@ -10,6 +10,7 @@ import {
   parseMetadata,
 } from "./configuration";
 import {
+  assignOwnerPlan,
   planInclude,
   refreshAssignedBusinesses,
   requireCurrentPermission,
@@ -74,6 +75,7 @@ export async function savePlan(
           (!previous || String(previous.revision) !== form.get("revision"))
         )
           return fail("This plan changed. Reload it before saving.");
+        let ownerId: string | undefined;
         if (typeof assignBusinessId === "string" && assignBusinessId) {
           await requireCurrentPermission(
             tx,
@@ -82,16 +84,22 @@ export async function savePlan(
           );
           const business = await tx.business.findUnique({
             where: { id: assignBusinessId },
-            select: { id: true, entitlement: { select: { updatedAt: true } } },
+            select: {
+              ownerId: true,
+              owner: { select: { billingAccount: true } },
+            },
           });
+          const account = business?.owner.billingAccount;
           if (
-            !business ||
-            (business.entitlement?.updatedAt.toISOString() ?? "") !==
-              form.get("assignmentRevision")
+            !account ||
+            account.updatedAt.toISOString() !== form.get("assignmentRevision")
           )
             return fail(
-              "Business assignment changed. Reload it before creating a plan.",
+              "The owner’s plan changed. Reload before creating a plan.",
             );
+          if (form.get("confirmOwner") !== "on")
+            return fail("Confirm the change for all owned businesses.");
+          ownerId = account.ownerId;
         }
         const configuration = parseConfiguration(
           form,
@@ -99,6 +107,26 @@ export async function savePlan(
           limits.map((row) => row.key),
         );
         if (typeof configuration === "string") return fail(configuration);
+        if (id && configuration.limits.businesses != null) {
+          const owners = await tx.billingAccount.findMany({
+            where: { planId: id },
+            select: {
+              owner: { select: { _count: { select: { businesses: true } } } },
+            },
+          });
+          const capacity = configuration.limits.businesses;
+          if (owners.some(({ owner }) => owner._count.businesses > capacity))
+            return fail(
+              "The new capacity is below an existing owner’s business count.",
+            );
+        }
+        if (
+          ownerId &&
+          configuration.limits.businesses != null &&
+          (await tx.business.count({ where: { ownerId } })) >
+            configuration.limits.businesses
+        )
+          return fail("The plan must cover all registered businesses.");
         const plan = id
           ? await tx.subscriptionPlan.update({
               where: { id },
@@ -129,22 +157,14 @@ export async function savePlan(
           revision: plan.revision,
         };
         await refreshAssignedBusinesses(tx, view);
-        if (typeof assignBusinessId === "string" && assignBusinessId) {
-          const data = { planId: plan.id, ...snapshot(view) };
-          await tx.planUpgradeRequest.deleteMany({
-            where: { businessId: assignBusinessId },
-          });
-          await tx.businessEntitlement.upsert({
-            where: { businessId: assignBusinessId },
-            create: { businessId: assignBusinessId, ...data },
-            update: data,
-          });
+        if (ownerId) {
+          await assignOwnerPlan(tx, ownerId, view);
           await tx.adminAuditLog.create({
             data: {
               actorId: actor.id,
-              targetType: "business",
-              targetId: assignBusinessId,
-              action: "BUSINESS_PLAN_ASSIGNED",
+              targetType: "user",
+              targetId: ownerId,
+              action: "OWNER_PLAN_ASSIGNED",
               detail: `${plan.name} · created and assigned`,
             },
           });
@@ -193,55 +213,49 @@ export async function assignBusinessPlan(
           where: { id: businessId },
           select: {
             id: true,
-            entitlement: { select: { updatedAt: true, planId: true } },
+            owner: {
+              select: { billingAccount: { include: { upgradeRequest: true } } },
+            },
           },
         });
         const plan = await tx.subscriptionPlan.findUnique({
           where: { id: planId },
           include: planInclude,
         });
-        const existing = business?.entitlement;
-        if (!business || !plan) return fail("Business or plan unavailable.");
-        if (!plan.active && existing?.planId !== planId)
+        const existing = business?.owner.billingAccount;
+        if (!existing || !plan)
+          return fail("Owner account or plan unavailable.");
+        if (form.get("confirmOwner") !== "on")
+          return fail("Confirm the change for all owned businesses.");
+        if (!plan.active) return fail("Activate the plan before assigning it.");
+        if (existing.updatedAt.toISOString() !== form.get("revision"))
+          return fail("The owner’s plan changed. Reload before saving.");
+        const request = existing.upgradeRequest;
+        if (
+          (request?.createdAt.toISOString() ?? "") !==
+            (form.get("requestRevision") ?? "") ||
+          (request &&
+            (request.assignmentRevision !== form.get("revision") ||
+              (request.planId === planId &&
+                request.planRevision !== plan.revision)))
+        )
           return fail(
-            "Activate the plan before assigning it to another business.",
+            "The upgrade request changed. Reload before applying a plan.",
           );
-        if ((existing?.updatedAt.toISOString() ?? "") !== form.get("revision"))
-          return fail("This assignment changed. Reload it before saving.");
-        const requested = form.get("requestRevision");
-        if (requested) {
-          const request = await tx.planUpgradeRequest.findUnique({
-            where: { businessId },
-          });
-          if (
-            !request ||
-            request.createdAt.toISOString() !== requested ||
-            request.assignmentRevision !== form.get("revision") ||
-            (request.planId === planId &&
-              request.planRevision !== plan.revision)
-          )
-            return fail(
-              "The upgrade request changed. Reload before applying a plan.",
-            );
-        }
-        const data = { planId, ...snapshot(toPlanView(plan)) };
-        await tx.planUpgradeRequest.deleteMany({ where: { businessId } });
-        await tx.businessEntitlement.upsert({
-          where: { businessId },
-          create: { businessId, ...data },
-          update: data,
-        });
+        const view = toPlanView(plan);
+        const problem = await assignOwnerPlan(tx, existing.ownerId, view);
+        if (problem) return fail(problem);
         await tx.adminAuditLog.create({
           data: {
             actorId: actor.id,
-            targetType: "business",
-            targetId: businessId,
-            action: "BUSINESS_PLAN_ASSIGNED",
+            targetType: "user",
+            targetId: existing.ownerId,
+            action: "OWNER_PLAN_ASSIGNED",
             detail: `${plan.name} · revision ${plan.revision}`,
           },
         });
         return ok(
-          "Business plan assigned using the template permissions and limits.",
+          "Plan assigned to all owned businesses. Business overrides retained.",
         );
       },
       { isolationLevel: "Serializable" },
@@ -265,7 +279,12 @@ export async function customizeBusinessPlan(
         await requireCurrentPermission(tx, actor.id, "businesses:entitlements");
         const assignment = await tx.businessEntitlement.findUnique({
           where: { businessId },
-          include: { plan: { include: planInclude } },
+          include: {
+            plan: { include: planInclude },
+            business: {
+              select: { owner: { select: { billingAccount: true } } },
+            },
+          },
         });
         const permissions = await tx.businessPermission.findMany({
           select: { key: true },
@@ -274,16 +293,42 @@ export async function customizeBusinessPlan(
           select: { key: true },
         });
         if (!assignment) return fail("Assign a plan before customizing it.");
+        const account = assignment.business.owner.billingAccount;
+        if (
+          !account ||
+          account.reviewRequired ||
+          account.planId !== assignment.planId
+        )
+          return fail(
+            "Review the owner’s subscription before editing overrides.",
+          );
         if (assignment.updatedAt.toISOString() !== form.get("revision"))
           return fail("The business plan changed. Reload it before saving.");
+        if (
+          form.has("limit:businesses") ||
+          form.getAll("permissions").includes("business.create")
+        )
+          return fail(
+            "Change registration permissions and capacity on the owner plan.",
+          );
         const desired = parseConfiguration(
           form,
           permissions.map((row) => row.key),
-          limits.map((row) => row.key),
+          limits
+            .filter((row) => row.key !== "businesses")
+            .map((row) => row.key),
         );
         if (typeof desired === "string") return fail(desired);
         const base = toPlanView(assignment.plan);
-        await tx.planUpgradeRequest.deleteMany({ where: { businessId } });
+        if (base.permissions.includes("business.create"))
+          desired.permissions.push("business.create");
+        await tx.planUpgradeRequest.deleteMany({
+          where: { accountOwnerId: account.ownerId },
+        });
+        await tx.billingAccount.update({
+          where: { ownerId: account.ownerId },
+          data: { updatedAt: new Date() },
+        });
         const overrides = buildOverrides(base, desired);
         const data = snapshot(
           base,

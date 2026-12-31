@@ -45,7 +45,6 @@ import { PartyLedgerReport } from "@/features/reports/party/party-ledger-report"
 import { EntryList } from "@/features/gst-ledger/entry-list";
 import { OpeningCreditDialog } from "@/features/gst-ledger/opening-credit";
 import { gstBook } from "@/features/gst-ledger/gst-book";
-import { BusinessForm } from "@/features/settings/business-form";
 import { Shell } from "./shell";
 import {
   ReportIndex,
@@ -526,9 +525,9 @@ export function LedgerWorkspace({
             phoneSandbox={phoneSandbox}
           />
         ) : !business ? (
-          <section className="panel onboarding">
-            <h2>Add your first business</h2>
-            <BusinessForm month={month} period={period} />
+          <section className="panel">
+            <h2>No active business</h2>
+            <Link href="/settings/team">Check team invitations</Link>
           </section>
         ) : (
           <>

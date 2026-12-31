@@ -99,12 +99,22 @@ function Actions({
   const suspend = can("business.users.suspend");
   const remove = can("business.users.remove");
   const pending = member.status === "INVITED";
+  const resend = pending && assign && can("business.users.invite");
   const edit = pending && can("business.users.edit");
   if (member.self || !(assign || suspend || remove || edit)) return null;
   return (
     <details className="team-actions">
       <summary>Manage</summary>
       <div className="team-controls">
+        {resend && (
+          <form onSubmit={submit}>
+            <input type="hidden" name="id" value={member.id} />
+            <input type="hidden" name="action" value="resendInvite" />
+            <button className="secondary" disabled={busy}>
+              Resend email
+            </button>
+          </form>
+        )}
         {edit && (
           <form onSubmit={submit}>
             <input type="hidden" name="id" value={member.id} />
@@ -298,6 +308,7 @@ export function TeamPanel({ businessId }: { businessId?: string }) {
   const [team, setTeam] = useState<Team | null>(null);
   const [invitations, setInvitations] = useState<Invitations>([]);
   const [message, setMessage] = useState("");
+  const [delivery, setDelivery] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -327,27 +338,30 @@ export function TeamPanel({ businessId }: { businessId?: string }) {
   useEffect(() => {
     setQuery("");
     setMessage("");
+    if (screen !== "invitations") setDelivery("");
     if (!loading) heading.current?.focus();
   }, [screen]);
 
   async function run(
-    action: () => Promise<string | null>,
+    action: () => Promise<string | null | { notification: string }>,
     destination?: Section | "overview",
     refreshWorkspace = false,
   ) {
     if (busy) return;
     setBusy(true);
     setMessage("");
+    setDelivery("");
     try {
-      const error = await action();
-      if (error) {
-        setMessage(error);
+      const result = await action();
+      if (typeof result === "string") {
+        setMessage(result);
         return;
       }
       await refresh();
       if (refreshWorkspace) router.refresh();
+      if (result) setDelivery(result.notification);
       if (destination) window.location.hash = "team-" + destination;
-      else setMessage("Saved.");
+      else if (!result) setMessage("Saved.");
     } catch {
       setMessage("Could not update the team. Try again.");
     } finally {
@@ -450,9 +464,9 @@ export function TeamPanel({ businessId }: { businessId?: string }) {
           </a>
         )}
       </header>
-      {message && (
+      {(message || delivery) && (
         <p className="team-message" role="status">
-          {message}
+          {message || delivery}
         </p>
       )}
       {loading ? (
@@ -630,8 +644,8 @@ export function TeamPanel({ businessId }: { businessId?: string }) {
             <form className="panel stack" onSubmit={submit}>
               <input type="hidden" name="action" value="invite" />
               <p className="muted">
-                Ask the employee to sign in with this verified email and accept
-                the invitation in Settings → Business team → Invitations.
+                We’ll email a Join business link. The member joins automatically
+                when they sign in through the link with this verified email.
               </p>
               <label>
                 Email

@@ -22,7 +22,7 @@ export default async function Page() {
         where: { limitKey: "monthly_invoices" },
         select: { value: true },
       },
-      _count: { select: { permissions: true, businesses: true } },
+      _count: { select: { permissions: true, billingAccounts: true } },
     },
   });
   return (
@@ -52,9 +52,9 @@ export default async function Page() {
           <strong>{plans.filter((plan) => !plan.active).length}</strong>
         </div>
         <div className="admin-card">
-          <span>Assigned businesses</span>
+          <span>Subscribed owners</span>
           <strong>
-            {plans.reduce((sum, plan) => sum + plan._count.businesses, 0)}
+            {plans.reduce((sum, plan) => sum + plan._count.billingAccounts, 0)}
           </strong>
         </div>
       </div>
@@ -66,7 +66,7 @@ export default async function Page() {
               <th>Price</th>
               <th>Monthly invoices</th>
               <th>Permissions</th>
-              <th>Businesses</th>
+              <th>Owners</th>
               <th>Status</th>
               <th>Actions</th>
             </tr>
@@ -96,7 +96,7 @@ export default async function Page() {
                     : "—"}
                 </td>
                 <td>{plan._count.permissions}</td>
-                <td>{plan._count.businesses}</td>
+                <td>{plan._count.billingAccounts}</td>
                 <td>
                   <span
                     className={`admin-status ${plan.active ? "is-active" : "is-suspended"}`}

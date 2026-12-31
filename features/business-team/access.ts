@@ -2,6 +2,7 @@ import { todayInIndia } from "@/lib/period";
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
 import { readLimitValues } from "@/features/admin/billing/configuration";
+import { planInclude, toPlanView } from "@/features/admin/billing/store";
 import { headers } from "next/headers";
 import { getCustomerSession } from "@/lib/customer-session";
 
@@ -60,6 +61,24 @@ export async function businessAllowance(
   tx: Prisma.TransactionClient,
   ownerId: string,
 ) {
+  const account = await tx.billingAccount.findUnique({
+    where: { ownerId },
+    include: {
+      plan: { include: planInclude },
+      owner: { select: { _count: { select: { businesses: true } } } },
+    },
+  });
+  const plan = account?.plan ? toPlanView(account.plan) : null;
+  if (account && !account.reviewRequired) {
+    return {
+      account,
+      plan,
+      used: account.owner._count.businesses,
+      limit: plan?.limits.businesses ?? null,
+      canCreate: !plan || plan.permissions.includes("business.create"),
+    };
+  }
+  // Legacy accounts under review retain their strictest registration allowance.
   const owned = await tx.business.findMany({
     where: { ownerId },
     select: { entitlement: { select: { permissionKeys: true, limits: true } } },
@@ -73,7 +92,7 @@ export async function businessAllowance(
     const cap = readLimitValues(entitlement.limits).businesses;
     if (cap != null && (limit === null || cap < limit)) limit = cap;
   }
-  return { used: owned.length, limit, canCreate };
+  return { account, plan, used: owned.length, limit, canCreate };
 }
 
 export async function consumeMonthly(

@@ -8,7 +8,6 @@ import {
   planInclude,
   toPlanView,
 } from "@/features/admin/billing/store";
-import { readLimitValues } from "@/features/admin/billing/configuration";
 import { PlanEditor } from "@/features/admin/billing/plan-editor";
 
 export default async function Page({
@@ -41,7 +40,13 @@ export default async function Page({
           select: {
             id: true,
             name: true,
-            entitlement: { include: { plan: { include: planInclude } } },
+            owner: {
+              select: {
+                name: true,
+                _count: { select: { businesses: true } },
+                billingAccount: { include: { plan: { include: planInclude } } },
+              },
+            },
           },
         })
       : Promise.resolve(null),
@@ -49,19 +54,15 @@ export default async function Page({
   if ((sourceId && !record) || (assignToBusiness && !business)) notFound();
   const view = record ? toPlanView(record) : null;
   const plan = planId !== "new" ? view : null;
-  const current = business?.entitlement;
-  const prefills = current
-    ? {
-        ...toPlanView(current.plan),
-        permissions: current.permissionKeys,
-        limits: readLimitValues(current.limits),
-      }
-    : view;
+  const account = business?.owner.billingAccount;
+  const prefills = account?.plan ? toPlanView(account.plan) : view;
   const assignBusiness = business
     ? {
         id: business.id,
         name: business.name,
-        revision: current?.updatedAt.toISOString() ?? "",
+        revision: account?.updatedAt.toISOString() ?? "",
+        ownerName: business.owner.name,
+        count: business.owner._count.businesses,
       }
     : undefined;
   return (
@@ -80,7 +81,7 @@ export default async function Page({
         {plan
           ? plan.name
           : business
-            ? "New custom business plan"
+            ? "New custom owner plan"
             : "New subscription plan"}
       </h1>
       {plan && (

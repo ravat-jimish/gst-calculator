@@ -58,7 +58,8 @@ export default function Layout({ children }: { children: ReactNode }) {
         <meta name="apple-mobile-web-app-status-bar-style" content="black" />
         <AppleLaunchImages />
       </head>
-      <body>
+      {/* Writing assistants can add data attributes to the body before hydration. */}
+      <body suppressHydrationWarning>
         <LedgerBackdrop />
         <ToastProvider>
           <InstallProvider>{children}</InstallProvider>

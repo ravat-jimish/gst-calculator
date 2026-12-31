@@ -46,11 +46,24 @@ export default async function Page({
         gstin: true,
         constitution: true,
         suspendedAt: true,
-        upgradeRequest: { select: { plan: { select: { name: true } } } },
+
         entitlement: {
           select: { customized: true, plan: { select: { name: true } } },
         },
-        owner: { select: { name: true, suspendedAt: true } },
+        owner: {
+          select: {
+            name: true,
+            suspendedAt: true,
+            billingAccount: {
+              select: {
+                reviewRequired: true,
+                upgradeRequest: {
+                  select: { plan: { select: { name: true } } },
+                },
+              },
+            },
+          },
+        },
       },
       orderBy: [{ name: "asc" }, { id: "asc" }],
       skip: (page - 1) * pageSize,
@@ -125,9 +138,13 @@ export default async function Page({
                         Customized
                       </small>
                     )}
-                    {business.upgradeRequest && (
+                    {business.owner.billingAccount?.reviewRequired && (
+                      <small>Account review required</small>
+                    )}
+                    {business.owner.billingAccount?.upgradeRequest && (
                       <small className="admin-block">
-                        Requested {business.upgradeRequest.plan.name}
+                        Requested{" "}
+                        {business.owner.billingAccount.upgradeRequest.plan.name}
                       </small>
                     )}
                   </td>

@@ -8,7 +8,7 @@ import {
   getAuthoritativeSessionFromCtx,
 } from "better-auth/api";
 import { emailOTP, phoneNumber } from "better-auth/plugins";
-import { queueAuthEmail } from "./auth-email";
+import { queueEmail } from "./auth-email";
 import { trustedAuthOrigins } from "./auth-origins";
 import { authBasePath } from "./app-path";
 import { db } from "./db";
@@ -84,7 +84,7 @@ export const auth = betterAuth({
     revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
       if (user.emailVerified && !user.email.endsWith(phoneOnlyEmailSuffix))
-        queueAuthEmail("reset", user.email, url);
+        queueEmail("auth", "reset", user.email, url);
     },
   },
   emailVerification: {
@@ -93,7 +93,7 @@ export const auth = betterAuth({
     expiresIn: 1800,
     sendVerificationEmail: async ({ user, url }) => {
       if (!user.email.endsWith(phoneOnlyEmailSuffix))
-        queueAuthEmail("verify", user.email, url);
+        queueEmail("auth", "verify", user.email, url);
     },
     afterEmailVerification: async (user) => {
       await db.verification.deleteMany({
@@ -107,11 +107,12 @@ export const auth = betterAuth({
   user: {
     additionalFields: {
       suspendedAt: { type: "date", required: false, input: false },
+      onboardingStep: { type: "string", required: false, input: false },
     },
     changeEmail: {
       enabled: true,
       sendChangeEmailConfirmation: async ({ user, newEmail, url }) =>
-        queueAuthEmail("approveChange", user.email, url, newEmail),
+        queueEmail("auth", "approveChange", user.email, url, newEmail),
     },
   },
   disabledPaths: [
@@ -210,7 +211,7 @@ export const auth = betterAuth({
       storeOTP: "hashed",
       changeEmail: { enabled: true },
       sendVerificationOTP: async ({ email, otp, type }) => {
-        if (type === "change-email") queueAuthEmail("linkCode", email, otp);
+        if (type === "change-email") queueEmail("auth", "linkCode", email, otp);
       },
     }),
   ],

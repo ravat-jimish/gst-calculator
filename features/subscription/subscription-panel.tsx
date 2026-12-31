@@ -260,7 +260,7 @@ export function SubscriptionPanel({
       </div>
       {businesses.length > 1 ? (
         <label>
-          Business
+          Business for usage and access
           <select
             value={id}
             onChange={(event) =>
@@ -294,8 +294,18 @@ export function SubscriptionPanel({
         <>
           <div className="subscription-plan">
             <div>
-              <small>Current plan</small>
+              <small>
+                {data.owner && !data.reviewRequired
+                  ? "Owner subscription"
+                  : "Current business plan"}
+              </small>
               <h3>{data.name ?? "No assigned plan"}</h3>
+              {data.owner && !data.reviewRequired && (
+                <span>
+                  One plan for {data.businessCount}{" "}
+                  {data.businessCount === 1 ? "business" : "businesses"}
+                </span>
+              )}
               {data.customized && <span>Custom business settings</span>}
             </div>
             {data.name && interval && (
@@ -322,7 +332,13 @@ export function SubscriptionPanel({
               </div>
             )}
           </div>
-          {!data.name && (
+          {data.reviewRequired && (
+            <p role="status" className="subscription-pending">
+              Your existing access stays in place while an administrator reviews
+              your account.
+            </p>
+          )}
+          {!data.name && !data.reviewRequired && (
             <p className="muted">
               {data.owner
                 ? "Your owner access includes all available features. Account limits still apply."
@@ -337,7 +353,7 @@ export function SubscriptionPanel({
                 data.plans.find((plan) => plan.id === data.pending?.planId)
                   ?.name
               }{" "}
-              awaiting review.
+              for all your businesses awaiting review.
             </p>
           )}
           <div

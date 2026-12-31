@@ -1,5 +1,7 @@
 "use server";
 
+import { applyInvitation, invitationsFor } from "./invitations";
+import { sendInvitationEmail } from "./invitation-email";
 import { headers } from "next/headers";
 import { getCustomerSession } from "@/lib/customer-session";
 import { db } from "@/lib/db";
@@ -75,18 +77,7 @@ export async function loadTeam(businessId: string) {
 export async function loadInvitations() {
   const session = await getCustomerSession({ headers: await headers() });
   if (!session?.user.emailVerified) return [];
-  return db.businessMember.findMany({
-    where: {
-      status: "INVITED",
-      email: session.user.email.toLowerCase(),
-      business: { suspendedAt: null, owner: { suspendedAt: null } },
-    },
-    select: {
-      id: true,
-      business: { select: { name: true, gstin: true } },
-      role: { select: { name: true } },
-    },
-  });
+  return invitationsFor(session.user);
 }
 
 export async function respondInvitation(id: string, accept: boolean) {
@@ -96,45 +87,7 @@ export async function respondInvitation(id: string, accept: boolean) {
   try {
     return await db.$transaction(
       async (tx) => {
-        const row = await tx.businessMember.findFirst({
-          where: {
-            id,
-            status: "INVITED",
-            email: session.user.email.toLowerCase(),
-            business: { suspendedAt: null, owner: { suspendedAt: null } },
-          },
-          include: { business: { include: { entitlement: true } } },
-        });
-        if (!row || row.business.ownerId === session.user.id)
-          return "Invitation unavailable.";
-        if (accept) {
-          const limits = row.business.entitlement?.limits as
-            Record<string, number | null> | undefined;
-          const limit = limits?.employees;
-          const seats =
-            1 +
-            (await tx.businessMember.count({
-              where: {
-                businessId: row.businessId,
-                status: { in: ["INVITED", "ACTIVE"] },
-              },
-            }));
-          if (limit != null && seats > limit)
-            return "The business has reached its member limit.";
-          await tx.businessMember.update({
-            where: { id },
-            data: { status: "ACTIVE", userId: session.user.id },
-          });
-        } else await tx.businessMember.delete({ where: { id } });
-        await tx.businessTeamAudit.create({
-          data: {
-            businessId: row.businessId,
-            actorId: session.user.id,
-            action: accept ? "Invitation accepted" : "Invitation declined",
-            detail: row.email,
-          },
-        });
-        return null;
+        return applyInvitation(tx, session.user, id, accept);
       },
       { isolationLevel: "Serializable" },
     );
@@ -146,7 +99,7 @@ export async function respondInvitation(id: string, accept: boolean) {
 export async function updateTeam(
   businessId: string,
   form: FormData,
-): Promise<string | null> {
+): Promise<string | null | { notification: string }> {
   const session = await getCustomerSession({ headers: await headers() });
   if (!session) return "Sign in again.";
   const action = String(form.get("action") ?? "");
@@ -156,6 +109,7 @@ export async function updateTeam(
     deleteRole: "business.roles.delete",
     editMember: "business.users.edit",
     invite: "business.users.invite",
+    resendInvite: "business.users.invite",
     assign: "business.roles.assign",
     suspend: "business.users.suspend",
     resume: "business.users.suspend",
@@ -163,7 +117,7 @@ export async function updateTeam(
   };
   if (!Object.hasOwn(keys, action)) return "Invalid team action.";
   try {
-    return await db.$transaction(
+    const result = await db.$transaction(
       async (tx) => {
         const context = await accessFor(businessId, session.user.id, tx);
         if (!context || !permits(context.access, keys[action]))
@@ -185,6 +139,12 @@ export async function updateTeam(
           );
         };
         let detail = "";
+        let invitation: {
+          id: string;
+          email: string;
+          business: string;
+          role: string;
+        } | null = null;
         if (
           action === "createRole" ||
           action === "editRole" ||
@@ -267,9 +227,16 @@ export async function updateTeam(
             return "Enter a valid email and role.";
           if (!(await checkSeat()))
             return "Your plan has reached its business member limit (including the owner and pending invitations).";
-          await tx.businessMember.create({
+          const created = await tx.businessMember.create({
             data: { businessId, email, roleId },
+            select: { id: true },
           });
+          invitation = {
+            id: created.id,
+            email,
+            business: business.name,
+            role: role.name,
+          };
           detail = email;
         } else {
           const member = await tx.businessMember.findFirst({
@@ -283,7 +250,31 @@ export async function updateTeam(
           )
             return "Member unavailable.";
           detail = member.email;
-          if (action === "assign") {
+          if (action === "resendInvite") {
+            if (
+              !permits(access, "business.roles.assign") ||
+              member.status !== "INVITED" ||
+              member.userId
+            )
+              return "Only pending invitations can be resent.";
+            const recent = await tx.businessTeamAudit.findFirst({
+              where: {
+                businessId,
+                detail: member.email,
+                action: { in: ["invite", "resendInvite"] },
+                createdAt: { gte: new Date(Date.now() - 60_000) },
+              },
+              select: { id: true },
+            });
+            if (recent)
+              return "Wait a minute before resending this invitation.";
+            invitation = {
+              id: member.id,
+              email: member.email,
+              business: business.name,
+              role: member.role.name,
+            };
+          } else if (action === "assign") {
             const role = await tx.businessRole.findFirst({
               where: { id: roleId, businessId },
             });
@@ -307,6 +298,13 @@ export async function updateTeam(
             )
               return "Only pending invitation emails can be changed.";
             await tx.businessMember.update({ where: { id }, data: { email } });
+            if (email !== member.email)
+              invitation = {
+                id: member.id,
+                email,
+                business: business.name,
+                role: member.role.name,
+              };
             detail += " → " + email;
           } else if (action === "remove")
             await tx.businessMember.delete({ where: { id } });
@@ -329,10 +327,22 @@ export async function updateTeam(
         await tx.businessTeamAudit.create({
           data: { businessId, actorId: session.user.id, action, detail },
         });
-        return null;
+        return invitation;
       },
       { isolationLevel: "Serializable" },
     );
+    if (!result || typeof result === "string") return result;
+    const sent = await sendInvitationEmail(
+      result.id,
+      result.email,
+      result.business,
+      result.role,
+    );
+    return {
+      notification: sent
+        ? "Invitation email sent to " + result.email + "."
+        : "The invitation is saved, but the email could not be sent. Use Resend email under Manage.",
+    };
   } catch (error) {
     if (
       error &&

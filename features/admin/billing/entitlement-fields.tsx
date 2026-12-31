@@ -186,37 +186,47 @@ export function EntitlementFields({
           )}
         </div>
       </section>
-      <section className="admin-card admin-config-section">
-        <div className="admin-page-heading">
-          <h2>Usage limits</h2>
-          <span className="admin-muted">
-            Blank = unlimited · 0 = zero allowance
-          </span>
-        </div>
-        <div className="admin-limit-grid">
-          {limits.map((limit) => (
-            <label key={limit.key} className="admin-limit-field">
-              <span>{limit.label}</span>
-              <small>
-                {limit.scope === "ACCOUNT" ? "Account" : "Business"} ·{" "}
-                {limit.period === "MONTHLY" ? "Monthly" : "Current"} ·{" "}
-                {limit.unit}
-              </small>
-              <input
-                name={`limit:${limit.key}`}
-                type="number"
-                min={0}
-                max={1_000_000_000}
-                step={1}
-                placeholder="Unlimited"
-                defaultValue={configuration.limits[limit.key] ?? ""}
-                disabled={disabled}
-              />
-              <small>{limit.description}</small>
-            </label>
-          ))}
-        </div>
-      </section>
+      {["ACCOUNT", "BUSINESS"].map((scope) => {
+        const fields = limits.filter((limit) => limit.scope === scope);
+        if (!fields.length) return null;
+        return (
+          <section key={scope} className="admin-card admin-config-section">
+            <div className="admin-page-heading">
+              <h2>
+                {scope === "ACCOUNT"
+                  ? "Owner account capacity"
+                  : "Limits per business"}
+              </h2>
+              <span className="admin-muted">
+                Blank = unlimited · 0 = zero allowance
+              </span>
+            </div>
+            <div className="admin-limit-grid">
+              {fields.map((limit) => (
+                <label key={limit.key} className="admin-limit-field">
+                  <span>{limit.label}</span>
+                  <small>
+                    {limit.scope === "ACCOUNT" ? "Account" : "Business"} ·{" "}
+                    {limit.period === "MONTHLY" ? "Monthly" : "Current"} ·{" "}
+                    {limit.unit}
+                  </small>
+                  <input
+                    name={`limit:${limit.key}`}
+                    type="number"
+                    min={0}
+                    max={1_000_000_000}
+                    step={1}
+                    placeholder="Unlimited"
+                    defaultValue={configuration.limits[limit.key] ?? ""}
+                    disabled={disabled}
+                  />
+                  <small>{limit.description}</small>
+                </label>
+              ))}
+            </div>
+          </section>
+        );
+      })}
     </>
   );
 }

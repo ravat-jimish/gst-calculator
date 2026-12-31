@@ -20,13 +20,18 @@ export function LoginForm({
   startWithReset,
   verification,
   signedInPath = "/",
+  invitation = false,
 }: {
   phoneSandbox: boolean;
   startWithEmail: boolean;
   startWithReset: boolean;
   verification?: "success" | "error";
   signedInPath?: string;
+  invitation?: boolean;
 }) {
+  const callbackURL = appPath(
+    invitation ? signedInPath + "?verified=1" : "/sign-in/email/verified",
+  );
   const showToast = useToast();
   const [signup, setSignup] = useState(false);
   const [emailMode, setEmailMode] = useState(startWithEmail);
@@ -81,7 +86,6 @@ export function LoginForm({
           );
         return;
       }
-      const callbackURL = appPath("/sign-in/email/verified");
       const result = signup
         ? await authClient.signUp.email({
             name: String(data.get("name")).trim(),
@@ -106,7 +110,9 @@ export function LoginForm({
       else if (signup) {
         setVerificationRequired(true);
         setNotice(
-          "Check your inbox for a verification link if this is a new account.",
+          invitation
+            ? "Verify your email using the link in your inbox, then sign in to join the business."
+            : "Check your inbox for a verification link if this is a new account.",
         );
       } else {
         flashSessionToast("signedIn");
@@ -142,6 +148,12 @@ export function LoginForm({
         }
       />
       <h1 id="auth-heading">{heading}</h1>
+      {invitation && !forgot && (
+        <p className="muted">
+          Use the email address that received the invitation. You’ll join the
+          business automatically after verification and sign-in.
+        </p>
+      )}
       {verification === "error" && !forgot && verificationRequired && (
         <p role="alert" className="auth-feedback error">
           This verification link is invalid or expired.
@@ -221,7 +233,7 @@ export function LoginForm({
                 try {
                   const { error } = await authClient.sendVerificationEmail({
                     email: emailAddress.trim(),
-                    callbackURL: appPath("/sign-in/email/verified"),
+                    callbackURL,
                   });
                   if (error)
                     setError(
@@ -272,33 +284,35 @@ export function LoginForm({
         />
       )}
       <div className="auth-options">
-        <button
-          type="button"
-          className="secondary"
-          disabled={!!pending || phonePending}
-          onClick={() => {
-            setEmailMode(!emailMode);
-            setForgot(false);
-            setNotice("");
-            setVerificationRequired(false);
-            setError("");
-          }}
-        >
-          {signup
-            ? emailMode
-              ? "Sign up with phone"
-              : "Sign up with email"
-            : emailMode
-              ? "Sign in with phone"
-              : "Sign in with email"}
-        </button>
+        {!invitation && (
+          <button
+            type="button"
+            className="secondary"
+            disabled={!!pending || phonePending}
+            onClick={() => {
+              setEmailMode(!emailMode);
+              setForgot(false);
+              setNotice("");
+              setVerificationRequired(false);
+              setError("");
+            }}
+          >
+            {signup
+              ? emailMode
+                ? "Sign up with phone"
+                : "Sign up with email"
+              : emailMode
+                ? "Sign in with phone"
+                : "Sign in with email"}
+          </button>
+        )}
         <button
           type="button"
           className="text-button"
           disabled={!!pending || phonePending}
           onClick={() => {
             setSignup(!signup);
-            setEmailMode(false);
+            setEmailMode(invitation);
             setForgot(false);
             setNotice("");
             setVerificationRequired(false);

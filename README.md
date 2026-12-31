@@ -17,6 +17,20 @@ databases for Production and Preview so preview builds do not migrate production
 The connection must allow schema changes. The ordinary local `npm run build`
 only generates Prisma Client and builds the application.
 
+### Email sender addresses
+
+Configure `RESEND_API_KEY` and the sender addresses in each environment:
+
+- `RESEND_AUTH_FROM_EMAIL`: authentication emails, such as verification and
+  password resets. For example, `Auth LekhaVahi <auth@lekhavahi.in>`.
+- `RESEND_NO_REPLY_FROM_EMAIL`: non-authentication emails that do not need a
+  reply. For example, `no-reply <no-reply@lekhavahi.in>`.
+
+Current email flows use the auth sender. New non-authentication email flows can
+use the no-reply sender through `queueEmail("noReply", ...)`. The existing
+`RESEND_FROM_EMAIL` setting remains a fallback for either sender while the new
+settings are being configured.
+
 ## Platform administrator setup
 
 The administrator portal is available at `/projects/gstledger/admin/login`.

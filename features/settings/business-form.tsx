@@ -4,7 +4,11 @@ import { startTransition } from "react";
 
 import { LedgerLink as Link } from "@/app/ledger-context";
 import { LoadingLabel } from "@/app/loading-indicator";
-import { businessConstitutions, type BusinessDetails } from "@/lib/business";
+import {
+  businessConstitutions,
+  gstinPattern,
+  type BusinessDetails,
+} from "@/lib/business";
 import type { PeriodKind } from "@/lib/period";
 import { useLedgerAction } from "@/features/workspace/use-ledger-action";
 import { saveBusiness } from "./settings-actions";
@@ -62,7 +66,7 @@ export function BusinessForm({
           required
           minLength={15}
           maxLength={15}
-          pattern="[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]"
+          pattern={gstinPattern}
           title="Enter a 15-character GSTIN, such as 24ABCDE1234F1Z5."
           autoCapitalize="characters"
           spellCheck={false}
@@ -81,10 +85,12 @@ export function BusinessForm({
       </label>
       <label>
         <span>
-          Business address <span className="muted optional">(optional)</span>
+          Business address{" "}
+          {business && <span className="muted optional">(optional)</span>}
         </span>
         <textarea
           name="address"
+          required={!business}
           defaultValue={business?.address ?? ""}
           autoComplete="street-address"
           maxLength={500}

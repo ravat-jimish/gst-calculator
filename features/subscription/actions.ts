@@ -7,7 +7,7 @@ import {
   catalogue,
   planInclude,
   toPlanView,
-  snapshot,
+  assignOwnerPlan,
 } from "@/features/admin/billing/store";
 import { upgradeRestriction } from "./upgrade";
 import { revalidatePath } from "next/cache";
@@ -40,20 +40,22 @@ export async function loadSubscription(businessId: string) {
         snapshot && typeof snapshot === "object" && !Array.isArray(snapshot)
           ? snapshot
           : null;
-      const [{ features, limits }, available, pending] = await Promise.all([
-        catalogue(tx),
-        tx.subscriptionPlan.findMany({
-          where: { active: true, customerVisible: true },
-          include: planInclude,
-          orderBy: [{ pricePaise: "asc" }, { name: "asc" }],
-        }),
-        access.owner
-          ? tx.planUpgradeRequest.findUnique({
-              where: { businessId },
-              select: { planId: true, createdAt: true },
-            })
-          : null,
-      ]);
+      const registrations = access.owner
+        ? await businessAllowance(tx, business.ownerId)
+        : null;
+      const account = registrations?.account;
+      const { features, limits } = await catalogue(tx);
+      const available = await tx.subscriptionPlan.findMany({
+        where: { active: true, customerVisible: true },
+        include: planInclude,
+        orderBy: [{ pricePaise: "asc" }, { name: "asc" }],
+      });
+      const pending = access.owner
+        ? await tx.planUpgradeRequest.findUnique({
+            where: { accountOwnerId: business.ownerId },
+            select: { planId: true, createdAt: true },
+          })
+        : null;
       const permitted =
         access.permissions === null ? null : new Set(access.permissions);
       const featureList = features
@@ -72,9 +74,12 @@ export async function loadSubscription(businessId: string) {
         }))
         .filter((feature) => feature.actions.length);
       const summary = {
-        name: access.plan,
-        planId: assignment?.planId ?? null,
-        assignmentRevision: assignment?.updatedAt.toISOString() ?? "",
+        name: registrations?.plan?.name ?? access.plan,
+        planId: registrations?.plan?.id ?? assignment?.planId ?? null,
+        assignmentRevision: account?.updatedAt.toISOString() ?? "",
+        reviewRequired: access.owner && (!account || account.reviewRequired),
+        businessCount: registrations?.used ?? 0,
+        accountPlan: registrations?.plan ?? null,
         pending: pending
           ? {
               planId: pending.planId,
@@ -89,50 +94,38 @@ export async function loadSubscription(businessId: string) {
           typeof plan?.billingInterval === "string"
             ? plan.billingInterval
             : null,
-        pricePaise:
-          access.owner && typeof plan?.pricePaise === "number"
-            ? plan.pricePaise
-            : null,
+        pricePaise: registrations?.plan?.pricePaise ?? null,
         features: featureList,
         month: usageMonth(),
       };
-      if (!access.owner)
+      if (!registrations)
         return { ...summary, usage: [], currentLimits: access.limits };
 
       const master = {
         userId: business.ownerId,
         OR: [{ teamBusinessId: businessId }, { teamBusinessId: null }],
       };
-      const [
-        registrations,
-        employees,
-        drafts,
-        parties,
-        items,
-        bytes,
-        counters,
-      ] = await Promise.all([
-        businessAllowance(tx, business.ownerId),
-        tx.businessMember.count({
-          where: { businessId, status: { in: ["ACTIVE", "INVITED"] } },
-        }),
-        tx.builtInvoice.count({ where: { businessId, status: "draft" } }),
-        tx.tradingParty.groupBy({
-          by: ["kind"],
-          where: master,
-          _count: { _all: true },
-        }),
-        tx.catalogItem.count({ where: master }),
-        documentBytes(tx, businessId),
-        tx.businessUsageCounter.findMany({
-          where: {
-            businessId,
-            periodKey: summary.month,
-            limitKey: { in: monthlyKeys },
-          },
-          select: { limitKey: true, used: true },
-        }),
-      ]);
+      const employees = await tx.businessMember.count({
+        where: { businessId, status: { in: ["ACTIVE", "INVITED"] } },
+      });
+      const drafts = await tx.builtInvoice.count({
+        where: { businessId, status: "draft" },
+      });
+      const parties = await tx.tradingParty.groupBy({
+        by: ["kind"],
+        where: master,
+        _count: { _all: true },
+      });
+      const items = await tx.catalogItem.count({ where: master });
+      const bytes = await documentBytes(tx, businessId);
+      const counters = await tx.businessUsageCounter.findMany({
+        where: {
+          businessId,
+          periodKey: summary.month,
+          limitKey: { in: monthlyKeys },
+        },
+        select: { limitKey: true, used: true },
+      });
       const used: Record<string, number> = {
         businesses: registrations.used,
         employees: employees + 1,
@@ -190,12 +183,18 @@ export async function changePlan(
         const context = await accessFor(businessId, session.user.id, tx);
         if (!context?.access.owner)
           return "Only the business owner can change the plan.";
-        const { business, access } = context;
-        const assignment = business.entitlement;
-        if ((assignment?.updatedAt.toISOString() ?? "") !== assignmentRevision)
+        const { business } = context;
+        const {
+          account,
+          plan: current,
+          used,
+        } = await businessAllowance(tx, business.ownerId);
+        if (!account || account.reviewRequired)
+          return "Your account needs an administrator review before changing plans.";
+        if (account.updatedAt.toISOString() !== assignmentRevision)
           return "Your current plan changed. Refresh and compare again.";
         const request = await tx.planUpgradeRequest.findUnique({
-          where: { businessId },
+          where: { accountOwnerId: business.ownerId },
         });
         if (cancelRequest !== undefined) {
           if (
@@ -204,7 +203,9 @@ export async function changePlan(
             request.createdAt.toISOString() !== cancelRequest
           )
             return "The request changed. Refresh to see its status.";
-          await tx.planUpgradeRequest.delete({ where: { businessId } });
+          await tx.planUpgradeRequest.delete({
+            where: { accountOwnerId: business.ownerId },
+          });
           return null;
         }
         if (request)
@@ -218,15 +219,18 @@ export async function changePlan(
         const plan = toPlanView(record);
         const restriction = upgradeRestriction(
           plan,
-          assignment?.planId,
-          access.permissions,
-          access.limits,
+          current?.id,
+          current?.permissions ?? null,
+          current?.limits ?? {},
         );
         if (restriction) return restriction;
+        if (plan.limits.businesses != null && plan.limits.businesses < used)
+          return "Choose a plan that covers all your registered businesses.";
         if (plan.billingInterval !== "FREE") {
           await tx.planUpgradeRequest.create({
             data: {
               businessId,
+              accountOwnerId: business.ownerId,
               planId,
               planRevision: revision,
               assignmentRevision,
@@ -234,18 +238,14 @@ export async function changePlan(
           });
           return null;
         }
-        const data = { planId, ...snapshot(plan) };
-        await tx.businessEntitlement.upsert({
-          where: { businessId },
-          create: { businessId, ...data },
-          update: data,
-        });
+        const problem = await assignOwnerPlan(tx, business.ownerId, plan);
+        if (problem) return problem;
         await tx.businessTeamAudit.create({
           data: {
             businessId,
             actorId: session.user.id,
             action: "Plan activated",
-            detail: plan.name,
+            detail: `${plan.name} · ${used} businesses`,
           },
         });
         return null;
@@ -253,8 +253,7 @@ export async function changePlan(
       { isolationLevel: "Serializable" },
     );
     if (!error) {
-      revalidatePath("/admin", "layout");
-      revalidatePath("/settings/subscription");
+      revalidatePath("/", "layout");
     }
     return error;
   } catch {

@@ -4,7 +4,7 @@ import { admin, twoFactor } from "better-auth/plugins";
 import { defaultRoles } from "better-auth/plugins/admin/access";
 import { createAuthMiddleware, APIError } from "better-auth/api";
 import { db } from "../../lib/db";
-import { queueAuthEmail } from "../../lib/auth-email";
+import { queueEmail } from "../../lib/auth-email";
 import { appPath } from "../../lib/app-path";
 
 export const adminAuthBasePath = appPath("/api/admin-auth");
@@ -49,7 +49,7 @@ function createAdminAuth() {
       resetPasswordTokenExpiresIn: 1800,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) =>
-        queueAuthEmail("adminReset", user.email, url),
+        queueEmail("auth", "adminReset", user.email, url),
     },
     rateLimit: {
       enabled: true,

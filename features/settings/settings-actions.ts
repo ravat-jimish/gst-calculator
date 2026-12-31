@@ -1,14 +1,13 @@
 "use server";
 
-import {
-  accessFor,
-  businessAllowance,
-  permits,
-} from "@/features/business-team/access";
+import { registerBusiness } from "./register-business";
+
+import { accessFor, permits } from "@/features/business-team/access";
 import { headers } from "next/headers";
+import { revalidatePath } from "next/cache";
 import { Prisma } from "@/generated/prisma/client";
 import { getCustomerSession } from "@/lib/customer-session";
-import { businessConstitutions, businessDetailsUrl } from "@/lib/business";
+import { validateRegistration, businessDetailsUrl } from "@/lib/business";
 import { db } from "@/lib/db";
 import { cachedBusinessSelect, type LedgerWrite } from "@/lib/ledger-data";
 import type { PeriodKind } from "@/lib/period";
@@ -66,18 +65,6 @@ export async function saveBusiness(
   const ownerName = String(form.get("ownerName") ?? "").trim();
   const address = String(form.get("address") ?? "").trim();
   const constitution = String(form.get("constitution") ?? "");
-  if (
-    !name ||
-    name.length > 100 ||
-    !/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)
-  ) {
-    return "Enter a business name and a 15-character GSTIN in the correct format.";
-  }
-  if (ownerName.length > 100 || address.length > 500)
-    return "Use up to 100 characters for the owner name and 500 for the address.";
-  if (constitution && !businessConstitutions.includes(constitution))
-    return "Choose a valid business type.";
-
   const data = {
     name,
     gstin,
@@ -85,6 +72,8 @@ export async function saveBusiness(
     address: address || null,
     constitution: constitution || null,
   };
+  const invalid = validateRegistration(data, !context.editingId);
+  if (invalid) return invalid;
   let business;
   try {
     business = await db.$transaction(
@@ -98,16 +87,7 @@ export async function saveBusiness(
             select: cachedBusinessSelect,
           });
         }
-        const allowance = await businessAllowance(tx, session.user.id);
-        if (
-          !allowance.canCreate ||
-          (allowance.limit !== null && allowance.used >= allowance.limit)
-        )
-          return null;
-        return tx.business.create({
-          data: { ...data, ownerId: session.user.id },
-          select: cachedBusinessSelect,
-        });
+        return registerBusiness(tx, session.user.id, data);
       },
       { isolationLevel: "Serializable" },
     );
@@ -131,6 +111,7 @@ export async function saveBusiness(
     });
     return "Could not save the business. Try again in a moment.";
   }
+  if (!context.editingId) revalidatePath("/", "layout");
   const destination = context.editingId
     ? businessDetailsUrl(
         business.id,

@@ -60,18 +60,13 @@ export function PlanComparison({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const plan = data.plans.find((item) => item.id === selected);
-  const currentKeys = data.features.flatMap((feature) =>
-    feature.actions
-      .filter((action) => action.enabled)
-      .map((action) => action.key),
-  );
   const restriction =
     plan &&
     upgradeRestriction(
       plan,
-      data.planId ?? undefined,
-      currentKeys,
-      data.currentLimits,
+      data.accountPlan?.id,
+      data.accountPlan?.permissions ?? null,
+      data.accountPlan?.limits ?? {},
     );
   const free = plan?.billingInterval === "FREE";
   const pending = data.pending?.planId === selected;
@@ -98,7 +93,7 @@ export function PlanComparison({
           cancel
             ? "Upgrade request cancelled."
             : free
-              ? "Plan activated for " + business.name + "."
+              ? "Plan activated for all your businesses."
               : "Upgrade request sent for review.",
         );
     } catch {
@@ -162,23 +157,32 @@ export function PlanComparison({
               Cancel request
             </button>
           </div>
+        ) : data.reviewRequired ? (
+          <p>
+            Ask your administrator to review the existing plans before switching
+            to one subscription.
+          </p>
         ) : data.pending ? (
           <p>Cancel your pending request before choosing another plan.</p>
+        ) : plan.limits.businesses != null &&
+          plan.limits.businesses < data.businessCount ? (
+          <p>Choose a plan that covers all your registered businesses.</p>
         ) : restriction ? (
           <p className="muted">{restriction}</p>
         ) : confirming ? (
           <>
             <strong>
-              {business.name} · {plan.name} · {price(plan)}
+              {plan.name} · {price(plan)} · {data.businessCount}{" "}
+              {data.businessCount === 1 ? "business" : "businesses"}
             </strong>
             <p>
               {free
-                ? "This activates the plan immediately. Its limits and permissions will apply to your business and team."
-                : "Your administrator will review the request. Payment will be arranged separately before activation."}
+                ? "This activates the plan for all your businesses immediately. Each business has its own usage limits."
+                : "Your administrator will review this upgrade for all your businesses. Payment will be arranged separately before activation."}
             </p>
             {data.customized && (
               <p>
-                Applying this plan replaces your custom permissions and limits.
+                Your business-specific permissions and limits stay in place.
               </p>
             )}
             <div className="subscription-line">
@@ -213,7 +217,7 @@ export function PlanComparison({
         <h3>Plan limits</h3>
         <p className="muted">
           Business registrations are shared across your account. Other limits
-          apply to this business.
+          apply separately to each business.
         </p>
         <div className="subscription-compare-row subscription-compare-title">
           <strong>Allowance</strong>

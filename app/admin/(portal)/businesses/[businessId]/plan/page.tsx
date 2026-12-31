@@ -22,12 +22,40 @@ export default async function Page({
         id: true,
         name: true,
         gstin: true,
-        upgradeRequest: {
+        owner: {
           select: {
-            planId: true,
-            createdAt: true,
-            plan: {
-              select: { name: true, pricePaise: true, billingInterval: true },
+            name: true,
+            businesses: {
+              orderBy: { name: "asc" },
+              select: {
+                name: true,
+                entitlement: {
+                  select: {
+                    customized: true,
+                    plan: { select: { name: true } },
+                  },
+                },
+                upgradeRequest: {
+                  select: { plan: { select: { name: true } } },
+                },
+              },
+            },
+            billingAccount: {
+              include: {
+                upgradeRequest: {
+                  select: {
+                    planId: true,
+                    createdAt: true,
+                    plan: {
+                      select: {
+                        name: true,
+                        pricePaise: true,
+                        billingInterval: true,
+                      },
+                    },
+                  },
+                },
+              },
             },
           },
         },
@@ -52,6 +80,9 @@ export default async function Page({
   ]);
   if (!business) notFound();
   const record = business.entitlement;
+  const account = business.owner.billingAccount;
+  const request = account?.upgradeRequest;
+  const owned = business.owner.businesses;
   const assignment = record
     ? {
         planId: record.planId,
@@ -91,14 +122,34 @@ export default async function Page({
             </Link>
           )}
       </div>
-      {business.upgradeRequest && (
+      <section className="admin-card admin-config-section">
+        <h2>
+          {business.owner.name} · {owned.length}{" "}
+          {owned.length === 1 ? "business" : "businesses"}
+        </h2>
+        {account?.reviewRequired && (
+          <p role="alert">
+            Review the existing plans and requests below. Applying one plan
+            resolves this account and closes all listed requests.
+          </p>
+        )}
+        {owned.map((row, index) => (
+          <p key={index}>
+            {row.name} · {row.entitlement?.plan.name ?? "Unassigned"}
+            {row.entitlement?.customized && " · Customized"}
+            {account?.reviewRequired &&
+              row.upgradeRequest &&
+              " · Requested " + row.upgradeRequest.plan.name}
+          </p>
+        ))}
+      </section>
+      {request && (
         <section className="admin-card admin-config-section">
           <h2>Pending upgrade request</h2>
           <p>
-            {business.upgradeRequest.plan.name} · ₹
-            {(business.upgradeRequest.plan.pricePaise ?? 0) / 100} ·{" "}
-            {business.upgradeRequest.plan.billingInterval} ·{" "}
-            {business.upgradeRequest.createdAt.toLocaleDateString("en-IN", {
+            {request.plan.name} · ₹{(request.plan.pricePaise ?? 0) / 100} ·{" "}
+            {request.plan.billingInterval} ·{" "}
+            {request.createdAt.toLocaleDateString("en-IN", {
               timeZone: "Asia/Kolkata",
             })}
           </p>
@@ -109,13 +160,15 @@ export default async function Page({
         </section>
       )}
       <BusinessPlanEditor
-        key={record?.updatedAt.toISOString() ?? "unassigned"}
+        key={account?.updatedAt.toISOString() ?? "unassigned"}
+        accountRevision={account?.updatedAt.toISOString() ?? ""}
+        reviewRequired={!!account?.reviewRequired}
         businessId={business.id}
         request={
-          business.upgradeRequest
+          request
             ? {
-                planId: business.upgradeRequest.planId,
-                revision: business.upgradeRequest.createdAt.toISOString(),
+                planId: request.planId,
+                revision: request.createdAt.toISOString(),
               }
             : null
         }
