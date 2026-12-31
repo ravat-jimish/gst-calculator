@@ -158,7 +158,7 @@ export async function loadSubscription(businessId: string) {
         })),
       };
     },
-    { isolationLevel: "RepeatableRead" },
+    { isolationLevel: "RepeatableRead", timeout: 8_000 },
   );
 }
 
