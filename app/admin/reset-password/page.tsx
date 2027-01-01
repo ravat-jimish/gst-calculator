@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AdminLink as Link } from "@/features/admin/admin-link";
 import { AdminAuthFrame } from "@/features/admin/auth-frame";
 import { AdminPasswordForm } from "@/features/admin/password-forms";
 

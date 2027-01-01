@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AdminLink as Link } from "@/features/admin/admin-link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,

@@ -1,9 +1,10 @@
 "use client";
 
-import Link from "next/link";
+import { AdminLink as Link } from "@/features/admin/admin-link";
 import { useState, type FormEvent } from "react";
 import { appPath } from "@/lib/app-path";
 import { adminAuthClient } from "./auth-client";
+import { AdminButton } from "./admin-button";
 
 export function AdminPasswordForm({ token }: { token?: string }) {
   const [busy, setBusy] = useState(false);
@@ -11,6 +12,7 @@ export function AdminPasswordForm({ token }: { token?: string }) {
   const [success, setSuccess] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     setMessage("");
     setBusy(true);
     const form = new FormData(event.currentTarget);
@@ -84,13 +86,12 @@ export function AdminPasswordForm({ token }: { token?: string }) {
               />
             </label>
           )}
-          <button disabled={busy}>
-            {busy
-              ? "Please wait…"
-              : token
-                ? "Save password"
-                : "Send reset link"}
-          </button>
+          <AdminButton
+            pending={busy}
+            label={token ? "Saving password…" : "Sending reset link…"}
+          >
+            {token ? "Save password" : "Send reset link"}
+          </AdminButton>
         </form>
       )}
       {message && (

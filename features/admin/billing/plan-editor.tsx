@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { AdminButton } from "@/features/admin/admin-button";
+
+import { useActionState, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   assignBusinessPlan,
@@ -41,6 +43,7 @@ export function PlanEditor({
 }) {
   const draft = plan ?? initialPlan;
   const router = useRouter();
+  const [opening, startTransition] = useTransition();
   const [interval, setInterval] = useState(draft?.billingInterval ?? "FREE");
   const [price, setPrice] = useState(
     draft?.pricePaise == null ? "" : String(draft.pricePaise / 100),
@@ -51,10 +54,12 @@ export function PlanEditor({
   );
   useEffect(() => {
     if (!plan && state.success && "id" in state && typeof state.id === "string")
-      router.replace(
-        assignBusiness
-          ? `/admin/businesses/${encodeURIComponent(assignBusiness.id)}/plan`
-          : `/admin/plans/${state.id}`,
+      startTransition(() =>
+        router.replace(
+          assignBusiness
+            ? `/admin/businesses/${encodeURIComponent(assignBusiness.id)}/plan`
+            : `/admin/plans/${state.id}`,
+        ),
       );
   }, [plan, state, router, assignBusiness]);
   return (
@@ -169,15 +174,16 @@ export function PlanEditor({
       />
       {!readOnly && (
         <div className="admin-role-actions">
-          <button disabled={pending}>
-            {pending
-              ? "Saving…"
-              : plan
-                ? "Save plan"
-                : assignBusiness
-                  ? "Create and assign plan"
-                  : "Create plan"}
-          </button>
+          <AdminButton
+            pending={pending || opening}
+            label={opening ? "Opening plan…" : "Saving…"}
+          >
+            {plan
+              ? "Save plan"
+              : assignBusiness
+                ? "Create and assign plan"
+                : "Create plan"}
+          </AdminButton>
           {state.message && (
             <p
               role="status"
@@ -234,8 +240,11 @@ export function BusinessPlanEditor({
     resetBusinessPlan.bind(null, businessId),
     initial,
   );
+  const [refreshing, startTransition] = useTransition();
+  const busy = assigning || customizing || resetting || refreshing;
   useEffect(() => {
-    if (state.success || custom.success || resetState.success) router.refresh();
+    if (state.success || custom.success || resetState.success)
+      startTransition(() => router.refresh());
   }, [state, custom, resetState, router]);
   return (
     <>
@@ -289,9 +298,13 @@ export function BusinessPlanEditor({
                     ))}
                 </select>
               </label>
-              <button disabled={assigning}>
-                {assigning ? "Assigning…" : "Apply to all businesses"}
-              </button>
+              <AdminButton
+                disabled={busy}
+                pending={assigning}
+                label="Assigning…"
+              >
+                Apply to all businesses
+              </AdminButton>
             </div>
             <label className="admin-plan-active">
               <span>
@@ -333,9 +346,13 @@ export function BusinessPlanEditor({
                 <input name="confirmReset" type="checkbox" required />
               </label>
               <div className="admin-role-actions">
-                <button disabled={resetting}>
-                  {resetting ? "Resetting…" : "Reset to assigned plan"}
-                </button>
+                <AdminButton
+                  disabled={busy}
+                  pending={resetting}
+                  label="Resetting…"
+                >
+                  Reset to assigned plan
+                </AdminButton>
                 {resetState.message && (
                   <p
                     role="status"
@@ -379,9 +396,9 @@ export function BusinessPlanEditor({
             />
             {!readOnly && (
               <div className="admin-role-actions">
-                <button disabled={customizing}>
-                  {customizing ? "Saving…" : "Save business configuration"}
-                </button>
+                <AdminButton disabled={busy} pending={customizing}>
+                  Save business configuration
+                </AdminButton>
                 {custom.message && (
                   <p
                     role="status"

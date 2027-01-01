@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AdminLink as Link } from "@/features/admin/admin-link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/features/admin/access";
 import { db } from "@/lib/db";

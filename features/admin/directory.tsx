@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AdminLink as Link } from "@/features/admin/admin-link";
 
 export const pageSize = 50;
 export type DirectoryParams = { q?: string; page?: string; status?: string };
@@ -14,40 +14,7 @@ export function directoryFilters(params: DirectoryParams) {
   };
 }
 
-export function DirectorySearch({
-  query,
-  placeholder,
-  status = "all",
-  path,
-}: {
-  query: string;
-  placeholder: string;
-  status?: string;
-  path?: string;
-}) {
-  return (
-    <form className="admin-search" method="get">
-      <input
-        name="q"
-        type="search"
-        defaultValue={query}
-        placeholder={placeholder}
-        aria-label={placeholder}
-      />
-      <select name="status" aria-label="Account status" defaultValue={status}>
-        <option value="all">All statuses</option>
-        <option value="active">Active</option>
-        <option value="suspended">Suspended</option>
-      </select>
-      <button type="submit">Search</button>
-      {path && (query || status !== "all") && (
-        <Link className="admin-button-link" href={path}>
-          Reset
-        </Link>
-      )}
-    </form>
-  );
-}
+export { DirectorySearch } from "./directory-search";
 
 export function DirectoryPagination({
   page,

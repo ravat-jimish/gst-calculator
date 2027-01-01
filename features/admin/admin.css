@@ -143,6 +143,42 @@
 .admin-main h1 {
   font-size: 1.8rem;
 }
+.admin-loading {
+  padding: clamp(1rem, 3vw, 2rem);
+  color: var(--heading);
+}
+.admin-loading .loading-label {
+  font-weight: 700;
+  color: var(--primary);
+}
+.admin-loading-rows {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+.admin-loading-rows span {
+  height: 2.5rem;
+  border-radius: 0.5rem;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+.admin-loading-rows span:first-child {
+  width: 42%;
+  height: 1.25rem;
+  background: var(--selected-surface);
+}
+.admin-link-progress {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-inline-start: 0.45rem;
+}
+.admin-nav .admin-link-progress {
+  margin-inline-start: auto;
+}
+.admin-nav nav a:has(.admin-link-progress) {
+  color: var(--sidebar-accent);
+  background: var(--sidebar-panel);
+}
 .admin-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));

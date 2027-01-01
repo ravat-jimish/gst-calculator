@@ -1,5 +1,7 @@
 "use client";
 
+import { AdminButton } from "@/features/admin/admin-button";
+
 import { useActionState } from "react";
 import { manageAccount, type ManagementResult } from "./actions";
 import type { RoleOption } from "./permissions";
@@ -40,9 +42,13 @@ export function ManagementForm({
               ))}
             </select>
           </label>
-          <button className="secondary" disabled={pending}>
+          <AdminButton
+            className="secondary"
+            disabled={pending}
+            label="Updating role…"
+          >
             Update role
-          </button>
+          </AdminButton>
         </form>
       )}
       <form
@@ -73,12 +79,12 @@ export function ManagementForm({
             required={!suspended}
           />
         </label>
-        <button
+        <AdminButton
           className={suspended ? "secondary" : "admin-danger-button"}
           disabled={pending}
         >
-          {pending ? "Saving…" : suspended ? "Reactivate" : "Suspend access"}
-        </button>
+          {suspended ? "Reactivate" : "Suspend access"}
+        </AdminButton>
       </form>
       {state.message && (
         <p

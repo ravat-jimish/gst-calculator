@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AdminLink as Link } from "@/features/admin/admin-link";
 import { Copy, Plus } from "lucide-react";
 import { requireAdmin } from "@/features/admin/access";
 import { hasAdminPermission } from "@/features/admin/permissions";

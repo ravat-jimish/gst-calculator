@@ -1,5 +1,7 @@
 "use client";
 
+import { AdminButton } from "@/features/admin/admin-button";
+
 import { useActionState } from "react";
 import { LockKeyhole } from "lucide-react";
 import { saveRole, saveFeature } from "./role-actions";
@@ -106,9 +108,9 @@ export function RoleEditor({
       </div>
       {!protectedRole && (
         <div className="admin-role-actions">
-          <button disabled={pending}>
-            {pending ? "Saving…" : role ? "Save permissions" : "Create role"}
-          </button>
+          <AdminButton pending={pending} label="Saving…">
+            {role ? "Save permissions" : "Create role"}
+          </AdminButton>
           {state.message && (
             <p
               role="status"
@@ -158,7 +160,9 @@ export function FeatureEditor({ feature }: { feature: Feature }) {
           />
         </label>
       </div>
-      <button disabled={pending}>{pending ? "Saving…" : "Save feature"}</button>
+      <AdminButton pending={pending} label="Saving…">
+        {"Save feature"}
+      </AdminButton>
       {state.message && (
         <p
           role="status"
