@@ -37,6 +37,9 @@ import { EmailSecurity, PasswordLink } from "./email-security";
 import { PasswordForm } from "./password-form";
 import { InvoiceConfiguration } from "@/features/invoices/configuration/invoice-configuration";
 import { invoiceDefaults } from "@/features/invoices/domain/invoice";
+import { AnalyticsConsentPanel } from "./analytics-consent-panel";
+import { BusinessRepresentatives } from "./business-representatives";
+import { PrivacyPanel } from "./privacy-panel";
 
 const settingsIcons = {
   profile: CircleUserRound,
@@ -413,6 +416,20 @@ export function SettingsWorkspace({
             </section>
           ))}
       </div>
+      {profile && (
+        <>
+          <AnalyticsConsentPanel />
+          <PrivacyPanel
+            hasPassword={credential}
+            phoneVerified={!!user.phoneNumberVerified}
+          />
+        </>
+      )}
+      {settingsSection === "team" &&
+        business &&
+        ledger.access[business.id]?.owner && (
+          <BusinessRepresentatives key={business.id} businessId={business.id} />
+        )}
       <InstallSettings />
     </section>
   );

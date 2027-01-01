@@ -3,10 +3,21 @@ export type BusinessAccess = {
   permissions: string[] | null;
   limits: Record<string, number | null>;
   plan: string | null;
+  agreementPending: boolean;
+  billingPastDue?: boolean;
 };
+export function isAllowedDuringPendingAgreement(key: string) {
+  return (
+    key.endsWith(".view") ||
+    /\.(export|export_csv|download|share|print)$/.test(key) ||
+    (key.startsWith("reports.") && key.endsWith(".email"))
+  );
+}
 export function permits(access: BusinessAccess | undefined, key: string) {
+  const restricted = !!access?.agreementPending || !!access?.billingPastDue;
   return (
     !!access &&
+    (!restricted || isAllowedDuringPendingAgreement(key)) &&
     (access.permissions === null ||
       access.permissions.includes(key) ||
       (access.owner &&

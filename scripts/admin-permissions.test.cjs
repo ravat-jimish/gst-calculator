@@ -29,3 +29,17 @@ test('management grants require the corresponding read capability', () => {
   assert.equal(invalidGrantCombination(['businesses:read','businesses:manage']), null);
   assert.deepEqual(effectivePermissions('custom', ['users:manage', 'businesses:manage']), []);
 });
+
+test('private legal review and editing require read access and remain independent', () => {
+  for (const grant of ['legal:edit', 'legal:review']) {
+    assert.deepEqual(effectivePermissions('custom', [grant]), []);
+    assert.match(invalidGrantCombination([grant]), /view them/);
+    assert.deepEqual(effectivePermissions('custom', ['legal:read', grant]), ['legal:read', grant]);
+  }
+  assert.deepEqual(effectivePermissions('custom', ['users:read']), ['users:read']);
+});
+
+test('only the Super Admin can publish a legal policy', () => {
+  assert.equal(hasAdminPermission(access('admin', []), 'legal:publish'), true);
+  assert.equal(hasAdminPermission(access('custom', ['legal:read','legal:review','legal:publish']), 'legal:publish'), false);
+});

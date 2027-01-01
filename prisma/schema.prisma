@@ -8,60 +8,73 @@ datasource db {
 }
 
 model User {
-  businessMemberships BusinessMember[]
-  id            String    @id
-  name          String
-  email         String    @unique
-  emailVerified Boolean   @default(false)
-  contactPhone  String?
-  phoneNumber   String?   @unique
-  phoneNumberVerified Boolean?
-  jobTitle      String?
-  onboardingStep String @default("welcome")
-  onboardingDraft Json?
-  onboardingRevision Int @default(0)
-  image         String?
-  suspendedAt   DateTime?
-  suspensionReason String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  sessions      Session[]
-  accounts      Account[]
-  businesses    Business[]
-  billingAccount BillingAccount?
-  tradingParties TradingParty[]
-  items          CatalogItem[]
-  legalAcceptances LegalAcceptance[]
+  businessMemberships        BusinessMember[]
+  id                         String                   @id
+  name                       String
+  email                      String                   @unique
+  emailVerified              Boolean                  @default(false)
+  contactPhone               String?
+  phoneNumber                String?                  @unique
+  phoneNumberVerified        Boolean?
+  jobTitle                   String?
+  onboardingStep             String                   @default("welcome")
+  onboardingDraft            Json?
+  onboardingRevision         Int                      @default(0)
+  image                      String?
+  suspendedAt                DateTime?
+  suspensionReason           String?
+  createdAt                  DateTime                 @default(now())
+  updatedAt                  DateTime                 @updatedAt
+  sessions                   Session[]
+  accounts                   Account[]
+  businesses                 Business[]
+  billingAccount             BillingAccount?
+  tradingParties             TradingParty[]
+  items                      CatalogItem[]
+  legalAcceptances           LegalAcceptance[]
+  policyAcknowledgements     PolicyAcknowledgement[]
+  analyticsConsent           AnalyticsConsent?
+  businessRepresentatives    BusinessRepresentative[]
+  privacyRequests            PrivacyRequest[]
+  closureRequestedAt         DateTime?
+  deletionScheduledAt        DateTime?
+  closureSkipExport          Boolean                  @default(false)
+  deletionCleanupAttemptedAt DateTime?
+  deletionCleanupAttempts    Int                      @default(0)
+  billingPayments            BillingPayment[]
+  securityIncidentNotices    SecurityIncidentNotice[]
+
+  @@index([deletionScheduledAt])
 }
 
 model CatalogItem {
-  teamBusinessId String?
-  teamBusiness Business? @relation(fields: [teamBusinessId], references: [id], onDelete: SetNull)
-  @@index([teamBusinessId])
-  id              String   @id @default(cuid())
-  userId          String
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name            String
-  description     String   @default("")
-  hsnSac          String   @default("")
-  unit            String
-  basePricePaise  BigInt
-  gstRateBps      Int
-  sku             String?
-  barcode         String?
-  barcodeFormat   String?
-  trackInventory  Boolean @default(true)
+  teamBusinessId     String?
+  teamBusiness       Business?       @relation(fields: [teamBusinessId], references: [id], onDelete: SetNull)
+  id                 String          @id @default(cuid())
+  userId             String
+  user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name               String
+  description        String          @default("")
+  hsnSac             String          @default("")
+  unit               String
+  basePricePaise     BigInt
+  gstRateBps         Int
+  sku                String?
+  barcode            String?
+  barcodeFormat      String?
+  trackInventory     Boolean         @default(true)
   purchasePricePaise BigInt?
-  sellingPricePaise BigInt?
-  targetMarginBps Int?
-  stockMovements  StockMovement[]
-  stockLevels     StockLevel[]
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  sellingPricePaise  BigInt?
+  targetMarginBps    Int?
+  stockMovements     StockMovement[]
+  stockLevels        StockLevel[]
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
 
-  @@index([userId, name])
   @@unique([userId, sku])
   @@unique([userId, barcode])
+  @@index([teamBusinessId])
+  @@index([userId, name])
 }
 
 enum TradingPartyKind {
@@ -71,20 +84,79 @@ enum TradingPartyKind {
 
 model TradingParty {
   teamBusinessId String?
-  teamBusiness Business? @relation(fields: [teamBusinessId], references: [id], onDelete: SetNull)
-  @@index([teamBusinessId])
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name      String
-  gstin     String   @default("")
-  address   String   @default("")
-  kind      TradingPartyKind @default(CUSTOMER)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  teamBusiness   Business?        @relation(fields: [teamBusinessId], references: [id], onDelete: SetNull)
+  id             String           @id @default(cuid())
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String
+  gstin          String           @default("")
+  address        String           @default("")
+  kind           TradingPartyKind @default(CUSTOMER)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
+  @@index([teamBusinessId])
   @@index([userId, kind, name])
   @@map("Customer")
+}
+
+model LegalProfile {
+  id             String   @id
+  operator       String
+  address        String
+  grievancePhone String
+  officer        String   @default("")
+  email          String   @default("")
+  market         String
+  plans          String
+  revision       Int      @default(1)
+  updatedAt      DateTime @updatedAt
+}
+
+model LegalDocument {
+  key        String         @id
+  title      String
+  sourcePdf  Bytes
+  sourceHash String
+  status     String         @default("DRAFT")
+  revision   Int            @default(1)
+  updatedAt  DateTime       @updatedAt
+  drafts     LegalDraft[]
+  releases   LegalRelease[]
+}
+
+model LegalRelease {
+  documentKey        String
+  document           LegalDocument @relation(fields: [documentKey], references: [key], onDelete: Restrict, onUpdate: Restrict)
+  revision           Int
+  title              String
+  content            String
+  contentHash        String
+  changeSummary      String
+  audience           String
+  requiresAcceptance Boolean
+  effectiveDate      DateTime      @db.Date
+  publishedAt        DateTime      @default(now()) @db.Timestamptz(3)
+  approvedBy         String
+  publishedBy        String
+
+  @@id([documentKey, revision])
+  @@unique([documentKey, effectiveDate])
+}
+
+model LegalDraft {
+  documentKey        String
+  document           LegalDocument @relation(fields: [documentKey], references: [key], onDelete: Restrict)
+  revision           Int
+  content            String
+  contentHash        String
+  changeSummary      String        @default("")
+  audience           String        @default("ALL")
+  effectiveDate      DateTime?     @db.Date
+  requiresAcceptance Boolean       @default(false)
+  createdAt          DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@id([documentKey, revision])
 }
 
 model LegalAcceptance {
@@ -95,6 +167,25 @@ model LegalAcceptance {
   method     String
 
   @@id([userId, revision])
+}
+
+model PolicyAcknowledgement {
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  policyKey      String
+  version        String
+  acknowledgedAt DateTime @default(now())
+  method         String
+
+  @@id([userId, policyKey, version])
+}
+
+model AnalyticsConsent {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enabled   Boolean
+  decidedAt DateTime @default(now())
+  expiresAt DateTime
 }
 
 model Session {
@@ -147,112 +238,185 @@ enum EntryType {
 }
 
 model Business {
-  teamItems CatalogItem[]
-  teamParties TradingParty[]
-  roles BusinessRole[]
-  members BusinessMember[]
-  teamAudit BusinessTeamAudit[]
-  id      String  @id @default(cuid())
-  ownerId String
-  owner   User    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  name    String
-  gstin   String
-  ownerName String?
-  address String?
-  constitution String?
-  suspendedAt DateTime?
-  suspensionReason String?
+  teamItems          CatalogItem[]
+  teamParties        TradingParty[]
+  roles              BusinessRole[]
+  members            BusinessMember[]
+  teamAudit          BusinessTeamAudit[]
+  id                 String                   @id @default(cuid())
+  ownerId            String
+  owner              User                     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name               String
+  gstin              String
+  ownerName          String?
+  address            String?
+  constitution       String?
+  suspendedAt        DateTime?
+  suspensionReason   String?
   invoicePreferences Json?
-  entries Entry[]
-  openingCredits OpeningCredit[]
-  builtInvoices BuiltInvoice[]
-  paymentReceipts PaymentReceipt[]
-  stockMovements StockMovement[]
-  stockLevels StockLevel[]
-  gstr2bImports Gstr2bImport[]
-  entitlement BusinessEntitlement?
-  upgradeRequest PlanUpgradeRequest?
-  usageCounters BusinessUsageCounter[]
+  entries            Entry[]
+  openingCredits     OpeningCredit[]
+  builtInvoices      BuiltInvoice[]
+  paymentReceipts    PaymentReceipt[]
+  stockMovements     StockMovement[]
+  stockLevels        StockLevel[]
+  gstr2bImports      Gstr2bImport[]
+  entitlement        BusinessEntitlement?
+  upgradeRequest     PlanUpgradeRequest?
+  usageCounters      BusinessUsageCounter[]
+  representatives    BusinessRepresentative[]
 
   @@unique([ownerId, gstin])
 }
 
+model PrivacyRequest {
+  id                  String    @id @default(cuid())
+  userId              String?
+  user                User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  kind                String
+  status              String
+  createdAt           DateTime  @default(now())
+  verifiedAt          DateTime?
+  verificationMethod  String
+  exportUntil         DateTime?
+  skippedExportWindow Boolean   @default(false)
+  completedAt         DateTime?
+  cancelledAt         DateTime?
+
+  @@index([userId, createdAt])
+}
+
+model RetainedLegalAcceptance {
+  id                 String    @id @default(cuid())
+  sourceDigest       String    @unique
+  kind               String
+  policyKey          String
+  version            String
+  acceptedByEmail    String
+  emailVerified      Boolean?
+  acceptedByRole     String?
+  acceptedAt         DateTime
+  method             String?
+  retainedAt         DateTime  @default(now())
+  retentionExpiresAt DateTime?
+
+  @@index([retentionExpiresAt])
+}
+
+model RetainedBillingRecord {
+  id                  String    @id @default(cuid())
+  sourceDigest        String    @unique
+  kind                String
+  ownerEmail          String
+  businessName        String?
+  gstin               String?
+  payload             String
+  cloudinaryPublicIds String[]  @default([])
+  retainedAt          DateTime  @default(now())
+  retentionExpiresAt  DateTime?
+
+  @@index([retentionExpiresAt])
+}
+
+model BusinessRepresentative {
+  businessId     String
+  business       Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  designatedById String
+  designatedAt   DateTime @default(now())
+
+  @@id([businessId, userId])
+}
+
+model BusinessLegalAcceptance {
+  businessId      String
+  version         String
+  acceptedAt      DateTime @default(now())
+  acceptedById    String
+  acceptedByEmail String
+  acceptedByRole  String
+
+  @@id([businessId, version])
+  @@index([acceptedById, acceptedAt])
+}
+
 model Gstr2bImport {
-  businessId  String
-  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  gstin       String
-  period      String
-  digest      String
-  fileName    String
-  statement   Json
-  importedAt  DateTime @default(now())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  gstin      String
+  period     String
+  digest     String
+  fileName   String
+  statement  Json
+  importedAt DateTime @default(now())
 
   @@id([businessId, gstin, period])
 }
 
 model StockLevel {
-  businessId String
-  itemId String
+  businessId     String
+  itemId         String
   reorderAtMilli BigInt
-  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  item CatalogItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  business       Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  item           CatalogItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
 
   @@id([businessId, itemId])
 }
 
 model StockMovement {
-  id         String @id @default(cuid())
-  sequence   BigInt @unique @default(autoincrement())
-  businessId String
-  itemId     String
-  invoiceId  String?
-  lineId     Int?
-  date       String
-  kind       String
+  id            String      @id @default(cuid())
+  sequence      BigInt      @unique @default(autoincrement())
+  businessId    String
+  itemId        String
+  invoiceId     String?
+  lineId        Int?
+  date          String
+  kind          String
   quantityMilli BigInt
-  valuePaise BigInt?
-  reason     String
-  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  item       CatalogItem @relation(fields: [itemId], references: [id], onDelete: NoAction)
+  valuePaise    BigInt?
+  reason        String
+  business      Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  item          CatalogItem @relation(fields: [itemId], references: [id], onDelete: NoAction)
 
   @@index([businessId, itemId, sequence])
   @@index([businessId, invoiceId])
 }
 
 model BuiltInvoice {
-  id          String @id
-  entryId     String? @unique
-  entry       Entry? @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  id          String              @id
+  entryId     String?             @unique
+  entry       Entry?              @relation(fields: [entryId], references: [id], onDelete: Cascade)
   businessId  String
-  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business    Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
   document    Json
   template    String
   status      String
   finalNumber String?
   totalMinor  BigInt
-  updatedAt   DateTime @updatedAt
+  updatedAt   DateTime            @updatedAt
   allocations PaymentAllocation[]
 
   @@unique([businessId, finalNumber])
 }
 
 model PaymentReceipt {
-  id          String @id
+  id          String              @id
   businessId  String
-  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business    Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
   receivedOn  String
   reference   String
-  createdAt   DateTime @default(now())
+  createdAt   DateTime            @default(now())
   allocations PaymentAllocation[]
 
   @@index([businessId, receivedOn])
 }
 
 model PaymentAllocation {
-  receiptId String
-  receipt PaymentReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
-  invoiceId String
-  invoice BuiltInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  receiptId   String
+  receipt     PaymentReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  invoiceId   String
+  invoice     BuiltInvoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   amountMinor BigInt
 
   @@id([receiptId, invoiceId])
@@ -260,22 +424,22 @@ model PaymentAllocation {
 }
 
 model Entry {
-  id           String    @id @default(cuid())
-  businessId   String
-  business     Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  type         EntryType
-  invoice      String
-  referenceName String?
-  date         DateTime  @db.Date
-  taxablePaise BigInt
-  inclusivePaise BigInt?
-  rateBps      Int
-  interstate   Boolean
-  claimCredit  Boolean
-  invoiceDocument Json?
+  id                String        @id @default(cuid())
+  businessId        String
+  business          Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  type              EntryType
+  invoice           String
+  referenceName     String?
+  date              DateTime      @db.Date
+  taxablePaise      BigInt
+  inclusivePaise    BigInt?
+  rateBps           Int
+  interstate        Boolean
+  claimCredit       Boolean
+  invoiceDocument   Json?
   invoiceExtraction Json?
-  builtInvoice BuiltInvoice?
-  createdAt    DateTime  @default(now())
+  builtInvoice      BuiltInvoice?
+  createdAt         DateTime      @default(now())
 
   @@index([businessId, date])
 }
@@ -292,18 +456,18 @@ model OpeningCredit {
 }
 
 model AdminUser {
-  id               String    @id
+  id               String           @id
   name             String
-  email            String    @unique
-  emailVerified    Boolean   @default(false)
+  email            String           @unique
+  emailVerified    Boolean          @default(false)
   image            String?
-  role             String    @default("user")
-  banned           Boolean   @default(false)
+  role             String           @default("user")
+  banned           Boolean          @default(false)
   banReason        String?
   banExpires       DateTime?
-  twoFactorEnabled Boolean   @default(false)
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  twoFactorEnabled Boolean          @default(false)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
   sessions         AdminSession[]
   accounts         AdminAccount[]
   twoFactors       AdminTwoFactor[]
@@ -371,14 +535,14 @@ model AdminTwoFactor {
 }
 
 model AdminAuditLog {
-  id        String    @id @default(cuid())
-  actorId   String
-  actor     AdminUser @relation(fields: [actorId], references: [id], onDelete: Restrict)
-  action    String
-  targetId  String?
+  id         String    @id @default(cuid())
+  actorId    String
+  actor      AdminUser @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action     String
+  targetId   String?
   targetType String?
-  detail    String?
-  createdAt DateTime  @default(now())
+  detail     String?
+  createdAt  DateTime  @default(now())
 
   @@index([createdAt])
   @@index([actorId])
@@ -427,14 +591,14 @@ model BusinessFeature {
 }
 
 model BusinessPermission {
-  key         String               @id
+  key         String           @id
   featureKey  String
-  feature     BusinessFeature      @relation(fields: [featureKey], references: [key], onDelete: Restrict)
+  feature     BusinessFeature  @relation(fields: [featureKey], references: [key], onDelete: Restrict)
   label       String
-  description String               @default("")
-  planned     Boolean              @default(false)
+  description String           @default("")
+  planned     Boolean          @default(false)
   grants      PlanPermission[]
-  updatedAt   DateTime             @updatedAt
+  updatedAt   DateTime         @updatedAt
 
   @@index([featureKey])
 }
@@ -461,6 +625,7 @@ model SubscriptionPlan {
   customerVisible Boolean               @default(true)
   requests        PlanUpgradeRequest[]
   billingAccounts BillingAccount[]
+  payments        BillingPayment[]
   revision        Int                   @default(1)
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
@@ -470,27 +635,89 @@ model SubscriptionPlan {
 }
 
 model BillingAccount {
-  ownerId String @id
-  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  planId String?
-  plan SubscriptionPlan? @relation(fields: [planId], references: [id], onDelete: Restrict)
-  reviewRequired Boolean @default(false)
-  updatedAt DateTime @updatedAt
+  ownerId        String              @id
+  owner          User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  planId         String?
+  plan           SubscriptionPlan?   @relation(fields: [planId], references: [id], onDelete: Restrict)
+  reviewRequired Boolean             @default(false)
+  renewalAt      DateTime?           @db.Date
+  updatedAt      DateTime            @updatedAt
   upgradeRequest PlanUpgradeRequest?
 
   @@index([planId])
 }
 
+model BillingPayment {
+  id              String           @id @default(cuid())
+  ownerId         String
+  owner           User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  planId          String
+  plan            SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  planName        String
+  billingInterval String
+  amountPaise     Int
+  upiReference    String           @unique
+  paidAt          DateTime         @default(now())
+  paidThrough     DateTime?        @db.Date
+  recordedById    String
+  refunds         BillingRefund[]
+
+  @@index([ownerId, paidAt])
+}
+
+model BillingRefund {
+  id              String         @id @default(cuid())
+  paymentId       String
+  payment         BillingPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  amountPaise     Int
+  refundReference String         @unique
+  note            String         @default("")
+  recordedById    String
+  createdAt       DateTime       @default(now())
+
+  @@index([paymentId, createdAt])
+}
+
+model SecurityIncident {
+  id          String                   @id @default(cuid())
+  title       String
+  details     String
+  reportedAt  DateTime                 @db.Timestamptz(3)
+  createdAt   DateTime                 @default(now()) @db.Timestamptz(3)
+  createdById String
+  notices     SecurityIncidentNotice[]
+}
+
+model SecurityIncidentNotice {
+  id                 String           @id @default(cuid())
+  incidentId         String
+  incident           SecurityIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  userId             String?
+  user               User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  recipientEmail     String
+  businessNames      String[]         @default([])
+  createdAt          DateTime         @default(now())
+  readAt             DateTime?
+  emailAttemptCount  Int              @default(0)
+  emailNextAttemptAt DateTime         @default(now())
+  emailClaimedAt     DateTime?
+  emailSentAt        DateTime?
+
+  @@unique([incidentId, userId])
+  @@index([userId, readAt, createdAt])
+  @@index([emailSentAt, emailNextAttemptAt])
+}
+
 model PlanUpgradeRequest {
-  accountOwnerId String? @unique
-  billingAccount BillingAccount? @relation(fields: [accountOwnerId], references: [ownerId], onDelete: Cascade)
-  businessId String @id
-  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  planId String
-  plan SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
-  planRevision Int
+  accountOwnerId     String?          @unique
+  billingAccount     BillingAccount?  @relation(fields: [accountOwnerId], references: [ownerId], onDelete: Cascade)
+  businessId         String           @id
+  business           Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  planId             String
+  plan               SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+  planRevision       Int
   assignmentRevision String
-  createdAt DateTime @default(now())
+  createdAt          DateTime         @default(now())
 
   @@index([planId])
 }
@@ -548,46 +775,48 @@ model BusinessUsageCounter {
 }
 
 model BusinessRole {
-  id String @id @default(cuid())
-  businessId String
-  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  name String
+  id             String           @id @default(cuid())
+  businessId     String
+  business       Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name           String
   permissionKeys String[]
-  members BusinessMember[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  members        BusinessMember[]
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
   @@unique([businessId, name])
   @@unique([businessId, id])
 }
 
 model BusinessMember {
-  id String @id @default(cuid())
+  id         String       @id @default(cuid())
   businessId String
-  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  roleId String
-  role BusinessRole @relation(fields: [businessId, roleId], references: [businessId, id], onDelete: Restrict)
-  email String
-  userId String?
-  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
-  status String @default("INVITED")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  business   Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  roleId     String
+  role       BusinessRole @relation(fields: [businessId, roleId], references: [businessId, id], onDelete: Restrict)
+  email      String
+  userId     String?
+  user       User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  status     String       @default("INVITED")
+  expiresAt  DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
 
   @@unique([businessId, email])
   @@unique([businessId, userId])
   @@index([email, status])
   @@index([userId, status])
+  @@index([status, expiresAt])
 }
 
 model BusinessTeamAudit {
-  id String @id @default(cuid())
+  id         String   @id @default(cuid())
   businessId String
-  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  actorId String
-  action String
-  detail String
-  createdAt DateTime @default(now())
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  actorId    String
+  action     String
+  detail     String
+  createdAt  DateTime @default(now())
 
   @@index([businessId, createdAt])
 }

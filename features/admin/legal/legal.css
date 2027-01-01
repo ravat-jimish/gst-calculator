@@ -1,0 +1,123 @@
+.admin-legal,
+.admin-legal .legal-preview {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.admin-legal .legal-list {
+  padding-block: 0;
+}
+.legal-list a {
+  display: flex;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--heading);
+  padding-block: 1rem;
+  text-decoration: none;
+}
+.legal-list a + a {
+  border-top: 1px solid var(--border);
+}
+.legal-list a:hover b {
+  text-decoration: underline;
+}
+.admin-legal [aria-pressed="true"] {
+  background: var(--selected-surface);
+  color: var(--heading);
+}
+.admin-legal button:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+  color: var(--muted);
+  background: var(--surface-subtle);
+  border-color: var(--border);
+}
+.admin-legal .admin-status.is-draft {
+  color: var(--muted);
+  background: var(--surface-subtle);
+}
+.admin-legal .admin-status.is-review {
+  color: var(--info);
+  background: var(--info-light);
+}
+.admin-legal .admin-status.is-approved,
+.admin-legal .admin-status.is-published {
+  color: var(--green);
+  background: var(--green-light);
+}
+.legal-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+}
+.admin-legal fieldset {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.admin-legal label[hidden] {
+  display: none;
+}
+.admin-legal label,
+.admin-legal input,
+.admin-legal select,
+.admin-legal textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+.admin-legal textarea {
+  width: 100%;
+  resize: vertical;
+  line-height: 1.65;
+}
+.admin-legal .legal-check {
+  display: flex;
+  align-items: center;
+}
+.legal-check input {
+  width: auto;
+  accent-color: var(--action);
+}
+.admin-legal h2 {
+  font-size: 1.05rem;
+}
+.legal-preview {
+  line-height: 1.65;
+  white-space: pre-line;
+  padding-block: 1rem;
+  border-block: 1px solid var(--border);
+}
+.legal-warning {
+  background: var(--surface-subtle);
+  padding: 0.75rem;
+  border-left: 3px solid var(--action);
+}
+.admin-legal summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.admin-legal details > p,
+.admin-legal details > label {
+  display: block;
+  margin-top: 0.75rem;
+}
+.legal-publish-dialog {
+  width: min(42rem, 92vw);
+  max-height: 88dvh;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  padding: 1.25rem;
+  color: var(--ink);
+  background: var(--surface);
+  margin: auto;
+}
+.legal-publish-dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+.legal-publish-dialog .legal-preview {
+  max-height: 35dvh;
+  overflow: auto;
+}

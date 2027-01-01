@@ -12,8 +12,14 @@
     "db:migrate": "prisma migrate deploy",
     "test:gstr2b": "node --test scripts/gstr2b.test.cjs",
     "admin:create": "node scripts/create-admin.mjs",
+    "legal:import": "node scripts/import-legal-drafts.mjs",
     "test:admin": "node --test scripts/admin-permissions.test.cjs",
-    "test:entitlements": "node --test scripts/business-entitlements.test.cjs"
+    "test:entitlements": "node --test scripts/business-entitlements.test.cjs",
+    "test:consent": "node --test scripts/legal-consent.test.cjs",
+    "test:agreements": "node --test scripts/business-agreements.test.cjs",
+    "test:privacy": "node --test scripts/privacy-requests.test.cjs",
+    "test:retention": "node --test scripts/retention-cleanup.test.cjs",
+    "test:billing": "node --test scripts/billing-policy.test.cjs"
   },
   "dependencies": {
     "@better-auth/prisma-adapter": "1.7.28",
@@ -27,6 +33,7 @@
     "cloudinary": "2.11.0",
     "dotenv": "^17",
     "fabric": "^7.4.0",
+    "fflate": "0.8.3",
     "jsbarcode": "^3.12.3",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",

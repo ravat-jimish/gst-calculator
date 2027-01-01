@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { requireAdmin } from "../access";
+import { requireAdmin, requireCurrentPermission } from "../access";
 import type { ManagementResult } from "../actions";
 import {
   buildOverrides,
@@ -13,10 +13,10 @@ import {
   assignOwnerPlan,
   planInclude,
   refreshAssignedBusinesses,
-  requireCurrentPermission,
   snapshot,
   toPlanView,
 } from "./store";
+import { billingStatus } from "@/features/subscription/billing-policy";
 
 type SaveResult = ManagementResult & { id?: string };
 const fail = (message: string): SaveResult => ({ success: false, message });
@@ -26,6 +26,26 @@ const ok = (message: string, id?: string): SaveResult => ({
   id,
 });
 const stableKey = /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/;
+
+function parseAmount(value: FormDataEntryValue | null) {
+  if (
+    typeof value !== "string" ||
+    !/^\d{1,7}(?:\.\d{1,2})?$/.test(value.trim())
+  )
+    return null;
+  const amount = Math.round(Number(value) * 100);
+  return Number.isSafeInteger(amount) && amount > 0 ? amount : null;
+}
+
+function parseDate(value: FormDataEntryValue | null) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    return null;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value
+    ? date
+    : null;
+}
 
 export async function savePlan(
   id: string | null,
@@ -45,6 +65,10 @@ export async function savePlan(
     (id || typeof assignBusinessId !== "string" || !metadata.active)
   )
     return fail("Activate the new plan before assigning it to a business.");
+  if (assignBusinessId && metadata.billingInterval !== "FREE")
+    return fail(
+      "Paid plans must be activated by recording a verified UPI payment.",
+    );
   if (assignBusinessId) await requireAdmin("businesses:entitlements");
   try {
     const result = await db.$transaction(
@@ -120,13 +144,6 @@ export async function savePlan(
               "The new capacity is below an existing owner’s business count.",
             );
         }
-        if (
-          ownerId &&
-          configuration.limits.businesses != null &&
-          (await tx.business.count({ where: { ownerId } })) >
-            configuration.limits.businesses
-        )
-          return fail("The plan must cover all registered businesses.");
         const plan = id
           ? await tx.subscriptionPlan.update({
               where: { id },
@@ -225,6 +242,10 @@ export async function assignBusinessPlan(
         const existing = business?.owner.billingAccount;
         if (!existing || !plan)
           return fail("Owner account or plan unavailable.");
+        if (plan.billingInterval !== "FREE")
+          return fail(
+            "Paid plans must be activated by recording a verified UPI payment.",
+          );
         if (form.get("confirmOwner") !== "on")
           return fail("Confirm the change for all owned businesses.");
         if (!plan.active) return fail("Activate the plan before assigning it.");
@@ -271,6 +292,209 @@ export async function assignBusinessPlan(
     return result;
   } catch {
     return fail("Could not assign the plan. Refresh and try again.");
+  }
+}
+
+export async function recordVerifiedUpiPayment(
+  ownerId: string,
+  _previous: SaveResult,
+  form: FormData,
+): Promise<SaveResult> {
+  const actor = await requireAdmin("businesses:entitlements");
+  const planId = form.get("planId");
+  const amountPaise = parseAmount(form.get("amount"));
+  const upiReference = String(form.get("upiReference") ?? "").trim();
+  const paidThroughText = String(form.get("paidThrough") ?? "").trim();
+  if (
+    !ownerId ||
+    typeof planId !== "string" ||
+    !planId ||
+    amountPaise === null ||
+    !/^[A-Za-z0-9._/-]{6,80}$/.test(upiReference)
+  )
+    return fail("Enter a plan, valid amount and UPI transaction reference.");
+  const paidThrough = paidThroughText ? parseDate(paidThroughText) : null;
+  if (paidThroughText && !paidThrough)
+    return fail("Enter a valid paid-through date.");
+  if (form.get("confirmOwner") !== "on")
+    return fail("Confirm the plan for all businesses owned by this user.");
+  try {
+    const result = await db.$transaction(
+      async (tx) => {
+        await requireCurrentPermission(tx, actor.id, "businesses:entitlements");
+        const existingAccount = await tx.billingAccount.findUnique({
+          where: { ownerId },
+        });
+        if (!existingAccount && form.get("revision") !== "")
+          return fail(
+            "The owner’s subscription changed. Reload before saving.",
+          );
+        if (!existingAccount)
+          await tx.billingAccount.create({ data: { ownerId } });
+        const account = await tx.billingAccount.findUniqueOrThrow({
+          where: { ownerId },
+          include: { upgradeRequest: true },
+        });
+        const plan = await tx.subscriptionPlan.findFirst({
+          where: { id: planId, active: true },
+          include: planInclude,
+        });
+        if (!account || !plan)
+          return fail("Owner account or active plan unavailable.");
+        if (
+          existingAccount &&
+          existingAccount.updatedAt.toISOString() !== form.get("revision")
+        )
+          return fail(
+            "The owner’s subscription changed. Reload before saving.",
+          );
+        const requestRevision = form.get("requestRevision") ?? "";
+        if (
+          (account.upgradeRequest?.createdAt.toISOString() ?? "") !==
+            requestRevision ||
+          (account.upgradeRequest && account.upgradeRequest.planId !== planId)
+        )
+          return fail(
+            "The customer request changed or does not match this plan.",
+          );
+        if (plan.billingInterval === "FREE" || !plan.pricePaise)
+          return fail("Choose an active paid plan.");
+        if (amountPaise !== plan.pricePaise)
+          return fail("The verified UPI amount must match the plan price.");
+        if (
+          plan.billingInterval === "ONE_TIME"
+            ? paidThrough !== null
+            : !paidThrough ||
+              billingStatus(plan.billingInterval, paidThrough) !== "active"
+        )
+          return fail(
+            plan.billingInterval === "ONE_TIME"
+              ? "One-time plans do not have a renewal date."
+              : "The paid-through date must be today or later.",
+          );
+        const assignment = await assignOwnerPlan(
+          tx,
+          ownerId,
+          toPlanView(plan),
+          { preserveOverrides: !account.upgradeRequest },
+        );
+        if (assignment) return fail(assignment);
+        await tx.billingAccount.update({
+          where: { ownerId },
+          data: { renewalAt: paidThrough },
+        });
+        const payment = await tx.billingPayment.create({
+          data: {
+            ownerId,
+            planId: plan.id,
+            planName: plan.name,
+            billingInterval: plan.billingInterval,
+            amountPaise,
+            upiReference,
+            paidThrough,
+            recordedById: actor.id,
+          },
+          select: { id: true },
+        });
+        await tx.adminAuditLog.create({
+          data: {
+            actorId: actor.id,
+            targetType: "billing_payment",
+            targetId: payment.id,
+            action: "UPI_PAYMENT_VERIFIED",
+            detail: `${plan.name} · ₹${(amountPaise / 100).toFixed(2)} · paid through ${
+              paidThrough?.toISOString().slice(0, 10) ?? "one-time"
+            }`,
+          },
+        });
+        return ok("Verified UPI payment recorded and plan activated.");
+      },
+      { isolationLevel: "Serializable", timeout: 20_000 },
+    );
+    if (result.success) {
+      revalidatePath("/admin", "layout");
+      revalidatePath("/", "layout");
+    }
+    return result;
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "P2002"
+    )
+      return fail("That UPI reference has already been recorded.");
+    return fail("Could not record the UPI payment. Refresh and try again.");
+  }
+}
+
+export async function recordBillingRefund(
+  paymentId: string,
+  _previous: SaveResult,
+  form: FormData,
+): Promise<SaveResult> {
+  const actor = await requireAdmin("businesses:entitlements");
+  const amountPaise = parseAmount(form.get("amount"));
+  const refundReference = String(form.get("refundReference") ?? "").trim();
+  const note = String(form.get("note") ?? "").trim();
+  if (
+    !paymentId ||
+    amountPaise === null ||
+    !/^[A-Za-z0-9._/-]{6,80}$/.test(refundReference) ||
+    note.length > 500
+  )
+    return fail("Enter a valid amount, refund reference and note.");
+  try {
+    const result = await db.$transaction(
+      async (tx) => {
+        await requireCurrentPermission(tx, actor.id, "businesses:entitlements");
+        const payment = await tx.billingPayment.findUnique({
+          where: { id: paymentId },
+          include: { refunds: { select: { amountPaise: true } } },
+        });
+        if (!payment) return fail("Payment record unavailable.");
+        const refunded = payment.refunds.reduce(
+          (total, refund) => total + refund.amountPaise,
+          0,
+        );
+        if (refunded + amountPaise > payment.amountPaise)
+          return fail("Refund total cannot exceed the recorded payment.");
+        const refund = await tx.billingRefund.create({
+          data: {
+            paymentId,
+            amountPaise,
+            refundReference,
+            note,
+            recordedById: actor.id,
+          },
+          select: { id: true },
+        });
+        await tx.adminAuditLog.create({
+          data: {
+            actorId: actor.id,
+            targetType: "billing_refund",
+            targetId: refund.id,
+            action: "UPI_REFUND_RECORDED",
+            detail: `₹${(amountPaise / 100).toFixed(2)} · payment ${payment.id}`,
+          },
+        });
+        return ok(
+          "Completed UPI refund recorded. Subscription access was not changed.",
+        );
+      },
+      { isolationLevel: "Serializable" },
+    );
+    if (result.success) revalidatePath("/admin", "layout");
+    return result;
+  } catch (error) {
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      error.code === "P2002"
+    )
+      return fail("That refund reference has already been recorded.");
+    return fail("Could not record the refund. Refresh and try again.");
   }
 }
 

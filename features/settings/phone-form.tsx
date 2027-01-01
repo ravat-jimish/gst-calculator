@@ -8,7 +8,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { appPath } from "@/lib/app-path";
 import { authClient } from "@/lib/auth-client";
 import { normalizeIndianPhone } from "@/lib/phone";
-import { agreementHeaders } from "@/lib/legal";
+import { policyConsentHeaders, type PolicyConsentVersions } from "@/lib/legal";
 import { LegalAgreement } from "@/app/legal-agreement";
 
 export function PhoneForm({
@@ -16,6 +16,7 @@ export function PhoneForm({
   sandbox = false,
   link = false,
   signedInPath = "/",
+  consentPolicies,
   onPendingChange,
   onLinked,
 }: {
@@ -23,6 +24,11 @@ export function PhoneForm({
   sandbox?: boolean;
   link?: boolean;
   signedInPath?: string;
+  consentPolicies?: {
+    versions: PolicyConsentVersions;
+    termsHref: string;
+    privacyHref: string;
+  };
   onLinked?: (number: string) => void;
   onPendingChange?: (pending: boolean) => void;
 }) {
@@ -76,9 +82,11 @@ export function PhoneForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
+    const data = new FormData(event.currentTarget);
     if (
       !link &&
-      new FormData(event.currentTarget).get("legalAgreement") !== "on"
+      (data.get("termsAccepted") !== "on" ||
+        (signup && data.get("privacyAcknowledged") !== "on"))
     )
       return;
     if (!number) {
@@ -92,10 +100,26 @@ export function PhoneForm({
     onPendingChange?.(true);
     setError("");
     try {
+      let headers: HeadersInit | undefined;
+      if (!link) {
+        if (!consentPolicies) {
+          setError(
+            "Current policy details are unavailable. Reload and try again.",
+          );
+          return;
+        }
+        headers = policyConsentHeaders(consentPolicies.versions, {
+          intent: signup ? "signup" : "signin",
+          privacyAcknowledged: data.get("privacyAcknowledged") === "on",
+          ...(signup && {
+            analyticsConsent: data.get("analyticsConsent") === "on",
+          }),
+        });
+      }
       const result = await authClient.phoneNumber.verify({
         phoneNumber: number,
         code,
-        fetchOptions: link ? undefined : { headers: agreementHeaders },
+        fetchOptions: headers ? { headers } : undefined,
         ...(link && { updatePhoneNumber: true }),
       });
       if (result.error)
@@ -200,7 +224,14 @@ export function PhoneForm({
           </p>
         </>
       )}
-      {!link && <LegalAgreement />}
+      {!link && consentPolicies && (
+        <LegalAgreement
+          versions={consentPolicies.versions}
+          termsHref={consentPolicies.termsHref}
+          privacyHref={consentPolicies.privacyHref}
+          signup={signup}
+        />
+      )}
       {error && (
         <p role="alert" className="error">
           {error}

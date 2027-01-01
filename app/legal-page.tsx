@@ -11,10 +11,12 @@ import {
 export function LegalPage({
   title,
   currentPath,
+  effectiveDate,
   children,
 }: {
   title: string;
-  currentPath: typeof privacyPath | typeof termsPath | typeof brandStoryPath;
+  currentPath: string;
+  effectiveDate?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -44,6 +46,12 @@ export function LegalPage({
             Terms and Conditions
           </Link>
           <Link
+            href="/legal"
+            aria-current={currentPath === "/legal" ? "page" : undefined}
+          >
+            All policies
+          </Link>
+          <Link
             href={brandStoryPath}
             aria-current={currentPath === brandStoryPath ? "page" : undefined}
           >
@@ -53,10 +61,13 @@ export function LegalPage({
         <article className="panel legal-document">
           <header className="legal-document-heading">
             <h1>{title}</h1>
-            {currentPath !== brandStoryPath && (
+            {(currentPath === termsPath || currentPath === privacyPath) && (
               <p className="legal-effective-date">
                 Effective <time dateTime={legalRevision}>2 December 2026</time>
               </p>
+            )}
+            {effectiveDate && (
+              <p className="legal-effective-date">{effectiveDate}</p>
             )}
           </header>
           {children}

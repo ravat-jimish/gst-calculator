@@ -17,6 +17,7 @@ import {
   Menu,
   Package,
   ReceiptIndianRupee,
+  Scale,
   ShieldCheck,
   Wallet,
   Settings,
@@ -308,6 +309,11 @@ export function Shell({
             <PublicLink href={termsPath} onClick={closeDrawer}>
               <FileText aria-hidden />
               <span className="action-tooltip">Terms and Conditions</span>
+            </PublicLink>
+            <span className="drawer-legal-divider" aria-hidden="true" />
+            <PublicLink href="/legal" onClick={closeDrawer}>
+              <Scale aria-hidden />
+              <span className="action-tooltip">All policies</span>
             </PublicLink>
           </nav>
           <small

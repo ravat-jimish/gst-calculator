@@ -1,7 +1,14 @@
 import { appBasePath, authBasePath } from "../../../../lib/app-path";
 import { auth } from "../../../../lib/auth";
 import { trustedAuthOrigins } from "../../../../lib/auth-origins";
-import { agreementHeader } from "../../../../lib/legal";
+import {
+  analyticsConsentHeader,
+  authIntentHeader,
+  privacyAcknowledgedHeader,
+  privacyVersionHeader,
+  termsAcceptedHeader,
+  termsVersionHeader,
+} from "../../../../lib/legal";
 
 async function handleAuth(request: Request) {
   const url = new URL(request.url);
@@ -35,7 +42,15 @@ export function OPTIONS(request: Request) {
       "Access-Control-Allow-Origin": origin,
       "Access-Control-Allow-Credentials": "true",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": `Content-Type, ${agreementHeader}`,
+      "Access-Control-Allow-Headers": [
+        "Content-Type",
+        authIntentHeader,
+        termsVersionHeader,
+        privacyVersionHeader,
+        termsAcceptedHeader,
+        privacyAcknowledgedHeader,
+        analyticsConsentHeader,
+      ].join(", "),
       Vary: "Origin",
     },
   });

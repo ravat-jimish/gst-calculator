@@ -15,6 +15,11 @@ export async function registerBusiness(
   data: Omit<BusinessDetails, "id">,
   preferences?: InvoicePreferences,
 ) {
+  const owner = await tx.user.findUnique({
+    where: { id: ownerId },
+    select: { deletionScheduledAt: true },
+  });
+  if (!owner || owner.deletionScheduledAt) return null;
   const allowance = await businessAllowance(tx, ownerId);
   if (
     !allowance.canCreate ||

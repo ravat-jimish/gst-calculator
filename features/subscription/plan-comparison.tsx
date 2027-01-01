@@ -65,12 +65,15 @@ export function PlanComparison({
     upgradeRestriction(
       plan,
       data.accountPlan?.id,
-      data.accountPlan?.permissions ?? null,
-      data.accountPlan?.limits ?? {},
+      data.billing.status === "grace" || data.billing.status === "past_due",
     );
   const free = plan?.billingInterval === "FREE";
   const pending = data.pending?.planId === selected;
-  const title = free ? "Activate free plan" : "Request upgrade";
+  const title = free
+    ? "Activate free plan"
+    : plan?.id === data.accountPlan?.id
+      ? "Request renewal"
+      : "Request plan change";
   const exceeded = data.usage.filter((row) => {
     const cap = plan?.limits[row.key];
     return cap != null && row.used != null && row.used > cap;
@@ -164,9 +167,6 @@ export function PlanComparison({
           </p>
         ) : data.pending ? (
           <p>Cancel your pending request before choosing another plan.</p>
-        ) : plan.limits.businesses != null &&
-          plan.limits.businesses < data.businessCount ? (
-          <p>Choose a plan that covers all your registered businesses.</p>
         ) : restriction ? (
           <p className="muted">{restriction}</p>
         ) : confirming ? (
@@ -177,8 +177,8 @@ export function PlanComparison({
             </strong>
             <p>
               {free
-                ? "This activates the plan for all your businesses immediately. Each business has its own usage limits."
-                : "Your administrator will review this upgrade for all your businesses. Payment will be arranged separately before activation."}
+                ? "This activates the plan for all your businesses immediately. Existing records stay in place; actions beyond the new plan’s limits are blocked."
+                : "Your administrator will review this plan change for all your businesses. Manual UPI payment is verified separately before activation."}
             </p>
             {data.customized && (
               <p>

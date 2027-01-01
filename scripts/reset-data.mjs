@@ -15,6 +15,7 @@ const clear = [
 ];
 
 const preserve = [
+  "LegalProfile", "LegalDocument", "LegalDraft", "LegalRelease",
   "AdminFeature", "AdminRoleDefinition", "AdminRoleGrant",
   "BusinessFeature", "BusinessPermission", "BusinessLimitDefinition",
   "SubscriptionPlan", "PlanPermission", "PlanLimit", "_prisma_migrations",

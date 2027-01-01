@@ -213,7 +213,13 @@ export function BusinessPlanEditor({
   accountRevision: string;
   reviewRequired: boolean;
   request: { planId: string; revision: string } | null;
-  plans: { id: string; name: string; active: boolean }[];
+  plans: {
+    id: string;
+    name: string;
+    active: boolean;
+    billingInterval: string;
+    pricePaise: number | null;
+  }[];
   assignment:
     | (PlanConfiguration & {
         planId: string;
@@ -290,7 +296,9 @@ export function BusinessPlanEditor({
                     Select a plan
                   </option>
                   {plans
-                    .filter((plan) => plan.active)
+                    .filter(
+                      (plan) => plan.active && plan.billingInterval === "FREE",
+                    )
                     .map((plan) => (
                       <option key={plan.id} value={plan.id}>
                         {plan.name}

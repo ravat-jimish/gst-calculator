@@ -1,4 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run vercel-build"
+  "buildCommand": "npm run vercel-build",
+  "crons": [
+    {
+      "path": "/projects/gstledger/api/cron/retention-cleanup",
+      "schedule": "0 3 * * *"
+    }
+  ]
 }

@@ -66,6 +66,8 @@ import { InventoryWorkspace } from "@/features/inventory/inventory-workspace";
 import { InventoryReports } from "@/features/reports/inventory/inventory-reports";
 import { WorkspaceLoader } from "./workspace-loader";
 import { PeriodFilter } from "./period-filter";
+import { BusinessLegalNotices } from "./business-legal-notices";
+import { SecurityIncidentNotices } from "./security-incident-notices";
 
 export function LedgerWorkspace({
   userName,
@@ -380,6 +382,8 @@ export function LedgerWorkspace({
         }
         id="main-content"
       >
+        <BusinessLegalNotices />
+        <SecurityIncidentNotices />
         {ledger.suspendedBusinessCount > 0 && (
           <p className="gstr2b-notice" role="status">
             {ledger.suspendedBusinessCount === 1

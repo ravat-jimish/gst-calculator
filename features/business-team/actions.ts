@@ -2,6 +2,7 @@
 
 import { applyInvitation, invitationsFor } from "./invitations";
 import { sendInvitationEmail } from "./invitation-email";
+import { invitationExpiresAt, isInvitationExpired } from "./invitation-policy";
 import { headers } from "next/headers";
 import { getCustomerSession } from "@/lib/customer-session";
 import { db } from "@/lib/db";
@@ -23,7 +24,14 @@ export async function loadTeam(businessId: string) {
       : [],
     permits(access, "business.users.view")
       ? db.businessMember.findMany({
-          where: { businessId },
+          where: {
+            businessId,
+            status: { not: "EXPIRED" },
+            OR: [
+              { status: { not: "INVITED" } },
+              { status: "INVITED", expiresAt: { gt: new Date() } },
+            ],
+          },
           select: {
             id: true,
             userId: true,
@@ -133,7 +141,13 @@ export async function updateTeam(
             limit == null ||
             1 +
               (await tx.businessMember.count({
-                where: { businessId, status: { in: ["ACTIVE", "INVITED"] } },
+                where: {
+                  businessId,
+                  OR: [
+                    { status: "ACTIVE" },
+                    { status: "INVITED", expiresAt: { gt: new Date() } },
+                  ],
+                },
               })) <
               limit
           );
@@ -144,6 +158,7 @@ export async function updateTeam(
           email: string;
           business: string;
           role: string;
+          expiresAt: Date;
         } | null = null;
         if (
           action === "createRole" ||
@@ -162,7 +177,14 @@ export async function updateTeam(
           if (action === "deleteRole") {
             if (
               await tx.businessMember.count({
-                where: { businessId, roleId: id },
+                where: {
+                  businessId,
+                  roleId: id,
+                  OR: [
+                    { status: { notIn: ["INVITED", "EXPIRED"] } },
+                    { status: "INVITED", expiresAt: { gt: new Date() } },
+                  ],
+                },
               })
             )
               return "Reassign the members using this role first.";
@@ -227,15 +249,39 @@ export async function updateTeam(
             return "Enter a valid email and role.";
           if (!(await checkSeat()))
             return "Your plan has reached its business member limit (including the owner and pending invitations).";
-          const created = await tx.businessMember.create({
-            data: { businessId, email, roleId },
-            select: { id: true },
+          const expiresAt = invitationExpiresAt();
+          const existingMember = await tx.businessMember.findUnique({
+            where: { businessId_email: { businessId, email } },
+            select: { id: true, status: true, expiresAt: true },
           });
+          let invitationId: string;
+          if (
+            existingMember &&
+            (existingMember.status === "EXPIRED" ||
+              (existingMember.status === "INVITED" &&
+                isInvitationExpired(existingMember.expiresAt)))
+          ) {
+            const refreshed = await tx.businessMember.update({
+              where: { id: existingMember.id },
+              data: { roleId, status: "INVITED", expiresAt, userId: null },
+              select: { id: true },
+            });
+            invitationId = refreshed.id;
+          } else if (existingMember) {
+            return "A member or invitation with this email already exists.";
+          } else {
+            const created = await tx.businessMember.create({
+              data: { businessId, email, roleId, expiresAt },
+              select: { id: true },
+            });
+            invitationId = created.id;
+          }
           invitation = {
-            id: created.id,
+            id: invitationId,
             email,
             business: business.name,
             role: role.name,
+            expiresAt,
           };
           detail = email;
         } else {
@@ -268,11 +314,17 @@ export async function updateTeam(
             });
             if (recent)
               return "Wait a minute before resending this invitation.";
+            const expiresAt = invitationExpiresAt();
+            await tx.businessMember.update({
+              where: { id: member.id },
+              data: { expiresAt },
+            });
             invitation = {
               id: member.id,
               email: member.email,
               business: business.name,
               role: member.role.name,
+              expiresAt,
             };
           } else if (action === "assign") {
             const role = await tx.businessRole.findFirst({
@@ -297,13 +349,21 @@ export async function updateTeam(
               email === owner.email.toLowerCase()
             )
               return "Only pending invitation emails can be changed.";
-            await tx.businessMember.update({ where: { id }, data: { email } });
-            if (email !== member.email)
+            const changedEmail = email !== member.email;
+            const expiresAt = changedEmail
+              ? invitationExpiresAt()
+              : member.expiresAt;
+            await tx.businessMember.update({
+              where: { id },
+              data: { email, ...(changedEmail ? { expiresAt } : {}) },
+            });
+            if (changedEmail && expiresAt)
               invitation = {
                 id: member.id,
                 email,
                 business: business.name,
                 role: member.role.name,
+                expiresAt,
               };
             detail += " → " + email;
           } else if (action === "remove")
@@ -337,6 +397,7 @@ export async function updateTeam(
       result.email,
       result.business,
       result.role,
+      result.expiresAt,
     );
     return {
       notification: sent

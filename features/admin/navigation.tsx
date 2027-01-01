@@ -7,11 +7,13 @@ import {
   Users,
   Building2,
   ShieldCheck,
+  ShieldAlert,
   KeyRound,
   ClipboardList,
   ListChecks,
   LibraryBig,
   CreditCard,
+  Scale,
 } from "lucide-react";
 import {
   hasAdminPermission,
@@ -50,6 +52,12 @@ const items: {
     permission: "administrators:manage",
   },
   {
+    href: "/admin/incidents",
+    label: "Security incidents",
+    Icon: ShieldAlert,
+    permission: "administrators:manage",
+  },
+  {
     href: "/admin/roles",
     label: "Roles & permissions",
     Icon: KeyRound,
@@ -72,6 +80,12 @@ const items: {
     label: "Subscription plans",
     Icon: CreditCard,
     permission: "plans:read",
+  },
+  {
+    href: "/admin/legal",
+    label: "Legal & Privacy",
+    Icon: Scale,
+    permission: "legal:read",
   },
   {
     href: "/admin/audit",

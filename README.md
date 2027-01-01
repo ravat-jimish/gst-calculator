@@ -27,6 +27,21 @@ databases for Production and Preview so preview builds do not migrate production
 The connection must allow schema changes. The ordinary local `npm run build`
 only generates Prisma Client and builds the application.
 
+The daily Vercel cron at 03:00 UTC calls
+`/projects/gstledger/api/cron/retention-cleanup`. Configure a separate,
+random `CRON_SECRET` in each deployed environment before enabling it. The job
+expires invitations after 30 days, completes due account closures, and archives
+legal acceptance and billing records under a legal-review hold. Retained
+Cloudinary PDFs are deleted only after a retention expiry is explicitly set.
+Security incident emails are attempted immediately and queued failures are
+retried by this daily job; Super Admins can also retry them from Security
+incidents.
+
+The current project assumption is that Neon and Cloudinary backups may retain
+deleted data for up to one year. This is an owner-provided assumption, not a
+provider-verified setting. Confirm actual backup expiry and restore behavior
+with both providers before treating production deletion as complete.
+
 ### Email sender addresses
 
 Configure `RESEND_API_KEY` and the sender addresses in each environment:
@@ -91,5 +106,10 @@ customer-requested plan change resets the previous business-specific overrides
 so the newly approved plan's permissions and limits apply. Administrators can
 also reset a single customized business to its assigned template from its
 Manage plan page. Existing businesses remain unassigned until an administrator
-chooses a plan. Usage counters and entitlement enforcement are reserved for
-the customer-side billing phase.
+chooses a plan. Usage counters and plan limits are enforced for customer
+actions. Downgrades preserve existing records and block new actions that exceed
+the new plan. Paid plans are activated after an administrator verifies the UPI
+payment and records its reference, amount and paid-through date. Recurring
+plans enter a 10-day grace period after that date, then become view/export-only;
+past-due status does not delete data. Refund records do not automatically
+change access.

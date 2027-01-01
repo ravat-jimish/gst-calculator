@@ -17,6 +17,7 @@ import {
   usageMonth,
 } from "@/features/business-team/access";
 import { documentBytes } from "./storage";
+import { billingGraceEndsAt, billingStatus } from "./billing-policy";
 
 const monthlyKeys = [
   "monthly_invoices",
@@ -44,6 +45,10 @@ export async function loadSubscription(businessId: string) {
         ? await businessAllowance(tx, business.ownerId)
         : null;
       const account = registrations?.account;
+      const currentBillingStatus = billingStatus(
+        account?.plan?.billingInterval ?? null,
+        account?.renewalAt ?? null,
+      );
       const { features, limits } = await catalogue(tx);
       const available = await tx.subscriptionPlan.findMany({
         where: { active: true, customerVisible: true },
@@ -78,6 +83,16 @@ export async function loadSubscription(businessId: string) {
         planId: registrations?.plan?.id ?? assignment?.planId ?? null,
         assignmentRevision: account?.updatedAt.toISOString() ?? "",
         reviewRequired: access.owner && (!account || account.reviewRequired),
+        billing: {
+          status: access.owner
+            ? currentBillingStatus
+            : access.billingPastDue
+              ? "past_due"
+              : null,
+          pastDue: access.billingPastDue ?? false,
+          renewalAt: account?.renewalAt?.toISOString().slice(0, 10) ?? null,
+          graceEndsAt: billingGraceEndsAt(account?.renewalAt ?? null),
+        },
         businessCount: registrations?.used ?? 0,
         accountPlan: registrations?.plan ?? null,
         pending: pending
@@ -106,7 +121,13 @@ export async function loadSubscription(businessId: string) {
         OR: [{ teamBusinessId: businessId }, { teamBusinessId: null }],
       };
       const employees = await tx.businessMember.count({
-        where: { businessId, status: { in: ["ACTIVE", "INVITED"] } },
+        where: {
+          businessId,
+          OR: [
+            { status: "ACTIVE" },
+            { status: "INVITED", expiresAt: { gt: new Date() } },
+          ],
+        },
       });
       const drafts = await tx.builtInvoice.count({
         where: { businessId, status: "draft" },
@@ -183,12 +204,13 @@ export async function changePlan(
         const context = await accessFor(businessId, session.user.id, tx);
         if (!context?.access.owner)
           return "Only the business owner can change the plan.";
+        if (context.access.agreementPending)
+          return "Accept the required business DPA before changing the plan.";
         const { business } = context;
-        const {
-          account,
-          plan: current,
-          used,
-        } = await businessAllowance(tx, business.ownerId);
+        const { account, plan: current } = await businessAllowance(
+          tx,
+          business.ownerId,
+        );
         if (!account || account.reviewRequired)
           return "Your account needs an administrator review before changing plans.";
         if (account.updatedAt.toISOString() !== assignmentRevision)
@@ -217,15 +239,17 @@ export async function changePlan(
         if (!record)
           return "The plan changed or is unavailable. Refresh to compare again.";
         const plan = toPlanView(record);
+        const status = billingStatus(
+          account.plan?.billingInterval ?? null,
+          account.renewalAt,
+        );
         const restriction = upgradeRestriction(
           plan,
           current?.id,
-          current?.permissions ?? null,
-          current?.limits ?? {},
+          plan.id === current?.id &&
+            (status === "grace" || status === "past_due"),
         );
         if (restriction) return restriction;
-        if (plan.limits.businesses != null && plan.limits.businesses < used)
-          return "Choose a plan that covers all your registered businesses.";
         if (plan.billingInterval !== "FREE") {
           await tx.planUpgradeRequest.create({
             data: {
@@ -240,12 +264,15 @@ export async function changePlan(
         }
         const problem = await assignOwnerPlan(tx, business.ownerId, plan);
         if (problem) return problem;
+        const businessCount = await tx.business.count({
+          where: { ownerId: business.ownerId },
+        });
         await tx.businessTeamAudit.create({
           data: {
             businessId,
             actorId: session.user.id,
             action: "Plan activated",
-            detail: `${plan.name} · ${used} businesses`,
+            detail: `${plan.name} · ${businessCount} businesses`,
           },
         });
         return null;
