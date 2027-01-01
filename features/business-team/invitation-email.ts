@@ -7,6 +7,7 @@ export async function sendInvitationEmail(
   to: string,
   business: string,
   role: string,
+  expiresAt: Date,
 ) {
   const origin = URL.parse(process.env.BETTER_AUTH_URL ?? "");
   if (!origin || !["http:", "https:"].includes(origin.protocol)) return false;
@@ -16,8 +17,11 @@ export async function sendInvitationEmail(
   ).href;
   const subject = "Your LekhaVahi team invitation";
   const intro = `You’ve been invited to join ${business} as ${role}.`;
-  const instructions =
-    "Use this email address to sign in or create an account. Once your email is verified and you sign in, LekhaVahi will open the business with your assigned role.";
+  const expiry = new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium",
+    timeZone: "Asia/Kolkata",
+  }).format(expiresAt);
+  const instructions = `Use this email address to sign in or create an account. Once your email is verified and you sign in, LekhaVahi will open the business with your assigned role. This invitation expires on ${expiry}.`;
   const text = [
     intro,
     instructions,

@@ -1,7 +1,5 @@
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
-import { readRoleAccess } from "../role-store";
-import { hasAdminPermission, type AdminPermission } from "../permissions";
 import {
   applyOverrides,
   readLimitValues,
@@ -11,6 +9,7 @@ import {
   type PlanView,
   type PermissionOverrides,
 } from "./configuration";
+import { isPlanDowngrade } from "@/features/subscription/upgrade";
 
 export const planInclude = {
   permissions: { select: { permissionKey: true } },
@@ -70,23 +69,6 @@ export async function catalogue(
   return { features, limits };
 }
 
-export async function requireCurrentPermission(
-  tx: Prisma.TransactionClient,
-  actorId: string,
-  permission: AdminPermission,
-) {
-  const actor = await tx.adminUser.findUnique({
-    where: { id: actorId },
-    select: { role: true, banned: true },
-  });
-  if (
-    !actor ||
-    actor.banned ||
-    !hasAdminPermission(await readRoleAccess(actor.role, tx), permission)
-  )
-    throw new Error("Permission changed. Refresh and try again.");
-}
-
 export function snapshot(
   plan: PlanView,
   permissionOverrides: PermissionOverrides = {},
@@ -117,6 +99,19 @@ export async function assignOwnerPlan(
   plan: PlanView,
   { preserveOverrides = true }: { preserveOverrides?: boolean } = {},
 ) {
+  const currentAccount = await tx.billingAccount.findUnique({
+    where: { ownerId },
+    include: { plan: { include: planInclude } },
+  });
+  const current = currentAccount?.plan ? toPlanView(currentAccount.plan) : null;
+  const keepOverrides =
+    preserveOverrides &&
+    !isPlanDowngrade(
+      plan,
+      current?.id,
+      current?.permissions ?? null,
+      current?.limits ?? {},
+    );
   const businesses = await tx.business.findMany({
     where: { ownerId },
     select: {
@@ -126,13 +121,13 @@ export async function assignOwnerPlan(
       },
     },
   });
-  const cap = plan.limits.businesses;
-  if (cap != null && businesses.length > cap)
-    return "The plan must cover all registered businesses.";
-
   await tx.billingAccount.update({
     where: { ownerId },
-    data: { planId: plan.id, reviewRequired: false },
+    data: {
+      planId: plan.id,
+      reviewRequired: false,
+      ...(plan.billingInterval === "FREE" ? { renewalAt: null } : {}),
+    },
   });
   await tx.planUpgradeRequest.deleteMany({ where: { business: { ownerId } } });
   for (const { id, entitlement } of businesses) {
@@ -140,7 +135,7 @@ export async function assignOwnerPlan(
       readAssignmentOverrides(
         entitlement?.permissionOverrides,
         entitlement?.limitOverrides,
-        preserveOverrides,
+        keepOverrides,
       );
     // Registration is controlled by the account. Keep all business-specific overrides.
     delete permissions["business.create"];

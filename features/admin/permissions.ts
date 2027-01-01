@@ -14,6 +14,10 @@ export const permissionKeys = [
   "plans:read",
   "plans:manage",
   "businesses:entitlements",
+  "legal:read",
+  "legal:edit",
+  "legal:review",
+  "legal:publish",
 ] as const;
 export type AdminPermission = (typeof permissionKeys)[number];
 export type RoleAccess = {
@@ -31,7 +35,9 @@ export function isAdminPermission(value: unknown): value is AdminPermission {
 }
 export function isProtectedPermission(permission: AdminPermission) {
   return (
-    permission === "administrators:manage" || permission === "roles:manage"
+    permission === "administrators:manage" ||
+    permission === "roles:manage" ||
+    permission === "legal:publish"
   );
 }
 
@@ -46,6 +52,10 @@ export function effectivePermissions(
       .filter((permission) => !isProtectedPermission(permission)),
   );
   if (!allowed.has("users:read")) allowed.delete("users:manage");
+  if (!allowed.has("legal:read")) {
+    allowed.delete("legal:edit");
+    allowed.delete("legal:review");
+  }
   if (!allowed.has("businesses:read")) allowed.delete("businesses:manage");
   if (!allowed.has("business_catalogue:read"))
     allowed.delete("business_catalogue:manage");
@@ -70,6 +80,11 @@ export function invalidGrantCombination(
 ): string | null {
   if (grants.includes("users:manage") && !grants.includes("users:read"))
     return "User management requires permission to view users.";
+  if (
+    (grants.includes("legal:edit") || grants.includes("legal:review")) &&
+    !grants.includes("legal:read")
+  )
+    return "Editing or reviewing legal drafts requires permission to view them.";
   if (
     grants.includes("businesses:manage") &&
     !grants.includes("businesses:read")

@@ -6,6 +6,8 @@ import { db } from "@/lib/db";
 import { catalogue } from "@/features/admin/billing/store";
 import { readLimitValues } from "@/features/admin/billing/configuration";
 import { BusinessPlanEditor } from "@/features/admin/billing/plan-editor";
+import { BillingOperations } from "@/features/admin/billing/operations";
+import { billingStatus } from "@/features/subscription/billing-policy";
 
 export default async function Page({
   params,
@@ -24,7 +26,9 @@ export default async function Page({
         gstin: true,
         owner: {
           select: {
+            id: true,
             name: true,
+            email: true,
             businesses: {
               orderBy: { name: "asc" },
               select: {
@@ -42,6 +46,7 @@ export default async function Page({
             },
             billingAccount: {
               include: {
+                plan: { select: { billingInterval: true } },
                 upgradeRequest: {
                   select: {
                     planId: true,
@@ -53,6 +58,22 @@ export default async function Page({
                         billingInterval: true,
                       },
                     },
+                  },
+                },
+              },
+            },
+            billingPayments: {
+              orderBy: { paidAt: "desc" },
+              take: 30,
+              include: {
+                refunds: {
+                  orderBy: { createdAt: "asc" },
+                  select: {
+                    id: true,
+                    amountPaise: true,
+                    refundReference: true,
+                    note: true,
+                    createdAt: true,
                   },
                 },
               },
@@ -74,7 +95,13 @@ export default async function Page({
     }),
     db.subscriptionPlan.findMany({
       orderBy: { name: "asc" },
-      select: { id: true, name: true, active: true },
+      select: {
+        id: true,
+        name: true,
+        active: true,
+        billingInterval: true,
+        pricePaise: true,
+      },
     }),
     catalogue(),
   ]);
@@ -176,6 +203,35 @@ export default async function Page({
         assignment={assignment}
         features={features}
         limits={limits}
+        readOnly={!hasAdminPermission(actor.access, "businesses:entitlements")}
+      />
+      <BillingOperations
+        ownerId={business.owner.id}
+        ownerName={business.owner.name}
+        ownerEmail={business.owner.email}
+        accountRevision={
+          business.owner.billingAccount?.updatedAt.toISOString() ?? ""
+        }
+        currentPlanId={business.owner.billingAccount?.planId ?? null}
+        renewalAt={
+          business.owner.billingAccount?.renewalAt
+            ?.toISOString()
+            .slice(0, 10) ?? null
+        }
+        status={billingStatus(
+          business.owner.billingAccount?.plan?.billingInterval ?? null,
+          business.owner.billingAccount?.renewalAt ?? null,
+        )}
+        request={
+          request
+            ? {
+                planId: request.planId,
+                revision: request.createdAt.toISOString(),
+              }
+            : null
+        }
+        plans={plans}
+        payments={business.owner.billingPayments}
         readOnly={!hasAdminPermission(actor.access, "businesses:entitlements")}
       />
     </>

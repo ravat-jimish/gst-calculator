@@ -24,6 +24,7 @@ import {
   publicMetadata,
 } from "@/lib/seo";
 import { matchWorkspacePath, workspaceTitle } from "@/lib/views";
+import { activeConsentPolicies } from "@/features/legal/consent";
 
 const getSession = cache(async () =>
   getCustomerIdentity({ headers: await headers() }),
@@ -102,7 +103,8 @@ export async function WorkspaceEntry({
     ...(emailMode === "verified" ? { verified: "1" } : {}),
   };
   const session = await getSession();
-  if (!session)
+  if (!session) {
+    const consentPolicies = await activeConsentPolicies();
     return (
       <AuthFrame>
         <LoginForm
@@ -117,9 +119,18 @@ export async function WorkspaceEntry({
                 : "success"
               : undefined
           }
+          consentPolicies={{
+            versions: {
+              terms: consentPolicies.terms.version,
+              privacy: consentPolicies.privacy.version,
+            },
+            termsHref: consentPolicies.terms.href,
+            privacyHref: consentPolicies.privacy.href,
+          }}
         />
       </AuthFrame>
     );
+  }
 
   if (session.user.onboardingStep !== "complete") redirect("/onboarding");
   const invoice = invoiceId

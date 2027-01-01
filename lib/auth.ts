@@ -12,17 +12,47 @@ import { queueEmail } from "./auth-email";
 import { trustedAuthOrigins } from "./auth-origins";
 import { authBasePath } from "./app-path";
 import { db } from "./db";
-import { agreementHeader, legalRevision } from "./legal";
+import {
+  analyticsConsentHeader,
+  authIntentHeader,
+  privacyAcknowledgedHeader,
+  privacyVersionHeader,
+  termsAcceptedHeader,
+  termsVersionHeader,
+} from "./legal";
+import { activeConsentVersions } from "@/features/legal/consent";
+import { analyticsConsentExpiry } from "./analytics-consent";
 import { sendPhoneCode, verifyPhoneCode } from "./minimoth";
 import { phoneOnlyEmailSuffix } from "./phone";
 
-async function recordLegalAcceptance(
+async function recordPolicyAcknowledgements(
   userId: string,
   method: "email_signup" | "email_signin" | "phone_otp",
+  headers: Headers,
 ) {
-  await db.legalAcceptance.createMany({
-    data: { userId, revision: legalRevision, method },
+  const termsVersion = headers.get(termsVersionHeader);
+  const privacyVersion = headers.get(privacyVersionHeader);
+  if (!termsVersion) return;
+  const data = [
+    { userId, policyKey: "terms", version: termsVersion, method },
+    ...(headers.get(privacyAcknowledgedHeader) === "true" && privacyVersion
+      ? [{ userId, policyKey: "privacy", version: privacyVersion, method }]
+      : []),
+  ];
+  await db.policyAcknowledgement.createMany({
+    data,
     skipDuplicates: true,
+  });
+}
+
+async function recordSignupAnalyticsConsent(userId: string, headers: Headers) {
+  const decidedAt = new Date();
+  const enabled = headers.get(analyticsConsentHeader) === "true";
+  const expiresAt = analyticsConsentExpiry(decidedAt);
+  await db.analyticsConsent.upsert({
+    where: { userId },
+    create: { userId, enabled, decidedAt, expiresAt },
+    update: { enabled, decidedAt, expiresAt },
   });
 }
 
@@ -38,15 +68,22 @@ export const auth = betterAuth({
     user: {
       create: {
         after: async (user, ctx) => {
-          if (ctx?.request?.headers.get(agreementHeader) !== legalRevision)
-            return;
-          if (ctx.path === "/sign-up/email")
-            await recordLegalAcceptance(user.id, "email_signup");
+          if (!ctx?.request) return;
+          const headers = ctx.request.headers;
+          if (ctx.path === "/sign-up/email") {
+            await recordPolicyAcknowledgements(
+              user.id,
+              "email_signup",
+              headers,
+            );
+            await recordSignupAnalyticsConsent(user.id, headers);
+          }
           if (
             ctx.path === "/phone-number/verify" &&
             ctx.body?.updatePhoneNumber !== true
           ) {
-            await recordLegalAcceptance(user.id, "phone_otp");
+            await recordPolicyAcknowledgements(user.id, "phone_otp", headers);
+            await recordSignupAnalyticsConsent(user.id, headers);
           }
         },
       },
@@ -62,15 +99,23 @@ export const auth = betterAuth({
             throw new APIError("FORBIDDEN", {
               message: "This account is suspended. Contact LekhaVahi support.",
             });
-          if (ctx?.request?.headers.get(agreementHeader) !== legalRevision)
-            return;
+          const requestHeaders = ctx?.request?.headers;
+          if (!requestHeaders) return;
           if (ctx.path === "/sign-in/email")
-            await recordLegalAcceptance(session.userId, "email_signin");
+            await recordPolicyAcknowledgements(
+              session.userId,
+              "email_signin",
+              requestHeaders,
+            );
           if (
             ctx.path === "/phone-number/verify" &&
             ctx.body?.updatePhoneNumber !== true
           ) {
-            await recordLegalAcceptance(session.userId, "phone_otp");
+            await recordPolicyAcknowledgements(
+              session.userId,
+              "phone_otp",
+              requestHeaders,
+            );
           }
         },
       },
@@ -140,14 +185,48 @@ export const auth = betterAuth({
         ctx.path === "/sign-up/email" ||
         ctx.path === "/sign-in/email" ||
         (ctx.path === "/phone-number/verify" && !linkingPhone);
-      if (
-        enteringAccount &&
-        ctx.request?.headers.get(agreementHeader) !== legalRevision
-      ) {
-        throw new APIError("BAD_REQUEST", {
-          message:
-            "Accept the Terms and Conditions and acknowledge the Privacy Policy to continue.",
-        });
+      if (enteringAccount) {
+        const requestHeaders = ctx.request?.headers;
+        if (!requestHeaders) {
+          throw new APIError("BAD_REQUEST", {
+            message:
+              "Accept the current Terms and acknowledge the current Privacy Policy to continue.",
+          });
+        }
+        const supplied = {
+          terms: requestHeaders.get(termsVersionHeader) ?? "",
+          privacy: requestHeaders.get(privacyVersionHeader) ?? "",
+        };
+        const active = await activeConsentVersions();
+        const intent = requestHeaders.get(authIntentHeader);
+        const signupIntent = intent === "signup";
+        const expectedIntent =
+          ctx.path === "/sign-up/email"
+            ? "signup"
+            : ctx.path === "/sign-in/email"
+              ? "signin"
+              : undefined;
+        if (
+          !["signup", "signin"].includes(intent ?? "") ||
+          (expectedIntent && intent !== expectedIntent) ||
+          requestHeaders.get(termsAcceptedHeader) !== "true" ||
+          supplied.terms !== active.terms ||
+          (requestHeaders.get(privacyAcknowledgedHeader) === "true" &&
+            supplied.privacy !== active.privacy) ||
+          (signupIntent &&
+            requestHeaders.get(privacyAcknowledgedHeader) !== "true")
+        ) {
+          throw new APIError("BAD_REQUEST", {
+            message:
+              "Accept the current Terms and acknowledge the current Privacy Policy to continue.",
+          });
+        }
+        const analyticsChoice = requestHeaders.get(analyticsConsentHeader);
+        if (analyticsChoice && !["true", "false"].includes(analyticsChoice)) {
+          throw new APIError("BAD_REQUEST", {
+            message: "The analytics consent choice is invalid.",
+          });
+        }
       }
       const candidate =
         ctx.path === "/sign-up/email" ? ctx.body?.email : ctx.body?.newEmail;

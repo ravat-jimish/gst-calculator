@@ -10,7 +10,7 @@ import { appPath } from "../lib/app-path";
 import { authClient } from "../lib/auth-client";
 import { PhoneForm } from "@/features/settings/phone-form";
 import { LegalAgreement } from "./legal-agreement";
-import { agreementHeaders } from "../lib/legal";
+import { policyConsentHeaders, type PolicyConsentVersions } from "../lib/legal";
 import { useLedger } from "./ledger-context";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -21,6 +21,7 @@ export function LoginForm({
   verification,
   signedInPath = "/",
   invitation = false,
+  consentPolicies,
 }: {
   phoneSandbox: boolean;
   startWithEmail: boolean;
@@ -28,6 +29,11 @@ export function LoginForm({
   verification?: "success" | "error";
   signedInPath?: string;
   invitation?: boolean;
+  consentPolicies: {
+    versions: PolicyConsentVersions;
+    termsHref: string;
+    privacyHref: string;
+  };
 }) {
   const callbackURL = appPath(
     invitation ? signedInPath + "?verified=1" : "/sign-in/email/verified",
@@ -62,7 +68,12 @@ export function LoginForm({
     event.preventDefault();
     if (pending) return;
     const data = new FormData(event.currentTarget);
-    if (!forgot && data.get("legalAgreement") !== "on") return;
+    if (
+      !forgot &&
+      (data.get("termsAccepted") !== "on" ||
+        (signup && data.get("privacyAcknowledged") !== "on"))
+    )
+      return;
     const email = String(data.get("email")).trim();
     const password = String(data.get("password"));
     setError("");
@@ -92,13 +103,24 @@ export function LoginForm({
             email,
             password,
             callbackURL,
-            fetchOptions: { headers: agreementHeaders },
+            fetchOptions: {
+              headers: policyConsentHeaders(consentPolicies.versions, {
+                intent: "signup",
+                privacyAcknowledged: data.get("privacyAcknowledged") === "on",
+                analyticsConsent: data.get("analyticsConsent") === "on",
+              }),
+            },
           })
         : await authClient.signIn.email({
             email,
             password,
             callbackURL,
-            fetchOptions: { headers: agreementHeaders },
+            fetchOptions: {
+              headers: policyConsentHeaders(consentPolicies.versions, {
+                intent: "signin",
+                privacyAcknowledged: data.get("privacyAcknowledged") === "on",
+              }),
+            },
           });
       if (result.error?.code === "EMAIL_NOT_VERIFIED") {
         setVerificationRequired(true);
@@ -190,7 +212,15 @@ export function LoginForm({
               />
             </label>
           )}
-          {!forgot && <LegalAgreement key={signup ? "signup" : "signin"} />}
+          {!forgot && (
+            <LegalAgreement
+              key={signup ? "signup" : "signin"}
+              versions={consentPolicies.versions}
+              termsHref={consentPolicies.termsHref}
+              privacyHref={consentPolicies.privacyHref}
+              signup={signup}
+            />
+          )}
           {notice && (
             <p role="status" className="auth-feedback auth-notice">
               {notice}
@@ -280,6 +310,7 @@ export function LoginForm({
           signup={signup}
           sandbox={phoneSandbox}
           signedInPath={signedInPath}
+          consentPolicies={consentPolicies}
           onPendingChange={setPhonePending}
         />
       )}

@@ -29,6 +29,16 @@ function format(value: number) {
   return value > 0 && value < 0.01 ? "<0.01" : number.format(value);
 }
 
+function billingDate(value: string | null) {
+  if (!value) return null;
+  return new Date(`${value}T00:00:00.000Z`).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 function UsageRow({ row }: { row: Usage }) {
   const { label, used, limit, key } = row;
   const unit = key === "document_storage_mb" ? " MB" : "";
@@ -317,6 +327,14 @@ export function SubscriptionPanel({
                   data.interval !== "FREE" && (
                     <span>{currency.format(data.pricePaise / 100)}</span>
                   )}
+                {data.owner &&
+                  data.interval !== "FREE" &&
+                  data.interval !== "ONE_TIME" &&
+                  data.billing.renewalAt && (
+                    <span>
+                      Paid through {billingDate(data.billing.renewalAt)}
+                    </span>
+                  )}
               </div>
             )}
             {data.owner && (
@@ -338,6 +356,28 @@ export function SubscriptionPanel({
               your account.
             </p>
           )}
+          {data.billing.status === "grace" && (
+            <p role="status" className="subscription-pending">
+              Payment is due. The 10-day grace period ends{" "}
+              {billingDate(data.billing.graceEndsAt)}. Contact support after
+              paying by UPI so an administrator can verify and renew the plan.
+            </p>
+          )}
+          {data.billing.pastDue && (
+            <p role="alert" className="subscription-warning">
+              The 10-day grace period has ended. Business access is now
+              view-and-export only; existing records are preserved. Contact
+              support to verify a UPI renewal.
+            </p>
+          )}
+          {data.owner &&
+            data.billing.status === "legacy" &&
+            !data.billing.renewalAt && (
+              <p role="status" className="subscription-pending">
+                No renewal date is recorded for this paid account. Contact
+                support to verify the payment history.
+              </p>
+            )}
           {!data.name && !data.reviewRequired && (
             <p className="muted">
               {data.owner

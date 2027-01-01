@@ -17,7 +17,7 @@ export async function joinBusiness(id: string) {
     return await db.$transaction(
       async (tx) => {
         const user = await tx.user.findUnique({
-          where: { id: userId, suspendedAt: null },
+          where: { id: userId, suspendedAt: null, deletionScheduledAt: null },
           select: {
             id: true,
             email: true,
@@ -36,7 +36,10 @@ export async function joinBusiness(id: string) {
           where: {
             id,
             email: user.email.toLowerCase(),
-            business: { suspendedAt: null, owner: { suspendedAt: null } },
+            business: {
+              suspendedAt: null,
+              owner: { suspendedAt: null, deletionScheduledAt: null },
+            },
           },
           select: { businessId: true, status: true, userId: true },
         });

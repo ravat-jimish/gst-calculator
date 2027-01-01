@@ -57,3 +57,12 @@ export function invoiceDownloadUrl(publicId: string) {
     expires_at: Math.floor(Date.now() / 1000) + 60,
   });
 }
+
+export async function deleteInvoicePdf(publicId: string) {
+  const result = await configuredCloudinary().uploader.destroy(publicId, {
+    resource_type: "raw",
+    type: "authenticated",
+  });
+  if (result.result !== "ok" && result.result !== "not found")
+    throw new Error("Cloudinary did not confirm invoice PDF deletion.");
+}

@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import type { Prisma } from "@/generated/prisma/client";
+import { isInvitationExpired } from "./invitation-policy";
 
 type Invitee = { id: string; email: string; emailVerified: boolean };
 export async function invitationsFor(user: Invitee) {
@@ -7,11 +8,16 @@ export async function invitationsFor(user: Invitee) {
   return db.businessMember.findMany({
     where: {
       status: "INVITED",
+      expiresAt: { gt: new Date() },
       email: user.email.toLowerCase(),
-      business: { suspendedAt: null, owner: { suspendedAt: null } },
+      business: {
+        suspendedAt: null,
+        owner: { suspendedAt: null, deletionScheduledAt: null },
+      },
     },
     select: {
       id: true,
+      expiresAt: true,
       business: { select: { name: true, gstin: true } },
       role: { select: { name: true } },
     },
@@ -31,12 +37,22 @@ export async function applyInvitation(
       id,
       status: "INVITED",
       email: user.email.toLowerCase(),
-      business: { suspendedAt: null, owner: { suspendedAt: null } },
+      business: {
+        suspendedAt: null,
+        owner: { suspendedAt: null, deletionScheduledAt: null },
+      },
     },
     include: { business: { include: { entitlement: true } } },
   });
   if (!row || row.business.ownerId === user.id)
     return "Invitation unavailable.";
+  if (isInvitationExpired(row.expiresAt)) {
+    await tx.businessMember.update({
+      where: { id },
+      data: { status: "EXPIRED" },
+    });
+    return "This invitation has expired. Ask the business owner to send a new one.";
+  }
   if (accept) {
     const limits = row.business.entitlement?.limits as
       Record<string, number | null> | undefined;
@@ -46,7 +62,10 @@ export async function applyInvitation(
       (await tx.businessMember.count({
         where: {
           businessId: row.businessId,
-          status: { in: ["INVITED", "ACTIVE"] },
+          OR: [
+            { status: "ACTIVE" },
+            { status: "INVITED", expiresAt: { gt: new Date() } },
+          ],
         },
       }));
     if (limit != null && seats > limit)

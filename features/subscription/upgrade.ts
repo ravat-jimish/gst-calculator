@@ -6,10 +6,9 @@ import type {
 export function upgradeRestriction(
   plan: PlanView,
   currentId: string | undefined,
-  permissions: string[] | null,
-  limits: LimitValues,
+  allowRenewal = false,
 ) {
-  if (currentId === plan.id) return "Current plan";
+  if (currentId === plan.id && !allowRenewal) return "Current plan";
   if (
     plan.billingInterval === "FREE"
       ? plan.pricePaise !== 0
@@ -17,14 +16,21 @@ export function upgradeRestriction(
   )
     return "Pricing unavailable";
   if (!currentId) return null;
-  if (plan.billingInterval === "FREE")
-    return "Free plans are available for initial setup only.";
-  const included = new Set(plan.permissions);
-  if (permissions?.some((key) => !included.has(key)))
-    return "This plan would remove existing permissions.";
-  for (const [key, value] of Object.entries(plan.limits)) {
-    if (value !== null && (limits[key] == null || value < limits[key]))
-      return "This plan would reduce an existing limit.";
-  }
   return null;
+}
+
+export function isPlanDowngrade(
+  plan: PlanView,
+  currentId: string | undefined,
+  permissions: string[] | null,
+  limits: LimitValues,
+) {
+  if (!currentId || currentId === plan.id) return false;
+  const included = new Set(plan.permissions);
+  if (permissions === null || permissions.some((key) => !included.has(key)))
+    return true;
+  return Object.entries(limits).some(([key, current]) => {
+    const next = plan.limits[key] ?? null;
+    return current === null ? next !== null : next !== null && next < current;
+  });
 }

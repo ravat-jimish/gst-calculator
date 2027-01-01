@@ -9,6 +9,12 @@ import {
 import { hasAdminPermission } from "@/features/admin/permissions";
 
 const labels: Record<string, string> = {
+  LEGAL_PROFILE_UPDATED: "Updated legal operator details",
+  LEGAL_SAVE: "Saved private legal draft",
+  LEGAL_SUBMIT: "Submitted legal draft for review",
+  LEGAL_APPROVE: "Approved private legal draft",
+  LEGAL_PUBLISH: "Published legal policy",
+  LEGAL_RETURN: "Returned legal draft for changes",
   ADMIN_CREATED: "Created administrator",
   ADMIN_ROLE_CHANGED: "Changed administrator role",
   ADMIN_SUSPENDED: "Suspended administrator",

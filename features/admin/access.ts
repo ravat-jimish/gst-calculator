@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -43,4 +44,21 @@ export async function requireAdmin(permission?: AdminPermission) {
   if (permission && !hasAdminPermission(session.user.access, permission))
     redirect("/admin/access-denied");
   return session.user;
+}
+
+export async function requireCurrentPermission(
+  tx: Prisma.TransactionClient,
+  actorId: string,
+  permission: AdminPermission,
+) {
+  const actor = await tx.adminUser.findUnique({
+    where: { id: actorId },
+    select: { role: true, banned: true },
+  });
+  if (
+    !actor ||
+    actor.banned ||
+    !hasAdminPermission(await readRoleAccess(actor.role, tx), permission)
+  )
+    throw new Error("Permission changed. Refresh and try again.");
 }

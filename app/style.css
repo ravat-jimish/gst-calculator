@@ -476,7 +476,7 @@ dialog::backdrop {
 }
 .legal-page .legal-page-nav {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-self: start;
   gap: 0.25rem;
   padding: 0.25rem;
@@ -544,6 +544,27 @@ dialog::backdrop {
 }
 .legal-document li + li {
   margin-block-start: 0.4rem;
+}
+.legal-document .policy-list {
+  list-style: none;
+  padding: 0;
+  max-width: none;
+}
+.policy-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.policy-list time {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.legal-document .policy-body {
+  white-space: pre-line;
 }
 @media (min-width: 48rem) {
   .legal-page {

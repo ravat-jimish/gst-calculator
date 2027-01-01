@@ -33,6 +33,13 @@ export async function updateProfile(form: FormData): Promise<LedgerWrite> {
   if (jobTitle.length > 100)
     return "Keep the job title to 100 characters or fewer.";
 
+  const account = await db.user.findUnique({
+    where: { id: session.user.id },
+    select: { deletionScheduledAt: true },
+  });
+  if (!account || account.deletionScheduledAt)
+    return "Cancel the scheduled account closure before changing your profile.";
+
   const profile = await db.user.update({
     where: { id: session.user.id },
     data: {

@@ -6,7 +6,16 @@ import { planInclude, toPlanView } from "@/features/admin/billing/store";
 import { headers } from "next/headers";
 import { getCustomerSession } from "@/lib/customer-session";
 
-import { permits, type BusinessAccess } from "./permissions";
+import {
+  isAllowedDuringPendingAgreement,
+  permits,
+  type BusinessAccess,
+} from "./permissions";
+import { effectiveDpaPolicy } from "@/features/legal/consent";
+import {
+  billingStatus,
+  isPastDue,
+} from "@/features/subscription/billing-policy";
 export { permits, invoicePermission } from "./permissions";
 export async function accessFor(
   businessId: string,
@@ -14,32 +23,81 @@ export async function accessFor(
   tx: Prisma.TransactionClient = db,
 ) {
   if (typeof businessId !== "string" || !businessId) return null;
+  const dpa = await effectiveDpaPolicy(tx);
   const business = await tx.business.findFirst({
     where: {
       id: businessId,
       suspendedAt: null,
-      owner: { suspendedAt: null },
+      owner: { suspendedAt: null, deletionScheduledAt: null },
       OR: [
         { ownerId: userId },
-        { members: { some: { userId, status: "ACTIVE" } } },
+        {
+          members: {
+            some: {
+              userId,
+              status: "ACTIVE",
+              user: { deletionScheduledAt: null },
+            },
+          },
+        },
       ],
     },
     include: {
       entitlement: { include: { plan: { select: { name: true } } } },
       members: { where: { userId, status: "ACTIVE" }, include: { role: true } },
+      owner: {
+        select: {
+          emailVerified: true,
+          billingAccount: {
+            select: {
+              renewalAt: true,
+              plan: { select: { billingInterval: true } },
+            },
+          },
+        },
+      },
     },
   });
   if (!business) return null;
   const owner = business.ownerId === userId;
+  const acceptance = dpa
+    ? await tx.businessLegalAcceptance.findUnique({
+        where: {
+          businessId_version: { businessId, version: dpa.version },
+        },
+        select: { businessId: true },
+      })
+    : null;
+  const agreementPending =
+    !!dpa && (!business.owner.emailVerified || !acceptance);
+  const ownerBillingStatus = billingStatus(
+    business.owner.billingAccount?.plan?.billingInterval ?? null,
+    business.owner.billingAccount?.renewalAt ?? null,
+  );
+  const billingPastDue = isPastDue(ownerBillingStatus);
   const roleKeys = business.members[0]?.role.permissionKeys ?? [];
   const planKeys = business.entitlement?.permissionKeys;
+  let permissions = owner
+    ? (planKeys ?? null)
+    : roleKeys.filter((key) => !planKeys || planKeys.includes(key));
+  if (agreementPending || billingPastDue) {
+    const unrestrictedKeys =
+      permissions ??
+      (
+        await tx.businessPermission.findMany({
+          where: { planned: false },
+          select: { key: true },
+        })
+      ).map(({ key }) => key);
+    permissions = unrestrictedKeys.filter(isAllowedDuringPendingAgreement);
+  }
   const access: BusinessAccess = {
     owner,
-    permissions: owner
-      ? (planKeys ?? null)
-      : roleKeys.filter((key) => !planKeys || planKeys.includes(key)),
+    permissions,
     limits: readLimitValues(business.entitlement?.limits),
     plan: business.entitlement?.plan.name ?? null,
+    agreementPending,
+    billingPastDue,
   };
   return { business, access };
 }
@@ -70,12 +128,18 @@ export async function businessAllowance(
   });
   const plan = account?.plan ? toPlanView(account.plan) : null;
   if (account && !account.reviewRequired) {
+    const paidStatus = billingStatus(
+      account.plan?.billingInterval ?? null,
+      account.renewalAt,
+    );
     return {
       account,
       plan,
       used: account.owner._count.businesses,
       limit: plan?.limits.businesses ?? null,
-      canCreate: !plan || plan.permissions.includes("business.create"),
+      canCreate:
+        !isPastDue(paidStatus) &&
+        (!plan || plan.permissions.includes("business.create")),
     };
   }
   // Legacy accounts under review retain their strictest registration allowance.
