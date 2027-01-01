@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           export BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
           export ADMIN_AUTH_SECRET="$(openssl rand -hex 32)"
-          npm ci
+          npm install
           node --test scripts/*.test.cjs
           npm run build
 
