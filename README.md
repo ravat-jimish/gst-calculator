@@ -5,6 +5,16 @@ Set `BETTER_AUTH_URL` to the public origin, such as `https://example.com`.
 Next.js adds the application prefix, and Better Auth uses
 `/projects/gstledger/api/auth` for authentication endpoints.
 
+## Support registration lookup
+
+Use `GET /projects/gstledger/api/support/verify` with `gstin`, `email`, or `mobile` as URL-encoded query parameters. A GSTIN-only lookup is public. For email or mobile, send `Authorization: Bearer <SUPPORT_VERIFICATION_KEY>` from a server. The endpoint requires no customer session.
+
+The response is `{"registered":true}` or `{"registered":false}`. All supplied identifiers must match the same active business and verified owner or active team member. A match confirms registration, not the identity of the caller.
+
+The support portal sends the GSTIN and either the registered email or the registered mobile. A mismatch, invalid request (400), missing or incorrect key (401), or unavailable database (503) prevents ticket creation. Responses are not cached.
+
+Set the same server-only `SUPPORT_VERIFICATION_KEY` in the app and portal. Set `SUPPORT_VERIFICATION_URL` in the portal to the full endpoint URL, including the application prefix. For local development with the portal on port 3000, run the app on port 3001 and use `http://127.0.0.1:3001/projects/gstledger/api/support/verify`.
+
 ## Vercel deployments
 
 Vercel runs `npm run vercel-build` from `vercel.json`. It applies pending
