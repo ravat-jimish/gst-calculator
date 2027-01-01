@@ -2,7 +2,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createJiti } = require('jiti');
 const jiti = createJiti(__filename);
-const { parseConfiguration, parseMetadata, buildOverrides, applyOverrides } = jiti('../features/admin/billing/configuration.ts');
+const {
+  parseConfiguration,
+  parseMetadata,
+  buildOverrides,
+  applyOverrides,
+  readAssignmentOverrides,
+} = jiti('../features/admin/billing/configuration.ts');
 
 test('plan limits distinguish zero, unlimited and bounded integers', () => {
   const form = new FormData(); form.append('permissions', 'sales.invoice.create'); form.set('limit:monthly_invoices', '20'); form.set('limit:customers', '0'); form.set('limit:inventory_items', '');
@@ -23,6 +29,19 @@ test('business overrides preserve explicit grants, denials and quotas when the p
   const {permissionOverrides,limitOverrides} = buildOverrides(template,desired);
   assert.deepEqual(permissionOverrides,{create:false,download:true}); assert.deepEqual(limitOverrides,{invoices:null});
   assert.deepEqual(applyOverrides({ permissions:['read','create','edit'], limits:{ invoices:10,items:100 } },permissionOverrides,limitOverrides),{permissions:['download','edit','read'],limits:{invoices:null,items:100}});
+});
+
+test('approved customer upgrades reset previous business-specific overrides', () => {
+  const permissions = { "sales.invoice.create": false };
+  const limits = { monthly_invoices: 500 };
+  assert.deepEqual(
+    readAssignmentOverrides(permissions, limits, false),
+    { permissionOverrides: {}, limitOverrides: {} },
+  );
+  assert.deepEqual(readAssignmentOverrides(permissions, limits, true), {
+    permissionOverrides: permissions,
+    limitOverrides: limits,
+  });
 });
 
 test('inactive paid plans may be unpriced, active paid plans require an explicit positive price', () => {

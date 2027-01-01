@@ -142,3 +142,16 @@ export function readPermissionOverrides(value: unknown): PermissionOverrides {
     Object.entries(value).filter(([, enabled]) => typeof enabled === "boolean"),
   ) as PermissionOverrides;
 }
+
+export function readAssignmentOverrides(
+  permissionOverrides: unknown,
+  limitOverrides: unknown,
+  preserve: boolean,
+) {
+  return preserve
+    ? {
+        permissionOverrides: readPermissionOverrides(permissionOverrides),
+        limitOverrides: readLimitValues(limitOverrides),
+      }
+    : { permissionOverrides: {}, limitOverrides: {} };
+}

@@ -243,7 +243,10 @@ export async function assignBusinessPlan(
             "The upgrade request changed. Reload before applying a plan.",
           );
         const view = toPlanView(plan);
-        const problem = await assignOwnerPlan(tx, existing.ownerId, view);
+        const approvingRequest = request !== null;
+        const problem = await assignOwnerPlan(tx, existing.ownerId, view, {
+          preserveOverrides: !approvingRequest,
+        });
         if (problem) return fail(problem);
         await tx.adminAuditLog.create({
           data: {
@@ -251,11 +254,15 @@ export async function assignBusinessPlan(
             targetType: "user",
             targetId: existing.ownerId,
             action: "OWNER_PLAN_ASSIGNED",
-            detail: `${plan.name} · revision ${plan.revision}`,
+            detail: `${plan.name} · revision ${plan.revision}${
+              approvingRequest ? " · customer upgrade request approved" : ""
+            }`,
           },
         });
         return ok(
-          "Plan assigned to all owned businesses. Business overrides retained.",
+          approvingRequest
+            ? "Upgrade approved for all owned businesses. Previous business overrides were reset."
+            : "Plan assigned to all owned businesses. Business overrides retained.",
         );
       },
       { isolationLevel: "Serializable" },
@@ -359,6 +366,73 @@ export async function customizeBusinessPlan(
     return fail(
       "Could not customize the business plan. Refresh and try again.",
     );
+  }
+}
+
+export async function resetBusinessPlan(
+  businessId: string,
+  _previous: SaveResult,
+  form: FormData,
+): Promise<SaveResult> {
+  const actor = await requireAdmin("businesses:entitlements");
+  if (form.get("confirmReset") !== "on")
+    return fail("Confirm resetting this business to its assigned plan.");
+  try {
+    const result = await db.$transaction(
+      async (tx) => {
+        await requireCurrentPermission(tx, actor.id, "businesses:entitlements");
+        const assignment = await tx.businessEntitlement.findUnique({
+          where: { businessId },
+          include: {
+            plan: { include: planInclude },
+            business: {
+              select: { owner: { select: { billingAccount: true } } },
+            },
+          },
+        });
+        if (!assignment)
+          return fail("Assign a plan before resetting business overrides.");
+        const account = assignment.business.owner.billingAccount;
+        if (
+          !account ||
+          account.reviewRequired ||
+          account.planId !== assignment.planId
+        )
+          return fail(
+            "Review the owner’s subscription before resetting overrides.",
+          );
+        if (assignment.updatedAt.toISOString() !== form.get("revision"))
+          return fail("The business plan changed. Reload it before resetting.");
+        await tx.planUpgradeRequest.deleteMany({
+          where: { accountOwnerId: account.ownerId },
+        });
+        await tx.billingAccount.update({
+          where: { ownerId: account.ownerId },
+          data: { updatedAt: new Date() },
+        });
+        const plan = toPlanView(assignment.plan);
+        const data = snapshot(plan);
+        await tx.businessEntitlement.update({
+          where: { businessId },
+          data,
+        });
+        await tx.adminAuditLog.create({
+          data: {
+            actorId: actor.id,
+            targetType: "business",
+            targetId: businessId,
+            action: "BUSINESS_ENTITLEMENTS_RESET",
+            detail: `${plan.name} · business-specific overrides reset`,
+          },
+        });
+        return ok(`Business reset to the ${plan.name} plan template.`);
+      },
+      { isolationLevel: "Serializable" },
+    );
+    if (result.success) revalidatePath("/admin", "layout");
+    return result;
+  } catch {
+    return fail("Could not reset business overrides. Refresh and try again.");
   }
 }
 

@@ -2,7 +2,12 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { assignBusinessPlan, customizeBusinessPlan, savePlan } from "./actions";
+import {
+  assignBusinessPlan,
+  customizeBusinessPlan,
+  resetBusinessPlan,
+  savePlan,
+} from "./actions";
 import {
   billingIntervals,
   type FeatureOption,
@@ -225,9 +230,13 @@ export function BusinessPlanEditor({
     customizeBusinessPlan.bind(null, businessId),
     initial,
   );
+  const [resetState, reset, resetting] = useActionState(
+    resetBusinessPlan.bind(null, businessId),
+    initial,
+  );
   useEffect(() => {
-    if (state.success || custom.success) router.refresh();
-  }, [state, custom, router]);
+    if (state.success || custom.success || resetState.success) router.refresh();
+  }, [state, custom, resetState, router]);
   return (
     <>
       <section className="admin-card admin-config-section">
@@ -287,8 +296,11 @@ export function BusinessPlanEditor({
             <label className="admin-plan-active">
               <span>
                 Confirm this plan for every business owned by this user.
-                Business overrides stay in place. Registration limits follow the
-                selected plan. Pending requests will close.
+                {request
+                  ? " Approving the customer request resets prior business-specific permission and limit overrides."
+                  : " Business overrides stay in place."}{" "}
+                Registration limits follow the selected plan. Pending requests
+                will close.
               </span>
               <input name="confirmOwner" type="checkbox" required />
             </label>
@@ -304,50 +316,84 @@ export function BusinessPlanEditor({
         )}
       </section>
       {assignment && !reviewRequired && (
-        <form
-          action={customize}
-          className="admin-form"
-          key={assignment.revision}
-        >
-          <input type="hidden" name="revision" value={assignment.revision} />
-          <p className="admin-muted">
-            Customize the permissions and limits for this business. Changes to
-            the template will retain the customized differences.
-          </p>
-          <EntitlementFields
-            features={features
-              .map((feature) => ({
-                ...feature,
-                permissions: feature.permissions.filter(
-                  (permission) => permission.key !== "business.create",
-                ),
-              }))
-              .filter((feature) => feature.permissions.length)}
-            limits={limits.filter((limit) => limit.scope !== "ACCOUNT")}
-            configuration={{
-              ...assignment,
-              permissions: assignment.permissions.filter(
-                (key) => key !== "business.create",
-              ),
-            }}
-            disabled={readOnly}
-          />
-          {!readOnly && (
-            <div className="admin-role-actions">
-              <button disabled={customizing}>
-                {customizing ? "Saving…" : "Save business configuration"}
-              </button>
-              {custom.message && (
-                <p
-                  role="status"
-                  className={custom.success ? "admin-success" : "admin-error"}
-                >
-                  {custom.message}
-                </p>
-              )}
-            </div>
+        <>
+          {assignment.customized && !readOnly && (
+            <form action={reset} className="admin-form">
+              <input
+                type="hidden"
+                name="revision"
+                value={assignment.revision}
+              />
+              <label className="admin-plan-active">
+                <span>
+                  Reset only this business’s custom permissions and limits to
+                  its assigned {assignment.planName} template. Any pending plan
+                  request for this owner will also be cancelled.
+                </span>
+                <input name="confirmReset" type="checkbox" required />
+              </label>
+              <div className="admin-role-actions">
+                <button disabled={resetting}>
+                  {resetting ? "Resetting…" : "Reset to assigned plan"}
+                </button>
+                {resetState.message && (
+                  <p
+                    role="status"
+                    className={
+                      resetState.success ? "admin-success" : "admin-error"
+                    }
+                  >
+                    {resetState.message}
+                  </p>
+                )}
+              </div>
+            </form>
           )}
-        </form>
+          <form
+            action={customize}
+            className="admin-form"
+            key={assignment.revision}
+          >
+            <input type="hidden" name="revision" value={assignment.revision} />
+            <p className="admin-muted">
+              Customize the permissions and limits for this business. Changes to
+              the template will retain the customized differences.
+            </p>
+            <EntitlementFields
+              features={features
+                .map((feature) => ({
+                  ...feature,
+                  permissions: feature.permissions.filter(
+                    (permission) => permission.key !== "business.create",
+                  ),
+                }))
+                .filter((feature) => feature.permissions.length)}
+              limits={limits.filter((limit) => limit.scope !== "ACCOUNT")}
+              configuration={{
+                ...assignment,
+                permissions: assignment.permissions.filter(
+                  (key) => key !== "business.create",
+                ),
+              }}
+              disabled={readOnly}
+            />
+            {!readOnly && (
+              <div className="admin-role-actions">
+                <button disabled={customizing}>
+                  {customizing ? "Saving…" : "Save business configuration"}
+                </button>
+                {custom.message && (
+                  <p
+                    role="status"
+                    className={custom.success ? "admin-success" : "admin-error"}
+                  >
+                    {custom.message}
+                  </p>
+                )}
+              </div>
+            )}
+          </form>
+        </>
       )}
     </>
   );

@@ -5,6 +5,7 @@ import { hasAdminPermission, type AdminPermission } from "../permissions";
 import {
   applyOverrides,
   readLimitValues,
+  readAssignmentOverrides,
   readPermissionOverrides,
   type LimitValues,
   type PlanView,
@@ -114,6 +115,7 @@ export async function assignOwnerPlan(
   tx: Prisma.TransactionClient,
   ownerId: string,
   plan: PlanView,
+  { preserveOverrides = true }: { preserveOverrides?: boolean } = {},
 ) {
   const businesses = await tx.business.findMany({
     where: { ownerId },
@@ -134,10 +136,12 @@ export async function assignOwnerPlan(
   });
   await tx.planUpgradeRequest.deleteMany({ where: { business: { ownerId } } });
   for (const { id, entitlement } of businesses) {
-    const permissions = readPermissionOverrides(
-      entitlement?.permissionOverrides,
-    );
-    const limits = readLimitValues(entitlement?.limitOverrides);
+    const { permissionOverrides: permissions, limitOverrides: limits } =
+      readAssignmentOverrides(
+        entitlement?.permissionOverrides,
+        entitlement?.limitOverrides,
+        preserveOverrides,
+      );
     // Registration is controlled by the account. Keep all business-specific overrides.
     delete permissions["business.create"];
     delete limits.businesses;
