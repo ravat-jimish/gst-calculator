@@ -1,17 +1,31 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import Link from "next/link";
+import { useState, useTransition, type FormEvent } from "react";
+import { AdminButton } from "./admin-button";
+import { AdminLink as Link } from "@/features/admin/admin-link";
 import { useRouter } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import { adminAuthClient } from "./auth-client";
 
-export function AdminLogin({ configured }: { configured: boolean }) {
+function useAdminRedirect() {
   const router = useRouter();
+  const [opening, startTransition] = useTransition();
+  function redirect(path: string) {
+    startTransition(() => {
+      router.replace(path);
+      router.refresh();
+    });
+  }
+  return { opening, redirect };
+}
+
+export function AdminLogin({ configured }: { configured: boolean }) {
+  const { opening, redirect } = useAdminRedirect();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || opening || !configured) return;
     setBusy(true);
     setError("");
     const data = new FormData(event.currentTarget);
@@ -32,9 +46,8 @@ export function AdminLogin({ configured }: { configured: boolean }) {
         "twoFactorRedirect" in result.data &&
         result.data.twoFactorRedirect
       )
-        router.replace("/admin/verify");
-      else router.replace("/admin");
-      router.refresh();
+        redirect("/admin/verify");
+      else redirect("/admin");
     } catch {
       setError("Unable to connect. Please try again.");
     } finally {
@@ -66,9 +79,13 @@ export function AdminLogin({ configured }: { configured: boolean }) {
           {error}
         </p>
       )}
-      <button disabled={busy || !configured}>
-        {busy ? "Signing in…" : "Sign in"}
-      </button>
+      <AdminButton
+        pending={busy || opening}
+        disabled={!configured}
+        label={opening ? "Opening admin…" : "Signing in…"}
+      >
+        Sign in
+      </AdminButton>
       <Link className="admin-muted" href="/admin/forgot-password">
         Forgot password?
       </Link>
@@ -77,7 +94,7 @@ export function AdminLogin({ configured }: { configured: boolean }) {
 }
 
 export function AdminAuthenticator({ setup = false }: { setup?: boolean }) {
-  const router = useRouter();
+  const { opening, redirect } = useAdminRedirect();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [totpUri, setTotpUri] = useState("");
@@ -86,6 +103,7 @@ export function AdminAuthenticator({ setup = false }: { setup?: boolean }) {
   const [recovery, setRecovery] = useState(false);
   async function enroll(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || opening) return;
     setBusy(true);
     setError("");
     const password = String(new FormData(event.currentTarget).get("password"));
@@ -108,6 +126,7 @@ export function AdminAuthenticator({ setup = false }: { setup?: boolean }) {
   }
   async function verify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || opening) return;
     setBusy(true);
     setError("");
     const code = String(new FormData(event.currentTarget).get("code")).trim();
@@ -119,8 +138,7 @@ export function AdminAuthenticator({ setup = false }: { setup?: boolean }) {
         setError(result.error.message || "Invalid code. Please try again.");
         return;
       }
-      router.replace("/admin");
-      router.refresh();
+      redirect("/admin");
     } catch {
       setError("Unable to connect. Please try again.");
     } finally {
@@ -141,9 +159,9 @@ export function AdminAuthenticator({ setup = false }: { setup?: boolean }) {
               required
             />
           </label>
-          <button disabled={busy}>
-            {busy ? "Preparing…" : "Set up authenticator"}
-          </button>
+          <AdminButton pending={busy} label="Preparing authenticator…">
+            Set up authenticator
+          </AdminButton>
         </form>
       ) : (
         <form method="post" className="admin-form" onSubmit={verify}>
@@ -193,11 +211,17 @@ export function AdminAuthenticator({ setup = false }: { setup?: boolean }) {
               required
             />
           </label>
-          <button disabled={busy}>{busy ? "Verifying…" : "Verify"}</button>
+          <AdminButton
+            pending={busy || opening}
+            label={opening ? "Opening admin…" : "Verifying…"}
+          >
+            Verify
+          </AdminButton>
           {!setup && (
             <button
               type="button"
               className="secondary"
+              disabled={busy || opening}
               onClick={() => setRecovery(!recovery)}
             >
               {recovery ? "Use authenticator code" : "Use a recovery code"}
@@ -217,28 +241,29 @@ export function AdminAuthenticator({ setup = false }: { setup?: boolean }) {
 export function AdminSignOut() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const router = useRouter();
+  const { opening, redirect } = useAdminRedirect();
   return (
     <div>
-      <button
+      <AdminButton
         className="secondary"
-        disabled={busy}
+        pending={busy || opening}
+        label="Signing out…"
         onClick={async () => {
           setBusy(true);
           setError("");
           try {
             const result = await adminAuthClient.signOut();
             if (result.error) throw new Error();
-            router.replace("/admin/login");
-            router.refresh();
+            redirect("/admin/login");
           } catch {
             setError("Sign-out failed. Try again.");
+          } finally {
             setBusy(false);
           }
         }}
       >
-        {busy ? "Signing out…" : "Sign out"}
-      </button>
+        Sign out
+      </AdminButton>
       {error && <p role="alert">{error}</p>}
     </div>
   );

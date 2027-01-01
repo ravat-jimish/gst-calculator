@@ -1,7 +1,9 @@
 "use client";
 
-import Link from "next/link";
-import { useActionState, useEffect, useState } from "react";
+import { AdminButton } from "@/features/admin/admin-button";
+
+import { AdminLink as Link } from "@/features/admin/admin-link";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   saveBusinessFeature,
@@ -24,6 +26,7 @@ function Feedback({ state }: { state: typeof initial }) {
 
 export function FeatureForm({ feature }: { feature: FeatureOption | null }) {
   const router = useRouter();
+  const [opening, startTransition] = useTransition();
   const [state, action, pending] = useActionState(
     saveBusinessFeature.bind(null, feature?.key ?? null),
     initial,
@@ -34,10 +37,12 @@ export function FeatureForm({ feature }: { feature: FeatureOption | null }) {
       state.success &&
       "id" in state &&
       typeof state.id === "string"
-    )
-      router.replace(
-        `/admin/business-catalogue/${encodeURIComponent(state.id)}`,
+    ) {
+      const id = state.id;
+      startTransition(() =>
+        router.replace(`/admin/business-catalogue/${encodeURIComponent(id)}`),
       );
+    }
   }, [state, feature, router]);
   return (
     <form action={action} className="admin-form admin-card">
@@ -84,9 +89,12 @@ export function FeatureForm({ feature }: { feature: FeatureOption | null }) {
         </label>
       </div>
       <div className="admin-role-actions">
-        <button disabled={pending}>
-          {pending ? "Saving…" : "Save feature"}
-        </button>
+        <AdminButton
+          pending={pending || opening}
+          label={opening ? "Opening feature…" : "Saving…"}
+        >
+          Save feature
+        </AdminButton>
         <Feedback state={state} />
       </div>
     </form>
@@ -138,13 +146,9 @@ export function PermissionForm({
         </label>
       </div>
       <div className="admin-role-actions">
-        <button disabled={pending}>
-          {pending
-            ? "Saving…"
-            : permission
-              ? "Save action"
-              : "Add planned action"}
-        </button>
+        <AdminButton pending={pending} label="Saving…">
+          {permission ? "Save action" : "Add planned action"}
+        </AdminButton>
         <Feedback state={state} />
       </div>
     </form>
@@ -176,7 +180,9 @@ function LimitForm({ limit }: { limit: LimitOption }) {
           rows={2}
         />
       </label>
-      <button disabled={pending}>{pending ? "Saving…" : "Save limit"}</button>
+      <AdminButton pending={pending} label="Saving…">
+        {"Save limit"}
+      </AdminButton>
       <Feedback state={state} />
     </form>
   );

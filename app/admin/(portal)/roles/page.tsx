@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AdminLink as Link } from "@/features/admin/admin-link";
 import { requireAdmin } from "@/features/admin/access";
 import { db } from "@/lib/db";
 import { effectivePermissions } from "@/features/admin/permissions";

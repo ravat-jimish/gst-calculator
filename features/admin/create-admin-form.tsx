@@ -1,5 +1,7 @@
 "use client";
 
+import { AdminButton } from "@/features/admin/admin-button";
+
 import { useActionState } from "react";
 import type { RoleOption } from "./permissions";
 import { createAdministrator } from "./actions";
@@ -39,9 +41,9 @@ export function CreateAdminForm({ roles }: { roles: RoleOption[] }) {
             ))}
           </select>
         </label>
-        <button disabled={pending}>
-          {pending ? "Creating…" : "Create administrator"}
-        </button>
+        <AdminButton pending={pending} label="Creating…">
+          {"Create administrator"}
+        </AdminButton>
       </div>
       {message && <p role="status">{message}</p>}
     </form>
