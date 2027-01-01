@@ -72,6 +72,12 @@
   display: grid;
   grid-template-columns: 13rem minmax(0, 1fr);
 }
+.admin-auth-screen button:disabled,
+.admin-shell button:disabled {
+  opacity: 1;
+  color: var(--on-action);
+  cursor: not-allowed;
+}
 .admin-nav {
   background: var(--sidebar);
   color: var(--sidebar-ink);
@@ -200,7 +206,7 @@
 }
 .admin-card span,
 .admin-muted {
-  color: var(--muted);
+  /* color: var(--muted); */
   font-size: 0.85rem;
 }
 .admin-table-wrap {
