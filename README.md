@@ -76,6 +76,10 @@ business-specific permission and quota overrides. Create custom plan starts
 with the business's effective configuration and creates and assigns a new
 active template in one transaction. Template changes update the
 materialized business configurations in a transaction, preserving the stored
-overrides. Applying a template again resets overrides. Existing businesses
-remain unassigned until an administrator chooses a plan. Usage counters and
-entitlement enforcement are reserved for the customer-side billing phase.
+overrides. Manual template assignments also preserve overrides. Approving a
+customer-requested plan change resets the previous business-specific overrides
+so the newly approved plan's permissions and limits apply. Administrators can
+also reset a single customized business to its assigned template from its
+Manage plan page. Existing businesses remain unassigned until an administrator
+chooses a plan. Usage counters and entitlement enforcement are reserved for
+the customer-side billing phase.
