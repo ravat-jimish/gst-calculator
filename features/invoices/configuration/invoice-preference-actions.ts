@@ -5,6 +5,7 @@ import { loadImage } from "@napi-rs/canvas";
 import { headers } from "next/headers";
 import { getCustomerSession } from "@/lib/customer-session";
 import { db } from "@/lib/db";
+import { invoicePaymentAccount } from "../server/payment-footer";
 import {
   invoicePreferenceGroups,
   parseInvoicePreferences,
@@ -80,6 +81,32 @@ export async function saveInvoicePreferences(
         );
         const updated = parseInvoicePreferences({ ...current, ...patch });
         if (!updated) return "Check the invoice settings and try again.";
+        if (group === "bank" && updated.defaultPaymentAccountId) {
+          const account = await invoicePaymentAccount(
+            tx,
+            businessId,
+            context.access,
+            updated.defaultPaymentAccountId,
+            updated.currency,
+          );
+          if (typeof account === "string") return account;
+        }
+        if (
+          group === "currency" &&
+          updated.currency !== current.currency &&
+          current.defaultPaymentAccountId
+        ) {
+          const account = await tx.paymentAccount.findFirst({
+            where: {
+              id: current.defaultPaymentAccountId,
+              businessId,
+              archived: false,
+              currency: updated.currency,
+            },
+            select: { id: true },
+          });
+          if (!account) delete updated.defaultPaymentAccountId;
+        }
         if (group === "salesNumbering" || group === "purchaseNumbering") {
           const prior = current[group];
           const numbering = updated[group];

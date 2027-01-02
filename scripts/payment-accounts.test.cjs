@@ -15,6 +15,48 @@ const { standaloneActivity } = jiti(
   "../features/reports/activity/activity-data.ts",
 );
 
+test("the business default applies only to new sales invoices without an explicit choice", () => {
+  const { invoiceDefaults } = jiti("../features/invoices/domain/invoice.ts");
+  const { parseInvoicePreferences, invoiceFooterAccountId } = jiti(
+    "../features/invoices/configuration/invoice-preferences.ts",
+  );
+  const preferences = parseInvoicePreferences({
+    ...invoiceDefaults,
+    defaultPaymentAccountId: "upi",
+    bankDetails: { account: "00123" },
+  });
+  const sale = { type: "SALE" };
+  assert.equal(invoiceFooterAccountId(sale, preferences, true), "upi");
+  assert.equal(invoiceFooterAccountId(sale, preferences, false), "");
+  assert.equal(
+    invoiceFooterAccountId({ type: "PURCHASE" }, preferences, true),
+    "",
+  );
+  assert.equal(
+    invoiceFooterAccountId({ ...sale, footerAccountId: "" }, preferences, true),
+    "",
+  );
+  assert.equal(
+    invoiceFooterAccountId(
+      { ...sale, footerAccountId: "bank" },
+      preferences,
+      false,
+    ),
+    "bank",
+  );
+  assert.equal(invoiceFooterAccountId(sale, invoiceDefaults, true), "");
+  assert.equal(
+    parseInvoicePreferences({ ...preferences, defaultPaymentAccountId: {} }),
+    null,
+  );
+  const reset = parseInvoicePreferences({
+    ...preferences,
+    defaultPaymentAccountId: undefined,
+  });
+  assert.equal(reset.defaultPaymentAccountId, undefined);
+  assert.equal(reset.bankDetails.account, "00123");
+});
+
 test("invoice payment details are scoped, verified and frozen for saved invoices", async () => {
   const { resolvePaymentFooter } = jiti(
     "../features/invoices/server/payment-footer.ts",

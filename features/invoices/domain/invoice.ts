@@ -282,6 +282,7 @@ export type InvoicePreferences = InvoiceFormat & {
   gstReportingPeriod?: "monthly" | "quarterly";
   signatureImage?: string;
   bankDetails?: InvoiceBank;
+  defaultPaymentAccountId?: string;
 };
 const defaultNumbering: InvoiceNumbering = {
   prefix: "",

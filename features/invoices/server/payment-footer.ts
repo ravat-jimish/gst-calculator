@@ -60,6 +60,20 @@ export async function paymentOptions(
   });
 }
 
+export async function invoicePaymentAccount(
+  tx: Prisma.TransactionClient,
+  businessId: string,
+  access: BusinessAccess,
+  id: string,
+  currency: string,
+) {
+  const [account] = await paymentOptions(tx, businessId, access, id);
+  if (!account || account.currency !== currency)
+    return "Choose an active payment account for this business and currency.";
+  if (account.error) return account.name + " · " + account.error;
+  return account;
+}
+
 export async function resolvePaymentFooter(
   tx: Prisma.TransactionClient,
   businessId: string,
@@ -91,10 +105,14 @@ export async function resolvePaymentFooter(
     draft.bankDetails = configuredBank;
     return;
   }
-  const [account] = await paymentOptions(tx, businessId, access, id);
-  if (!account || account.currency !== currency)
-    return "Choose an active payment account for this business and currency.";
-  if (account.error) return account.name + " · " + account.error;
+  const account = await invoicePaymentAccount(
+    tx,
+    businessId,
+    access,
+    id,
+    currency,
+  );
+  if (typeof account === "string") return account;
   if (account.kind === "CASH") draft.bankDetails = configuredBank;
   else draft.paymentFooter = account.footer;
 }

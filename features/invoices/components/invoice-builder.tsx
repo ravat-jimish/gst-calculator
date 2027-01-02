@@ -27,7 +27,8 @@ import {
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { upiPaymentUri } from "@/features/payments/accounts/details";
-import { accountKinds } from "@/features/payments/accounts/model";
+import { accountLabel } from "@/features/payments/accounts/model";
+import { invoiceFooterAccountId } from "../configuration/invoice-preferences";
 import type { FooterOption } from "../server/payment-footer";
 import { businessDetailsUrl, type BusinessDetails } from "@/lib/business";
 import {
@@ -1029,7 +1030,11 @@ function InvoiceEditor({
       current = false;
     };
   }, [business?.id, canChoose, details.type, step]);
-  const footerId = details.footerAccountId ?? "";
+  const footerId = invoiceFooterAccountId(
+    details,
+    defaults,
+    !initial && canChoose,
+  );
   const savedFooter =
     editingSaved && (initial.draft.footerAccountId ?? "") === footerId
       ? initial.draft
@@ -1055,6 +1060,7 @@ function InvoiceEditor({
   const trackStock = tracksItems && (details.trackStock ?? !editingSaved);
   const draft: InvoiceDraft = {
     ...details,
+    footerAccountId: details.type === "SALE" ? footerId : undefined,
     paymentFooter: savedFooter ? savedFooter.paymentFooter : selected?.footer,
     bankDetails:
       details.type !== "SALE"
@@ -1377,7 +1383,7 @@ function InvoiceEditor({
                     onChange={(event) => {
                       setBusinessId(event.target.value);
                       setOptions([]);
-                      update("footerAccountId", "");
+                      update("footerAccountId", undefined);
                       setInitialPayment((payment) => ({
                         ...payment,
                         accountId: "",
@@ -1651,20 +1657,14 @@ function InvoiceEditor({
                       {choices
                         .filter(
                           (account) =>
-                            account.kind !== "CASH" || account.id === footerId,
+                            account.kind !== "CASH" ||
+                            account.name.toLowerCase() !== "cash" ||
+                            account.id === footerId,
                         )
                         .map((account) => {
-                          const kind =
-                            accountKinds[
-                              account.kind as keyof typeof accountKinds
-                            ];
-                          const label =
-                            account.name.toLowerCase() === kind.toLowerCase()
-                              ? account.name
-                              : account.name + " · " + kind;
                           return (
                             <option key={account.id} value={account.id}>
-                              {label}
+                              {accountLabel(account)}
                             </option>
                           );
                         })}

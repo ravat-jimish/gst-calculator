@@ -24,7 +24,8 @@ import {
   type InvoicePreferences,
   type InvoiceTemplate,
 } from "@/features/invoices/domain/invoice";
-import { useLedger } from "@/app/ledger-context";
+import { useBusinessLedger, useLedger } from "@/app/ledger-context";
+import { accountLabel } from "@/features/payments/accounts/model";
 import { permits } from "@/features/business-team/permissions";
 import { saveInvoicePreferences } from "./invoice-preference-actions";
 import { useToast } from "@/app/toast";
@@ -61,8 +62,24 @@ export function InvoiceConfiguration({
     salesNumbering: false,
     purchaseNumbering: false,
   });
-  const access = useLedger().access[businessId];
+  const ledger = useLedger();
+  const access = ledger.access[businessId];
+  const accountsStatus = useBusinessLedger(
+    group === "bank" ? businessId : undefined,
+  );
   const can = (permission: string) => permits(access, permission);
+  const accounts = (ledger.paymentAccounts.get(businessId) ?? []).filter(
+    (account) =>
+      !account.archived &&
+      account.currency === preferences.currency &&
+      (account.kind !== "UPI" || can("payments.accounts.qr.print")),
+  );
+  const selectedAccount = accounts.find(
+    (account) => account.id === values.defaultPaymentAccountId,
+  );
+  const defaultAccount = accounts.find(
+    (account) => account.id === preferences.defaultPaymentAccountId,
+  );
   const canSave = can(
     "invoice.settings." +
       (selectedGroup === "numbering"
@@ -117,7 +134,11 @@ export function InvoiceConfiguration({
       " · " +
       formatInvoiceAmount(12345678n, preferences, false),
     template: invoiceTemplates[preferences.template].label,
-    bank: preferences.bankDetails?.bank || "Bank details for sales invoices",
+    bank:
+      defaultAccount?.name ??
+      (preferences.defaultPaymentAccountId
+        ? "Default payment account"
+        : preferences.bankDetails?.bank || "Cash · Invoice payment details"),
     signature: preferences.signatureImage
       ? "Signature configured"
       : "No signature configured",
@@ -248,6 +269,13 @@ export function InvoiceConfiguration({
               ))}
             </select>
           </label>
+          {preferences.defaultPaymentAccountId &&
+            values.currency !== preferences.currency && (
+              <p className="note">
+                Changing currency resets the default payment account to Cash.
+                Choose an account for the new currency in Payment details.
+              </p>
+            )}
           <label>
             Number format
             <select
@@ -381,24 +409,76 @@ export function InvoiceConfiguration({
       );
       break;
     case "bank":
-      controls = Object.entries(invoiceBankFields).map(([key, label]) => {
-        const field = key as keyof typeof invoiceBankFields;
-        return (
-          <label key={key}>
-            {label}
-            <input
-              maxLength={100}
-              value={values.bankDetails?.[field] ?? ""}
-              onChange={(event) =>
-                update("bankDetails", {
-                  ...values.bankDetails,
-                  [field]: event.target.value,
-                })
+      controls = (
+        <>
+          <label>
+            Default account for sales invoices
+            <select
+              value={values.defaultPaymentAccountId ?? ""}
+              disabled={
+                !canSave ||
+                !can("payments.accounts.view") ||
+                accountsStatus.status !== "ready"
               }
-            />
+              onChange={(event) =>
+                update(
+                  "defaultPaymentAccountId",
+                  event.target.value || undefined,
+                )
+              }
+            >
+              <option value="">Cash · Configure Invoice details</option>
+              {values.defaultPaymentAccountId && !selectedAccount && (
+                <option value={values.defaultPaymentAccountId}>
+                  Previously selected account
+                </option>
+              )}
+              {accounts
+                .filter(
+                  (account) =>
+                    account.kind !== "CASH" ||
+                    account.name.toLowerCase() !== "cash" ||
+                    account.id === values.defaultPaymentAccountId,
+                )
+                .map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {accountLabel(account)}
+                  </option>
+                ))}
+            </select>
           </label>
-        );
-      });
+          <p className="note">
+            {!can("payments.accounts.view")
+              ? "Viewing payment accounts requires account access."
+              : accountsStatus.status === "loading"
+                ? "Loading accounts…"
+                : accountsStatus.status !== "ready"
+                  ? "Could not load accounts. Refresh to try again."
+                  : values.defaultPaymentAccountId && !selectedAccount
+                    ? "Choose an available account or Cash."
+                    : "New sales invoices use this account. You can change it in the invoice preview."}
+          </p>
+          <h4>Payment details for Cash</h4>
+          {Object.entries(invoiceBankFields).map(([key, label]) => {
+            const field = key as keyof typeof invoiceBankFields;
+            return (
+              <label key={key}>
+                {label}
+                <input
+                  maxLength={100}
+                  value={values.bankDetails?.[field] ?? ""}
+                  onChange={(event) =>
+                    update("bankDetails", {
+                      ...values.bankDetails,
+                      [field]: event.target.value,
+                    })
+                  }
+                />
+              </label>
+            );
+          })}
+        </>
+      );
       break;
     case "signature":
       controls = (

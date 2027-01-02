@@ -16,7 +16,7 @@ export const invoicePreferenceGroups = {
   template: ["template", "customAccent"],
   notes: ["notes"],
   signature: ["signatureImage"],
-  bank: ["bankDetails"],
+  bank: ["bankDetails", "defaultPaymentAccountId"],
   gst: ["gstReportingPeriod"],
   delivery: ["paper", "delivery"],
 } as const satisfies Record<string, readonly (keyof InvoicePreferences)[]>;
@@ -56,6 +56,9 @@ export function parseInvoicePreferences(
     !["download", "share"].includes(p.delivery) ||
     typeof p.notes !== "string" ||
     p.notes.length > 500 ||
+    (p.defaultPaymentAccountId !== undefined &&
+      (typeof p.defaultPaymentAccountId !== "string" ||
+        p.defaultPaymentAccountId.length > 128)) ||
     (p.customAccent !== undefined &&
       (typeof p.customAccent !== "string" ||
         !/^#[0-9a-f]{6}$/i.test(p.customAccent)))
@@ -109,12 +112,25 @@ export function parseInvoicePreferences(
       ? { gstReportingPeriod: p.gstReportingPeriod }
       : {}),
     ...(Object.keys(bankDetails).length ? { bankDetails } : {}),
+    ...(p.defaultPaymentAccountId && {
+      defaultPaymentAccountId: p.defaultPaymentAccountId,
+    }),
     ...(customAccent === undefined ? {} : { customAccent }),
   };
 }
 
 export function readInvoicePreferences(value: unknown) {
   return parseInvoicePreferences(value) ?? invoiceDefaults;
+}
+
+export function invoiceFooterAccountId(
+  draft: Pick<InvoiceDraft, "type" | "footerAccountId">,
+  preferences: InvoicePreferences,
+  isNew: boolean,
+) {
+  if (draft.type !== "SALE") return "";
+  if (draft.footerAccountId !== undefined) return draft.footerAccountId;
+  return isNew ? (preferences.defaultPaymentAccountId ?? "") : "";
 }
 
 export function validInvoiceNumbering(

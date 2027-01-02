@@ -29,6 +29,12 @@ export const defaultAccounts = [
   { name: "UPI", kind: "UPI" },
   { name: "Bank Account", kind: "BANK" },
 ];
+export function accountLabel(account: { name: string; kind: string }) {
+  const kind = accountKinds[account.kind as keyof typeof accountKinds];
+  return !kind || account.name.toLowerCase() === kind.toLowerCase()
+    ? account.name
+    : account.name + " · " + kind;
+}
 export const accountSelect = {
   id: true,
   name: true,
