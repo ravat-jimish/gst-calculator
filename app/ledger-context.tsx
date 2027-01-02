@@ -57,6 +57,11 @@ function makeMaps(snapshot: LedgerSnapshot) {
       SUPPLIER: new Map<string, BusinessLedgerData["memberContacts"][number]>(),
     },
     receipts: new Map<string, Map<string, Receipt>>(),
+    paymentAccounts: new Map<string, BusinessLedgerData["paymentAccounts"]>(),
+    standaloneEntries: new Map<
+      string,
+      BusinessLedgerData["standaloneEntries"]
+    >(),
     openings: new Map<string, CachedOpening>(),
   };
 }
@@ -141,6 +146,27 @@ function applyChange(maps: Maps, change: LedgerChange): Maps {
     }
     case "receipt":
       return { ...maps, receipts: addReceipt(maps.receipts, change.value) };
+    case "payment-accounts":
+      return {
+        ...maps,
+        paymentAccounts: new Map(maps.paymentAccounts).set(
+          change.businessId,
+          change.value,
+        ),
+      };
+    case "standalone-entry": {
+      const entries = maps.standaloneEntries.get(change.businessId) ?? [];
+      return {
+        ...maps,
+        standaloneEntries: new Map(maps.standaloneEntries).set(
+          change.businessId,
+          [
+            ...entries.filter((row) => row.id !== change.value.id),
+            change.value,
+          ],
+        ),
+      };
+    }
     case "item":
       return {
         ...maps,
@@ -227,6 +253,14 @@ function applyBusinessData(
     receipts: new Map(maps.receipts).set(
       businessId,
       new Map(data.receipts.map((row) => [row.id, row])),
+    ),
+    paymentAccounts: new Map(maps.paymentAccounts).set(
+      businessId,
+      data.paymentAccounts,
+    ),
+    standaloneEntries: new Map(maps.standaloneEntries).set(
+      businessId,
+      data.standaloneEntries,
     ),
   };
 }

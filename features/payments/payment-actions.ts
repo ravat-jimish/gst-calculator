@@ -10,6 +10,7 @@ import {
   type Receipt,
 } from "./receivables";
 import type { InvoiceDraft } from "@/features/invoices/domain/invoice";
+import { validatePaymentAccount } from "./accounts/store";
 import {
   sessionAccess,
   accessFor,
@@ -21,6 +22,7 @@ const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 export async function recordReceipt(input: {
   id: string;
   businessId: string;
+  accountId?: string;
   date: string;
   reference: string;
   received: bigint;
@@ -33,6 +35,7 @@ export async function recordReceipt(input: {
   if (!context) return "Business unavailable or payment permission missing.";
   const { business, actorId } = context;
   const { id, date, received, allocations } = input;
+  const accountId = input.accountId || null;
   const reference = input.reference.trim();
   if (
     !uuid.test(id) ||
@@ -60,6 +63,7 @@ export async function recordReceipt(input: {
   ) => {
     const sameReceipt =
       previous.businessId === business.id &&
+      previous.accountId === accountId &&
       previous.receivedOn === date &&
       previous.reference === reference &&
       previous.allocations.length === allocations.length &&
@@ -130,10 +134,21 @@ export async function recordReceipt(input: {
         if (keys.size > 1)
           return "Choose invoices of the same type, party, and currency.";
         if (previous) return checkRecordedReceipt(previous);
+        const currency =
+          (invoices[0].document as InvoiceDraft).format?.currency ?? "INR";
+        const issue = await validatePaymentAccount(
+          tx,
+          fresh.access,
+          business.id,
+          accountId,
+          currency,
+        );
+        if (issue) return issue;
         const receipt = await tx.paymentReceipt.create({
           data: {
             id,
             businessId: business.id,
+            accountId,
             receivedOn: date,
             reference,
             allocations: {

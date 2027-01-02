@@ -9,7 +9,8 @@ const clear = [
   "BillingAccount", "BusinessEntitlement", "BusinessUsageCounter", "PlanUpgradeRequest",
   "Customer", "CatalogItem", "StockLevel", "StockMovement",
   "Entry", "OpeningCredit", "Gstr2bImport", "BuiltInvoice",
-  "PaymentReceipt", "PaymentAllocation",
+  "PaymentReceipt", "PaymentAllocation", "PaymentAccount", "AccountEntry",
+  "AccountTransfer",
   "AdminUser", "AdminSession", "AdminAccount", "AdminVerification",
   "AdminTwoFactor", "AdminAuditLog", "AdminRateLimit",
 ];

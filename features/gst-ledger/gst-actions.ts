@@ -22,6 +22,7 @@ import {
   createInitialReceipt,
   initialPaymentDetails,
 } from "@/features/payments/initial-payment";
+import { validatePaymentAccount } from "@/features/payments/accounts/store";
 import {
   invoiceSupplyRegions,
   type InvoiceDraft,
@@ -165,6 +166,7 @@ export async function saveEntry(
     status: editId ? "unpaid" : String(form.get("paymentStatus") ?? "unpaid"),
     amount: String(form.get("paymentAmount") ?? ""),
     date: String(form.get("paymentDate") ?? ""),
+    accountId: String(form.get("paymentAccount") ?? ""),
   };
   const paymentValidation = initialPaymentDetails(paymentInput, totalPaise);
   if (typeof paymentValidation === "string") return paymentValidation;
@@ -312,6 +314,16 @@ export async function saveEntry(
           )
         )
           return "You cannot record this payment.";
+        if (paymentValidation) {
+          const issue = await validatePaymentAccount(
+            tx,
+            fresh.access,
+            business.id,
+            paymentValidation.accountId,
+            "INR",
+          );
+          if (issue) return issue;
+        }
         if (
           (form.get("inventoryTrack") === "on" || previous?.trackStock) &&
           !permits(

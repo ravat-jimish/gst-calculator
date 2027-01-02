@@ -30,6 +30,7 @@ const reports = {
   payables: "Payables",
   sales: "Sales vs purchases",
   cash: "Cash in vs cash out",
+  accountLedger: "Account ledger",
   period: "GST period report",
   inventory: "Inventory and margins",
 } as const;
@@ -56,7 +57,7 @@ const groups: { title: string; icon: typeof Wallet; reports: ReportKey[] }[] = [
   {
     title: "Sales & cash",
     icon: ChartNoAxesCombined,
-    reports: ["sales", "cash", "inventory"],
+    reports: ["sales", "cash", "accountLedger", "inventory"],
   },
   {
     title: "Party statements",
@@ -71,7 +72,8 @@ const descriptions: Record<ReportKey, string> = {
   payables: "Bills due to suppliers",
   balances: "Balances before and after a period",
   sales: "Invoice values and GST by period",
-  cash: "Recorded receipts and payments",
+  cash: "Invoice payments and standalone entries",
+  accountLedger: "Credits, debits and running balances by account",
   inventory: "Item sales, costs and stock value",
   customerLedger: "Invoices, receipts and running balance",
   supplierLedger: "Bills, payments and running balance",
@@ -132,11 +134,12 @@ export function ReportIndex({
     : undefined;
   const can = (key: GeneratorReportKey) =>
     !access ||
-    (key === "gstPreparation"
-      ? Object.values(filingFeatures).some((feature) =>
-          permits(access, feature + ".view"),
-        )
-      : permits(access, reportPermissions[key] + ".view"));
+    ((key !== "accountLedger" || permits(access, "payments.accounts.view")) &&
+      (key === "gstPreparation"
+        ? Object.values(filingFeatures).some((feature) =>
+            permits(access, feature + ".view"),
+          )
+        : permits(access, reportPermissions[key] + ".view")));
   const active = useSyncExternalStore(subscribe, currentReport, () => null);
   if (active)
     return (

@@ -1,4 +1,22 @@
-import type { InvoiceCurrency, InvoiceFormat } from "./invoice";
+import type { InvoiceCurrency, InvoiceDraft, InvoiceFormat } from "./invoice";
+
+export type PaymentFooter = {
+  name: string;
+  rows: [string, string][];
+  upiId?: string;
+};
+
+export function paymentRows(draft: InvoiceDraft) {
+  return draft.paymentFooter?.rows ?? invoiceBankRows(draft.bankDetails);
+}
+
+export function upiInstructions(name: string) {
+  return (
+    "Scan this UPI QR to pay " +
+    name +
+    ". Verify the recipient before confirming."
+  );
+}
 
 export const businessSignatureNotice =
   "Computer-generated document. Authorised signature reproduced electronically.";

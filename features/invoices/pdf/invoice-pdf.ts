@@ -1,8 +1,11 @@
 import {
   businessSignatureNotice,
   invoiceAmountInWords,
-  invoiceBankRows,
+  paymentRows,
+  upiInstructions,
 } from "../domain/invoice-footer";
+import { upiPaymentUri } from "@/features/payments/accounts/details";
+import qrcode from "qrcode-generator";
 import { totalTax } from "@/lib/gst";
 import { palette } from "@/lib/palette";
 import { jsPDF } from "jspdf";
@@ -189,14 +192,30 @@ export function buildInvoicePdf(
     box(summaryTop, y + 15);
   }
 
-  const bankRows =
-    draft.type === "SALE" ? invoiceBankRows(draft.bankDetails) : [];
+  const upiId = draft.type === "SALE" ? draft.paymentFooter?.upiId : undefined;
+  const bankRows = draft.type === "SALE" && !upiId ? paymentRows(draft) : [];
   font(9, muted);
   const bankValueX =
     margin +
     Math.max(0, ...bankRows.map(([label]) => pdf.getTextWidth(label))) +
     5;
   const signatureX = margin + (right - margin) * 0.64;
+  const qrSize = 40;
+  const qrTextX = margin + qrSize + 3;
+  const qrTextWidth = signatureX - qrTextX - 6;
+  let qrImage: string | undefined;
+  let qrLines: string[] = [];
+  if (upiId) {
+    const qr = qrcode(0, "M");
+    qr.addData(upiPaymentUri(upiId, supplier.name));
+    qr.make();
+    qrImage = qr.createDataURL(6, 24);
+    font(9);
+    qrLines = [
+      ...pdf.splitTextToSize(upiInstructions(supplier.name), qrTextWidth),
+      ...pdf.splitTextToSize(upiId, qrTextWidth),
+    ];
+  }
   const bankValueWidth = signatureX - bankValueX - 6;
   font(9);
   const values = bankRows.map(([label, value]) => ({
@@ -216,11 +235,17 @@ export function buildInvoicePdf(
     ? pdf.splitTextToSize(businessSignatureNotice, right - signatureX)
     : [];
   const signatureNoticeLineHeight = 4;
+  font(10, ink, true);
+  const bankTitle: string[] = pdf.splitTextToSize(
+    draft.paymentFooter?.name ?? "Bank and payment details",
+    signatureX - margin - 6,
+  );
   const bankHeight = values.reduce(
     (height, { lines }) => height + lines.length * 4.5 + 1,
-    7,
+    7 + (bankTitle.length - 1) * 4.5,
   );
   const sectionHeight = Math.max(
+    qrImage ? Math.max(qrSize, 7 + qrLines.length * 4.5) : 0,
     bankHeight,
     signerLines.length * 4.5 +
       31 +
@@ -239,17 +264,27 @@ export function buildInvoicePdf(
 
   function drawPayment(footerY: number) {
     box(footerY - 5, footerY + sectionHeight);
-    if (values.length)
+    if (values.length || qrImage)
       pdf.line(
         signatureX - 2,
         footerY - 5,
         signatureX - 2,
         footerY + sectionHeight,
       );
-    if (values.length) {
+    if (qrImage) {
+      pdf.addImage(qrImage, "GIF", margin, footerY - 3, qrSize, qrSize);
       font(10, ink, true);
-      pdf.text("Bank and payment details", margin, footerY);
-      let bankY = footerY + 7;
+      pdf.text("UPI payment", qrTextX, footerY);
+      font(9);
+      qrLines.forEach((line, index) =>
+        pdf.text(line, qrTextX, footerY + 6 + index * 4.5),
+      );
+    } else if (values.length) {
+      font(10, ink, true);
+      bankTitle.forEach((line, index) =>
+        pdf.text(line, margin, footerY + index * 4.5),
+      );
+      let bankY = footerY + 7 + (bankTitle.length - 1) * 4.5;
       for (const { label, lines } of values) {
         font(9, muted);
         pdf.text(label, margin, bankY);

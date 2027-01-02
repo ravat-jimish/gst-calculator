@@ -25,11 +25,16 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import { upiPaymentUri } from "@/features/payments/accounts/details";
+import { accountKinds } from "@/features/payments/accounts/model";
+import type { FooterOption } from "../server/payment-footer";
 import { businessDetailsUrl, type BusinessDetails } from "@/lib/business";
 import {
   businessSignatureNotice,
   invoiceAmountInWords,
-  invoiceBankRows,
+  paymentRows,
+  upiInstructions,
 } from "../domain/invoice-footer";
 import { totalTax } from "@/lib/gst";
 import {
@@ -72,6 +77,7 @@ import {
 } from "@/features/inventory/stock/stock-calculations";
 import {
   discardInvoiceDraft,
+  loadInvoicePaymentOptions,
   persistInvoice,
 } from "@/features/invoices/server/invoice-actions";
 import { InitialPaymentFields } from "@/features/payments/initial-payment-fields";
@@ -821,11 +827,15 @@ export function DownloadInvoice({
   template,
   businessId,
   invoiceId,
+  editingId,
+  disabled,
 }: {
   draft: InvoiceDraft;
   template: InvoiceTemplate;
   businessId: string;
   invoiceId?: string;
+  editingId?: string;
+  disabled?: boolean;
 }) {
   const [downloading, setDownloading] = useState(false);
   const access = useLedger().access[businessId];
@@ -846,7 +856,9 @@ export function DownloadInvoice({
           kind: "invoice",
           type: draft.type,
           action,
-          ...(invoiceId ? { invoiceId } : { preview: { draft, template } }),
+          ...(invoiceId
+            ? { invoiceId }
+            : { preview: { draft, template, editingId } }),
         });
       let file = await prepare(share ? "share" : "download");
       if (share) {
@@ -892,7 +904,7 @@ export function DownloadInvoice({
       type="button"
       className="button-with-icon"
       onClick={() => void download()}
-      disabled={downloading}
+      disabled={downloading || disabled}
     >
       {!downloading && <Icon aria-hidden />}
       <LoadingLabel pending={downloading} label="Preparing PDF…">
@@ -934,6 +946,7 @@ function InvoiceEditor({
   const editingSaved = initial?.status === "saved";
   const [savingInvoice, setSavingInvoice] = useState(false);
   const [initialPayment, setInitialPayment] = useState({
+    accountId: "",
     status: "unpaid",
     amount: "",
     date: todayInIndia(),
@@ -963,7 +976,7 @@ function InvoiceEditor({
       },
   );
   const toast = useToast();
-  const { items } = useLedger();
+  const { items, access } = useLedger();
   const business =
     businesses.find((item) => item.id === businessId) ?? businesses[0];
   const defaults = (business && preferences[business.id]) ?? invoiceDefaults;
@@ -992,6 +1005,47 @@ function InvoiceEditor({
     sequence,
   );
   const { currency, grouping, paper, delivery, customAccent } = defaults;
+  const [options, setOptions] = useState<FooterOption[]>([]);
+  const [loadingOptions, setLoadingOptions] = useState(false);
+  const [optionsFailed, setOptionsFailed] = useState(false);
+  const canChoose = permits(access[business?.id], "payments.accounts.view");
+  useEffect(() => {
+    if (step !== 3 || details.type !== "SALE" || !canChoose || !business?.id)
+      return;
+    let current = true;
+    setLoadingOptions(true);
+    setOptionsFailed(false);
+    loadInvoicePaymentOptions(business.id)
+      .then((accounts) => {
+        if (current) setOptions(accounts);
+      })
+      .catch(() => {
+        if (current) setOptionsFailed(true);
+      })
+      .finally(() => {
+        if (current) setLoadingOptions(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [business?.id, canChoose, details.type, step]);
+  const footerId = details.footerAccountId ?? "";
+  const savedFooter =
+    editingSaved && (initial.draft.footerAccountId ?? "") === footerId
+      ? initial.draft
+      : undefined;
+  const choices = options.filter(
+    (account) => account.currency === (details.format?.currency ?? currency),
+  );
+  const selected = choices.find((account) => account.id === footerId);
+  const footerError =
+    footerId && !savedFooter && !loadingOptions
+      ? (selected?.error ??
+        (!selected ? "Choose an available payment account." : ""))
+      : "";
+  const footerBlocked = Boolean(
+    footerError || (loadingOptions && footerId && !savedFooter),
+  );
   const address = business?.address?.trim() ?? "";
   const stockLines = details.lines.filter(
     (line) =>
@@ -1001,12 +1055,15 @@ function InvoiceEditor({
   const trackStock = tracksItems && (details.trackStock ?? !editingSaved);
   const draft: InvoiceDraft = {
     ...details,
+    paymentFooter: savedFooter ? savedFooter.paymentFooter : selected?.footer,
     bankDetails:
-      details.type === "SALE"
-        ? editingSaved
-          ? details.bankDetails
-          : defaults.bankDetails
-        : undefined,
+      details.type !== "SALE"
+        ? undefined
+        : savedFooter
+          ? savedFooter.bankDetails
+          : !footerId || selected?.kind === "CASH"
+            ? defaults.bankDetails
+            : undefined,
     signatureImage:
       details.type === "SALE"
         ? editingSaved
@@ -1317,7 +1374,15 @@ function InvoiceEditor({
                     aria-label="Business registration"
                     value={business.id}
                     disabled={editingSaved}
-                    onChange={(event) => setBusinessId(event.target.value)}
+                    onChange={(event) => {
+                      setBusinessId(event.target.value);
+                      setOptions([]);
+                      update("footerAccountId", "");
+                      setInitialPayment((payment) => ({
+                        ...payment,
+                        accountId: "",
+                      }));
+                    }}
                   >
                     {businesses.map((item) => (
                       <option key={item.id} value={item.id}>
@@ -1565,9 +1630,75 @@ function InvoiceEditor({
         <>
           <div className="invoice-review-layout">
             <div className="invoice-review-controls">
+              {draft.type === "SALE" && (
+                <section className="panel stack invoice-footer-picker">
+                  <label>
+                    Payment details on invoice
+                    <select
+                      value={footerId}
+                      disabled={loadingOptions || savingInvoice}
+                      onChange={(event) =>
+                        update("footerAccountId", event.target.value)
+                      }
+                    >
+                      <option value="">Cash · Configure Invoice default</option>
+                      {footerId && !selected && (
+                        <option value={footerId}>
+                          {savedFooter?.paymentFooter?.name ??
+                            "Previously selected account"}
+                        </option>
+                      )}
+                      {choices
+                        .filter(
+                          (account) =>
+                            account.kind !== "CASH" || account.id === footerId,
+                        )
+                        .map((account) => {
+                          const kind =
+                            accountKinds[
+                              account.kind as keyof typeof accountKinds
+                            ];
+                          const label =
+                            account.name.toLowerCase() === kind.toLowerCase()
+                              ? account.name
+                              : account.name + " · " + kind;
+                          return (
+                            <option key={account.id} value={account.id}>
+                              {label}
+                            </option>
+                          );
+                        })}
+                    </select>
+                  </label>
+                  {loadingOptions ? (
+                    <small role="status">Loading accounts…</small>
+                  ) : optionsFailed ? (
+                    <small role="alert">
+                      Could not load accounts. Go back and try again.
+                    </small>
+                  ) : footerError ? (
+                    <small role="alert">
+                      {footerError}. Update the account in Payments or choose
+                      another.
+                    </small>
+                  ) : (
+                    <small className="muted">
+                      {savedFooter
+                        ? "Using the original invoice details."
+                        : draft.paymentFooter?.upiId
+                          ? "The QR code will replace the bank details."
+                          : !footerId || selected?.kind === "CASH"
+                            ? "Uses Settings → Configure Invoice."
+                            : "These details will appear below the invoice totals."}
+                    </small>
+                  )}
+                </section>
+              )}
               {!editingSaved && (
                 <section className="panel invoice-preview-payment">
                   <InitialPaymentFields
+                    businessId={business.id}
+                    currency={currency}
                     value={initialPayment}
                     onChange={setInitialPayment}
                     purchase={draft.type === "PURCHASE"}
@@ -1697,7 +1828,7 @@ function InvoiceEditor({
                 <button
                   type="button"
                   className="secondary"
-                  disabled={saveDisabled}
+                  disabled={saveDisabled || footerBlocked}
                   onClick={() => save("draft")}
                 >
                   Save draft
@@ -1705,7 +1836,7 @@ function InvoiceEditor({
               )}
               <button
                 type="button"
-                disabled={saveDisabled}
+                disabled={saveDisabled || footerBlocked}
                 onClick={() => save("saved")}
               >
                 <LoadingLabel pending={savingInvoice} label="Saving…">
@@ -1721,6 +1852,8 @@ function InvoiceEditor({
               />
               <div className="builder-footer">
                 <DownloadInvoice
+                  editingId={editingSaved ? initial.id : undefined}
+                  disabled={footerBlocked}
                   draft={draft}
                   template={template}
                   businessId={business.id}
@@ -2584,18 +2717,39 @@ function InvoicePreview({
       </div>
       {draft.type === "SALE" && (
         <div className="invoice-footer-row invoice-footer-payment">
-          {invoiceBankRows(draft.bankDetails).length > 0 && (
-            <section className="invoice-footer-bank">
-              <h3>Bank and payment details</h3>
-              <dl>
-                {invoiceBankRows(draft.bankDetails).map(([label, value]) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
-              </dl>
+          {draft.paymentFooter?.upiId ? (
+            <section className="invoice-footer-upi">
+              <QRCodeSVG
+                value={upiPaymentUri(draft.paymentFooter.upiId, supplier.name)}
+                size={144}
+                level="M"
+                marginSize={4}
+                bgColor="#ffffff"
+                fgColor="#000000"
+                title={"UPI QR for " + supplier.name}
+              />
+              <div>
+                <h3>UPI payment</h3>
+                <p>{upiInstructions(supplier.name)}</p>
+                <strong>{draft.paymentFooter.upiId}</strong>
+              </div>
             </section>
+          ) : (
+            paymentRows(draft).length > 0 && (
+              <section className="invoice-footer-bank">
+                <h3>
+                  {draft.paymentFooter?.name ?? "Bank and payment details"}
+                </h3>
+                <dl>
+                  {paymentRows(draft).map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )
           )}
           <section className="invoice-signature-block">
             <p>For {supplier.name}</p>

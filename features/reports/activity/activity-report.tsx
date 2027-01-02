@@ -82,6 +82,7 @@ export function ActivityReport({
         [
           row.party,
           row.reference,
+          row.standalone ?? "",
           ...row.invoices.map((invoice) => invoice.number),
         ].some((value) => value.toLowerCase().includes(term))),
   );
@@ -174,7 +175,7 @@ export function ActivityReport({
       </p>
       <p className="muted">
         {cash
-          ? "By payment date, with invoice allocations."
+          ? "By payment date, including standalone entries and invoice allocations."
           : "By invoice date. Totals include GST where charged."}
       </p>
       <div className="financial-filters financial-controls">
@@ -352,7 +353,7 @@ export function ActivityReport({
                       "Direction",
                       "Party",
                       "Reference",
-                      "Allocated invoices",
+                      "Invoices or entry",
                       "Amount",
                     ]
                   : [
@@ -379,6 +380,7 @@ export function ActivityReport({
                   <td>{row.party}</td>
                   {cash && <td>{row.reference || "–"}</td>}
                   <td>
+                    {row.standalone}
                     {row.invoices.map((invoice) => (
                       <span key={invoice.id}>
                         <LedgerLink href={invoiceDetailUrl(invoice.id)}>

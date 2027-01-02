@@ -18,6 +18,7 @@ import {
   activityPeriod,
   activityTimeline,
   cashActivity,
+  standaloneActivity,
   invoiceActivity,
 } from "@/features/reports/activity/activity-data";
 import { ageBalances } from "@/features/reports/ageing/ageing";
@@ -239,7 +240,17 @@ export function financialData(
     const labels = cash
       ? { SALE: "Cash in", PURCHASE: "Cash out" }
       : { SALE: "Sales", PURCHASE: "Purchases" };
-    const rows = (cash ? payments : invoices).filter(
+    const rows = (
+      cash
+        ? [
+            ...payments,
+            ...standaloneActivity(
+              ledger.standaloneEntries,
+              ledger.paymentAccounts,
+            ),
+          ]
+        : invoices
+    ).filter(
       (row) =>
         row.date >= from &&
         row.date <= to &&
@@ -249,6 +260,7 @@ export function financialData(
           [
             row.party,
             row.reference,
+            row.standalone ?? "",
             ...row.invoices.map((invoice) => invoice.number),
           ].some((value) => value.toLowerCase().includes(term))),
     );
@@ -295,7 +307,7 @@ export function financialData(
         "Type",
         "Party",
         ...(cash ? ["Reference"] : []),
-        "Invoice",
+        cash ? "Invoices or entry" : "Invoice",
         ...(cash ? [] : ["Taxable", "GST"]),
         "Total",
       ],
@@ -304,15 +316,16 @@ export function financialData(
         labels[row.type],
         row.party,
         ...(cash ? [row.reference] : []),
-        row.invoices
-          .map(
-            (i) =>
-              i.number +
-              (i.allocated === undefined
-                ? ""
-                : " (" + money(i.allocated) + ")"),
-          )
-          .join(", "),
+        row.standalone ??
+          row.invoices
+            .map(
+              (i) =>
+                i.number +
+                (i.allocated === undefined
+                  ? ""
+                  : " (" + money(i.allocated) + ")"),
+            )
+            .join(", "),
         ...(cash ? [] : [money(row.taxable ?? 0n), money(row.gst ?? 0n)]),
         money(row.amount),
       ]),

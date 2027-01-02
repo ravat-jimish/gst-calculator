@@ -96,6 +96,7 @@ export async function ownerDataExport(userId: string, signal: AbortSignal) {
         orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
         include: { allocations: true },
       },
+      paymentAccounts: { include: { entries: true, outgoing: true } },
       paymentReceipts: {
         orderBy: [{ receivedOn: "asc" }, { id: "asc" }],
         include: { allocations: true },

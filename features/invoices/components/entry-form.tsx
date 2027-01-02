@@ -114,6 +114,7 @@ export function EntryForm({
     .sort((a, b) => a.name.localeCompare(b.name))
     .slice(0, 5);
   const [initialPayment, setInitialPayment] = useState({
+    accountId: "",
     status: "unpaid",
     amount: "",
     date: todayInIndia(),
@@ -514,6 +515,7 @@ export function EntryForm({
           )}
           {!entry && (
             <InitialPaymentFields
+              businessId={businessId}
               value={initialPayment}
               onChange={setInitialPayment}
               purchase={type === "PURCHASE"}

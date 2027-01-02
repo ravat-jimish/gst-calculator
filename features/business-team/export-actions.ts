@@ -37,6 +37,8 @@ export async function authorizeEmail(
         const view = permission.slice(0, permission.lastIndexOf(".")) + ".view";
         if (
           !permits(context.access, view) ||
+          (view === "reports.account_ledger.view" &&
+            !permits(context.access, "payments.accounts.view")) ||
           (generatorPermission &&
             (!permits(context.access, "reports.generator.view") ||
               !permits(context.access, "reports.generator.generate")))

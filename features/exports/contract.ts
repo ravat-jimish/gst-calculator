@@ -19,7 +19,11 @@ export type InvoiceRequest = {
   type: "SALE" | "PURCHASE";
   action: "share" | "download";
   invoiceId?: string;
-  preview?: { draft: InvoiceDraft; template: InvoiceTemplate };
+  preview?: {
+    draft: InvoiceDraft;
+    template: InvoiceTemplate;
+    editingId?: string;
+  };
 };
 export type LabelRequest = {
   kind: "barcode";

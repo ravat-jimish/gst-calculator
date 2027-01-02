@@ -1,4 +1,4 @@
-import type { InvoiceBank } from "./invoice-footer";
+import type { InvoiceBank, PaymentFooter } from "./invoice-footer";
 import { palette } from "@/lib/palette";
 import {
   decimalToHundredths,
@@ -166,6 +166,8 @@ export type InvoiceDraft = {
   deliveryAddress?: string;
   signatureImage?: string;
   bankDetails?: InvoiceBank;
+  footerAccountId?: string;
+  paymentFooter?: PaymentFooter;
   postedToGst?: boolean;
   claimCredit?: boolean;
   trackStock?: boolean;

@@ -33,6 +33,7 @@ import {
 import { ActivityReport } from "@/features/reports/activity/activity-report";
 import {
   cashActivity,
+  standaloneActivity,
   invoiceActivity,
 } from "@/features/reports/activity/activity-data";
 import { AgeingReport } from "@/features/reports/ageing/ageing-report";
@@ -61,6 +62,7 @@ import { InvoiceBuilder } from "@/features/invoices/components/invoice-builder";
 import { buildReceivables } from "@/features/payments/receivables";
 import { TradingDirectory } from "@/features/contacts/trading-directory";
 import { Payments } from "@/features/payments/payments";
+import { Accounts } from "@/features/payments/accounts/accounts";
 import { BusinessDashboard } from "./business-dashboard";
 import { InventoryWorkspace } from "@/features/inventory/inventory-workspace";
 import { InventoryReports } from "@/features/reports/inventory/inventory-reports";
@@ -96,7 +98,10 @@ export function LedgerWorkspace({
   const view = Object.hasOwn(viewLabels, query.view ?? "")
     ? (query.view as View)
     : "dashboard";
-  const paymentsView = view === "payments" || view === "payment-history";
+  const paymentsView =
+    view === "payments" ||
+    view === "payment-history" ||
+    view === "payment-accounts";
   const invoiceSection = Object.hasOwn(
     invoiceSectionLabels,
     query.invoiceSection ?? "",
@@ -131,40 +136,42 @@ export function LedgerWorkspace({
             : !(can("sales.invoice.view") || can("purchase.invoice.view"))
         : view === "payments"
           ? !(can("payments.receivable.view") || can("payments.payable.view"))
-          : view === "payment-history"
-            ? !can("payments.history.view")
-            : view === "items"
-              ? !(
-                  can("inventory.items.view") ||
-                  can("inventory.movements.view") ||
-                  can("barcode.view")
-                )
-              : view === "gst"
-                ? ![
-                    "overview",
-                    "output",
-                    "input",
-                    "parties",
-                    "settlement",
-                    "review",
-                    "reconciliation",
-                    "filing.gstr1",
-                    "filing.hsn",
-                    "filing.purchase_register",
-                    "filing.gstr3b",
-                    "filing.gstr9",
-                  ].some((key) => can("gst." + key + ".view"))
-                : view === "reports"
-                  ? !Object.keys(reportPermissions).some((key) =>
-                      can(reportPermissions[key] + ".view"),
-                    ) && !can("reports.generator.view")
-                  : view === "sales"
-                    ? !can("sales.invoice.view")
-                    : view === "purchases"
-                      ? !can("purchase.invoice.view")
-                      : settingsSection === "invoices"
-                        ? !can("invoice.settings.view")
-                        : false);
+          : view === "payment-accounts"
+            ? !can("payments.accounts.view")
+            : view === "payment-history"
+              ? !can("payments.history.view")
+              : view === "items"
+                ? !(
+                    can("inventory.items.view") ||
+                    can("inventory.movements.view") ||
+                    can("barcode.view")
+                  )
+                : view === "gst"
+                  ? ![
+                      "overview",
+                      "output",
+                      "input",
+                      "parties",
+                      "settlement",
+                      "review",
+                      "reconciliation",
+                      "filing.gstr1",
+                      "filing.hsn",
+                      "filing.purchase_register",
+                      "filing.gstr3b",
+                      "filing.gstr9",
+                    ].some((key) => can("gst." + key + ".view"))
+                  : view === "reports"
+                    ? !Object.keys(reportPermissions).some((key) =>
+                        can(reportPermissions[key] + ".view"),
+                      ) && !can("reports.generator.view")
+                    : view === "sales"
+                      ? !can("sales.invoice.view")
+                      : view === "purchases"
+                        ? !can("purchase.invoice.view")
+                        : settingsSection === "invoices"
+                          ? !can("invoice.settings.view")
+                          : false);
   const preferredGstPeriod = businessId
     ? ledger.invoicePreferences[businessId]?.gstReportingPeriod
     : undefined;
@@ -220,6 +227,25 @@ export function LedgerWorkspace({
   const cashRows = useMemo(
     () => (view === "reports" ? cashActivity(receivables) : []),
     [view, receivables],
+  );
+  const cashFlow = useMemo(
+    () =>
+      businessId && view === "reports"
+        ? [
+            ...cashRows,
+            ...standaloneActivity(
+              ledger.standaloneEntries.get(businessId) ?? [],
+              ledger.paymentAccounts.get(businessId) ?? [],
+            ),
+          ]
+        : [],
+    [
+      businessId,
+      view,
+      cashRows,
+      ledger.standaloneEntries,
+      ledger.paymentAccounts,
+    ],
   );
   const {
     kind: period,
@@ -461,6 +487,8 @@ export function LedgerWorkspace({
           </section>
         ) : view === "items" ? (
           <InventoryWorkspace key={business?.id} businessId={business?.id} />
+        ) : view === "payment-accounts" && business ? (
+          <Accounts key={business.id} business={business} />
         ) : paymentsView ? (
           <Payments
             key={`${view}:${business?.id}:${query.invoiceType ?? ""}:${query.openOnly ?? ""}:${query.recordPayment ?? ""}`}
@@ -585,6 +613,10 @@ export function LedgerWorkspace({
                 render={(report) => {
                   const gst = generatedGst[report];
                   if (gst) return renderGst(...gst);
+                  if (report === "accountLedger")
+                    return (
+                      <Accounts key={business.id} business={business} report />
+                    );
                   if (report === "balances")
                     return (
                       <PartyBalancesReport
@@ -654,7 +686,7 @@ export function LedgerWorkspace({
                           end.toISOString()
                         }
                         kind={kind}
-                        rows={report === "sales" ? invoiceRows : cashRows}
+                        rows={report === "sales" ? invoiceRows : cashFlow}
                         businessName={business.name}
                         start={start.toISOString().slice(0, 10)}
                         end={new Date(+end - 86_400_000)

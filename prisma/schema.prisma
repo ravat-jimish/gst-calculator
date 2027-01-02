@@ -258,6 +258,7 @@ model Business {
   openingCredits     OpeningCredit[]
   builtInvoices      BuiltInvoice[]
   paymentReceipts    PaymentReceipt[]
+  paymentAccounts    PaymentAccount[]
   stockMovements     StockMovement[]
   stockLevels        StockLevel[]
   gstr2bImports      Gstr2bImport[]
@@ -400,16 +401,71 @@ model BuiltInvoice {
   @@unique([businessId, finalNumber])
 }
 
+model PaymentAccount {
+  id          String @id @default(cuid())
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name        String
+  kind        String
+  currency    String @default("INR")
+  details     Json @default("{}")
+  archived    Boolean @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  receipts    PaymentReceipt[]
+  entries     AccountEntry[]
+  outgoing    AccountTransfer[] @relation("TransferSource")
+  incoming    AccountTransfer[] @relation("TransferDestination")
+
+  @@unique([businessId, id])
+  @@unique([businessId, id, currency])
+}
+
+model AccountTransfer {
+  id            String @id
+  businessId    String
+  sourceId      String
+  destinationId String
+  currency      String
+  date          String
+  amountMinor   BigInt
+  reference     String @default("")
+  createdAt     DateTime @default(now())
+  source        PaymentAccount @relation("TransferSource", fields: [businessId, sourceId, currency], references: [businessId, id, currency], onDelete: Cascade, onUpdate: Restrict)
+  destination   PaymentAccount @relation("TransferDestination", fields: [businessId, destinationId, currency], references: [businessId, id, currency], onDelete: Cascade, onUpdate: Restrict)
+
+  @@index([businessId, sourceId, date])
+  @@index([businessId, destinationId, date])
+}
+
+model AccountEntry {
+  id          String @id
+  accountId   String
+  account     PaymentAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  date        String
+  direction   String
+  amountMinor BigInt
+  description String
+  reference   String @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([accountId, date])
+}
+
 model PaymentReceipt {
   id          String              @id
   businessId  String
   business    Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  accountId   String?
+  account     PaymentAccount? @relation(fields: [businessId, accountId], references: [businessId, id], onDelete: Cascade)
   receivedOn  String
   reference   String
   createdAt   DateTime            @default(now())
   allocations PaymentAllocation[]
 
   @@index([businessId, receivedOn])
+  @@index([businessId, accountId])
 }
 
 model PaymentAllocation {

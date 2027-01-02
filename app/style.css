@@ -5014,6 +5014,32 @@ details[open] > summary > .dropdown-chevron {
 .invoice-footer-row h3 {
   font-size: 0.8125rem;
 }
+.invoice-footer-picker {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.invoice-footer-picker select {
+  width: 100%;
+  min-width: 0;
+}
+.invoice-footer-upi {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.invoice-footer-upi svg {
+  max-width: 100%;
+  height: auto;
+}
+.invoice-footer-upi div {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.invoice-footer-upi p {
+  margin: 0.375rem 0;
+}
 .invoice-footer-bank dl {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

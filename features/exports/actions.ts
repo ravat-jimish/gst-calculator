@@ -16,8 +16,12 @@ import {
 import { filingFeatures } from "@/features/gst-ledger/filing/filing-documents";
 import { readBusinessLedger } from "@/features/workspace/read-business-ledger";
 import { invoiceFile } from "./invoice-file";
+import { resolvePaymentFooter } from "@/features/invoices/server/payment-footer";
+import { readInvoicePreferences } from "@/features/invoices/configuration/invoice-preferences";
+import type { InvoiceDraft } from "@/features/invoices/domain/invoice";
 import { barcodeFile } from "./barcode-file";
 import { reportFile } from "./report-file";
+import { accountFile } from "@/features/payments/accounts/report";
 import type { FileRequest, ExportFile, ReportRequest } from "./contract";
 
 const reports = new Set(Object.values(reportPermissions));
@@ -108,7 +112,37 @@ export async function exportDocument(
             )
           )
             return denied;
-          return invoiceFile(request, business);
+          let saved: InvoiceDraft | undefined;
+          if (preview.editingId) {
+            if (
+              typeof preview.editingId !== "string" ||
+              !can(invoicePermission(type, "edit")) ||
+              !can(invoicePermission(type, "view"))
+            )
+              return denied;
+            const source = await tx.builtInvoice.findFirst({
+              where: {
+                id: preview.editingId,
+                businessId,
+                status: "saved",
+                entryId: null,
+              },
+              select: { document: true },
+            });
+            saved = source?.document as InvoiceDraft | undefined;
+            if (saved?.type !== type) return denied;
+          }
+          const settings = readInvoicePreferences(business.invoicePreferences);
+          const error = await resolvePaymentFooter(
+            tx,
+            businessId,
+            access,
+            preview.draft,
+            settings.bankDetails,
+            saved,
+          );
+          if (error) return error;
+          return invoiceFile(request, business, undefined, saved);
         }
         if (request.kind === "barcode") {
           if (
@@ -165,6 +199,11 @@ export async function exportDocument(
         if (request.kind !== "report" || !reportAllowed(access, request))
           return denied;
         if (
+          request.feature === "reports.account_ledger" &&
+          !can("payments.accounts.view")
+        )
+          return denied;
+        if (
           !(await consumeMonthly(
             tx,
             businessId,
@@ -173,6 +212,8 @@ export async function exportDocument(
           ))
         )
           return "Your monthly report export limit has been reached.";
+        if (request.feature === "reports.account_ledger")
+          return accountFile(tx, business, access, request);
         const ledger = await readBusinessLedger(tx, context);
         return reportFile(tx, business, ledger, request);
       },
