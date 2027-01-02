@@ -87,6 +87,7 @@ async function archiveAndDeleteDueUser(userId: string, now: Date) {
               openingCredits: true,
               builtInvoices: { include: { allocations: true } },
               paymentReceipts: { include: { allocations: true } },
+              paymentAccounts: { include: { entries: true, outgoing: true } },
               gstr2bImports: true,
             },
           },

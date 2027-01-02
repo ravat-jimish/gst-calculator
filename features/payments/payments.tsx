@@ -15,6 +15,8 @@ import { todayInIndia } from "@/lib/period";
 import type { Receipt, Receivable, Receivables } from "./receivables";
 import { LoadingLabel } from "@/app/loading-indicator";
 import { recordReceipt } from "./payment-actions";
+import { AccountSelector } from "./accounts/selector";
+import { assignPayment } from "./accounts/actions";
 import { useToast } from "@/app/toast";
 import {
   ListDateRange,
@@ -87,7 +89,9 @@ export function Payments({
   data: Receivables;
 }) {
   const businessId = business?.id;
-  const { commit, access } = useLedger();
+  const { commit, access, paymentAccounts } = useLedger();
+  const accounts = businessId ? (paymentAccounts.get(businessId) ?? []) : [];
+  const [assigning, setAssigning] = useState(false);
   const scope = businessId ? access[businessId] : undefined;
   const can = (key: string) => permits(scope, key);
   const canRecord = (invoice: Receivable) =>
@@ -166,6 +170,11 @@ export function Payments({
             )) &&
           (!query ||
             receipt.reference.toLowerCase().includes(query) ||
+            accounts.some(
+              (a) =>
+                a.id === receipt.accountId &&
+                a.name.toLowerCase().includes(query),
+            ) ||
             receipt.allocations.some(({ invoiceId }) => {
               const invoice = invoiceById.get(invoiceId);
               return invoice && matchesInvoice(invoice, query);
@@ -210,7 +219,7 @@ export function Payments({
             }
             placeholder={
               history
-                ? "Invoice, party, GSTIN, or reference"
+                ? "Invoice, party, account, or reference"
                 : "Invoice number, party, or GSTIN"
             }
             value={search}
@@ -220,6 +229,14 @@ export function Payments({
         {history ? (
           <div className="payment-heading-actions">
             {filterToggle}
+            {business && can("payments.accounts.view") && (
+              <LedgerLink
+                className="home-link secondary"
+                href="/payments/accounts"
+              >
+                Accounts
+              </LedgerLink>
+            )}
             <LedgerLink className="home-link secondary" href={navigationHref}>
               <ArrowLeft aria-hidden /> Payments
             </LedgerLink>
@@ -227,6 +244,14 @@ export function Payments({
         ) : (
           <div className="payment-heading-actions">
             {filterToggle}
+            {business && can("payments.accounts.view") && (
+              <LedgerLink
+                className="home-link secondary"
+                href="/payments/accounts"
+              >
+                Accounts
+              </LedgerLink>
+            )}
             {business && can("payments.history.view") && (
               <LedgerLink
                 className="icon-button secondary"
@@ -411,6 +436,75 @@ export function Payments({
                     </div>
                     <strong>{formatInvoiceAmount(total, first?.format)}</strong>
                   </div>
+                  {first && businessId && can("payments.accounts.view") && (
+                    <div className="account-assignment">
+                      <span>
+                        {first.type === "SALE" ? "Credit" : "Debit"} ·{" "}
+                        {accounts.find((a) => a.id === payment.accountId)
+                          ?.name ?? "Unassigned"}
+                      </span>
+                      {can("payments.accounts.assign") &&
+                        can(
+                          first.type === "SALE"
+                            ? "payments.receive.create"
+                            : "payments.pay.create",
+                        ) &&
+                        accounts.some(
+                          (a) =>
+                            !a.archived &&
+                            a.currency === currency(first) &&
+                            a.id !== payment.accountId,
+                        ) && (
+                          <select
+                            aria-label="Assign payment account"
+                            value=""
+                            disabled={assigning}
+                            onChange={async (event) => {
+                              const id = event.target.value;
+                              if (!id || assigning) return;
+                              setAssigning(true);
+                              try {
+                                const result = await assignPayment(
+                                  businessId,
+                                  payment.id,
+                                  payment.accountId ?? null,
+                                  id,
+                                );
+                                if (typeof result === "string")
+                                  return toast(result, "error");
+                                commit({ kind: "receipt", value: result });
+                                toast("Payment account updated.");
+                              } catch {
+                                toast(
+                                  "Could not change this account. Try again.",
+                                  "error",
+                                );
+                              } finally {
+                                setAssigning(false);
+                              }
+                            }}
+                          >
+                            <option value="">
+                              {payment.accountId
+                                ? "Change account"
+                                : "Assign account"}
+                            </option>
+                            {accounts
+                              .filter(
+                                (a) =>
+                                  !a.archived &&
+                                  a.currency === currency(first) &&
+                                  a.id !== payment.accountId,
+                              )
+                              .map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.name}
+                                </option>
+                              ))}
+                          </select>
+                        )}
+                    </div>
+                  )}
                   <dl className="payment-history-allocations">
                     {payment.allocations.map(({ invoiceId, amount }) => (
                       <div key={invoiceId}>
@@ -675,6 +769,7 @@ function ReceiptEditor({
       const result = await recordReceipt({
         id: (receiptId.current ??= crypto.randomUUID()),
         businessId,
+        accountId: String(form.get("paymentAccount") ?? ""),
         date: String(form.get("date")),
         reference: String(form.get("reference") ?? ""),
         received: receivedMinor,
@@ -757,6 +852,14 @@ function ReceiptEditor({
                   ))}
                 </select>
               </label>
+            )}
+            {eligible[0] && (
+              <AccountSelector
+                key={group(eligible[0])}
+                businessId={businessId}
+                currency={currency(eligible[0])}
+                outgoing={outgoing}
+              />
             )}
             <div className="receipt-date-amount">
               <label>

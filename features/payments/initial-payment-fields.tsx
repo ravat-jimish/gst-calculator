@@ -2,15 +2,20 @@
 
 import { todayInIndia } from "@/lib/period";
 import type { InitialPayment } from "./initial-payment";
+import { AccountSelector } from "./accounts/selector";
 
 export function InitialPaymentFields({
   value,
   onChange,
   purchase,
+  businessId,
+  currency = "INR",
 }: {
   value: InitialPayment;
   onChange: (value: InitialPayment) => void;
   purchase: boolean;
+  businessId: string;
+  currency?: string;
 }) {
   return (
     <div className="stack">
@@ -20,7 +25,11 @@ export function InitialPaymentFields({
           name="paymentStatus"
           value={value.status}
           onChange={(event) =>
-            onChange({ ...value, status: event.target.value })
+            onChange({
+              ...value,
+              status: event.target.value,
+              accountId: event.target.value === "unpaid" ? "" : value.accountId,
+            })
           }
         >
           <option value="unpaid">Unpaid</option>
@@ -28,6 +37,15 @@ export function InitialPaymentFields({
           <option value="paid">Fully paid</option>
         </select>
       </label>
+      {value.status !== "unpaid" && (
+        <AccountSelector
+          businessId={businessId}
+          currency={currency}
+          outgoing={purchase}
+          value={value.accountId ?? ""}
+          onChange={(accountId) => onChange({ ...value, accountId })}
+        />
+      )}
       {value.status === "partial" && (
         <label>
           {purchase ? "Amount already paid" : "Amount already received"}

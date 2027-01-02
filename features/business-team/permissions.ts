@@ -43,6 +43,7 @@ export const reportPermissions: Record<string, string> = {
   payables: "reports.payables",
   sales: "reports.sales_purchases",
   cash: "reports.cash_flow",
+  accountLedger: "reports.account_ledger",
   period: "reports.gst_period",
   inventory: "reports.inventory",
   gstOverview: "gst.overview",

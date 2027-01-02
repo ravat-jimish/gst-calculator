@@ -7,6 +7,10 @@ import type { Receivables } from "@/features/payments/receivables";
 import type { CachedEntry } from "@/lib/ledger-data";
 import { invoiceAmounts, totalTax } from "@/lib/gst";
 import { validDate } from "@/lib/period";
+import type {
+  Account,
+  StandaloneEntry,
+} from "@/features/payments/accounts/model";
 
 export type ActivityRow = {
   id: string;
@@ -18,6 +22,7 @@ export type ActivityRow = {
   amount: bigint;
   reference: string;
   invoices: { id: string; number: string; allocated?: bigint }[];
+  standalone?: string;
   taxable?: bigint;
   gst?: bigint;
 };
@@ -91,6 +96,31 @@ export function cashActivity(data: Receivables): ActivityRow[] {
       groups.set(key, row);
     }
     return [...groups.values()];
+  });
+}
+
+export function standaloneActivity(
+  entries: StandaloneEntry[],
+  accounts: Account[],
+): ActivityRow[] {
+  const byId = new Map(accounts.map((account) => [account.id, account]));
+  return entries.flatMap((entry) => {
+    const account = byId.get(entry.accountId);
+    if (!account) return [];
+    return [
+      {
+        id: "standalone:" + entry.id,
+        date: entry.date,
+        currency: account.currency as InvoiceCurrency,
+        type: entry.amount > 0n ? "SALE" : "PURCHASE",
+        amount: entry.amount > 0n ? entry.amount : -entry.amount,
+        party: "Standalone · " + account.name,
+        partyKey: "account:" + account.id,
+        reference: entry.reference,
+        standalone: entry.description,
+        invoices: [],
+      },
+    ];
   });
 }
 

@@ -19,6 +19,7 @@ export function invoiceFile(
     invoicePreferences: unknown;
   },
   saved?: { document: unknown; template: string },
+  editing?: InvoiceDraft,
 ) {
   const template = saved?.template ?? request.preview?.template;
   const draft = saved
@@ -64,9 +65,9 @@ export function invoiceFile(
       address: business.address ?? "",
     };
     draft.signatureImage =
-      draft.type === "SALE" ? preferences.signatureImage : undefined;
-    draft.bankDetails =
-      draft.type === "SALE" ? preferences.bankDetails : undefined;
+      draft.type === "SALE"
+        ? (editing ?? preferences).signatureImage
+        : undefined;
   }
   const pdf = buildInvoicePdf(draft, template as InvoiceTemplate);
   return {

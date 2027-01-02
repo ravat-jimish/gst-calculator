@@ -21,6 +21,7 @@ import {
 import { cachedPartySelect } from "@/lib/ledger-data";
 import type { InvoiceDraft } from "@/features/invoices/domain/invoice";
 import type { InvoiceRecord } from "@/features/invoices/domain/invoice-record";
+import { accountSelect } from "@/features/payments/accounts/model";
 
 const pageSize = 500;
 
@@ -164,6 +165,33 @@ export async function readBusinessLedger(
   );
   return {
     entries: cachedEntries,
+    standaloneEntries:
+      can("payments.accounts.view") && can("reports.cash_flow.view")
+        ? (
+            await tx.accountEntry.findMany({
+              where: { account: { businessId } },
+              select: {
+                id: true,
+                date: true,
+                description: true,
+                reference: true,
+                accountId: true,
+                amountMinor: true,
+                direction: true,
+              },
+            })
+          ).map(({ direction, amountMinor, ...entry }) => ({
+            ...entry,
+            amount: direction === "CREDIT" ? amountMinor : -amountMinor,
+          }))
+        : [],
+    paymentAccounts: can("payments.accounts.view")
+      ? await tx.paymentAccount.findMany({
+          where,
+          select: accountSelect,
+          orderBy: { name: "asc" },
+        })
+      : [],
     openings:
       can("gst.overview.view") ||
       can("gst.settlement.view") ||
@@ -187,7 +215,11 @@ export async function readBusinessLedger(
           );
         }),
       )
-      .map(toCachedReceipt),
+      .map((row) =>
+        toCachedReceipt(
+          can("payments.accounts.view") ? row : { ...row, accountId: null },
+        ),
+      ),
     stockMovements:
       can("inventory.movements.view") || can("inventory.stock.view")
         ? stockMovements.map((row) => ({

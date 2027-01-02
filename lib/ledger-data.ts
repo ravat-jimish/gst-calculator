@@ -7,6 +7,10 @@ import type {
   TradingPartyKind,
 } from "@/features/contacts/trading-party-actions";
 import type { Receipt } from "@/features/payments/receivables";
+import type {
+  Account,
+  StandaloneEntry,
+} from "@/features/payments/accounts/model";
 import type { Movement } from "@/features/inventory/stock/stock-calculations";
 
 export const cachedPartySelect = {
@@ -102,6 +106,8 @@ export type BusinessLedgerData = {
   openings: CachedOpening[];
   invoices: InvoiceRecord[];
   receipts: Receipt[];
+  paymentAccounts: Account[];
+  standaloneEntries: StandaloneEntry[];
   stockMovements: Movement[];
   stockLevels: { businessId: string; itemId: string; reorderAtMilli: bigint }[];
 };
@@ -145,6 +151,8 @@ export type LedgerChange =
     }
   | { kind: "discard-draft"; id: string }
   | { kind: "receipt"; value: Receipt }
+  | { kind: "payment-accounts"; businessId: string; value: Account[] }
+  | { kind: "standalone-entry"; businessId: string; value: StandaloneEntry }
   | { kind: "item"; value: CatalogItem }
   | { kind: "delete-item"; id: string }
   | { kind: "contact"; directory: TradingPartyKind; value: DirectoryParty }

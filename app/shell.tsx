@@ -254,18 +254,23 @@ export function Shell({
         )}
         {(can("payments.receivable.view") ||
           can("payments.payable.view") ||
+          can("payments.accounts.view") ||
           can("payments.history.view")) && (
           <Link
             className="nav-link"
             aria-current={
-              view === "payments" || view === "payment-history"
+              view === "payments" ||
+              view === "payment-history" ||
+              view === "payment-accounts"
                 ? "page"
                 : undefined
             }
             href={viewUrl(
               can("payments.receivable.view") || can("payments.payable.view")
                 ? "payments"
-                : "payment-history",
+                : can("payments.history.view")
+                  ? "payment-history"
+                  : "payment-accounts",
               business?.id,
               month,
               undefined,

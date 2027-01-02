@@ -1,0 +1,241 @@
+.account-actions,
+.account-assignment,
+.account-card span {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.account-assignment {
+  justify-content: space-between;
+  font-size: 0.9rem;
+}
+.account-assignment select {
+  width: auto;
+  max-width: 100%;
+}
+.account-cards,
+.account-totals,
+.account-filters {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+.accounts-page .account-card {
+  display: grid;
+  text-align: start;
+  gap: 0.4rem;
+  background: var(--surface);
+  color: var(--heading);
+  overflow-wrap: anywhere;
+  padding: 1rem;
+}
+.accounts-page .account-card:hover {
+  background: var(--selected-surface);
+}
+.account-card small,
+.account-ledger small,
+.account-totals span {
+  color: var(--muted);
+  font-size: 0.85rem;
+  display: block;
+}
+.account-card strong,
+.account-totals strong {
+  display: block;
+  color: var(--heading);
+  margin-top: 0.3rem;
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.account-missing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  font-size: 0.875rem;
+}
+.missing-details {
+  width: fit-content;
+  color: var(--warning);
+  background: var(--warning-light);
+  padding: 0.25rem 0.6rem;
+  border-radius: 1rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.account-extra {
+  display: grid;
+  gap: 0.65rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+.account-extra h3 {
+  font-size: 1rem;
+}
+.account-extra small {
+  color: var(--muted);
+  font-weight: 500;
+}
+.account-extra input[name="ifsc"] {
+  text-transform: uppercase;
+}
+.upi-print-dialog .button-with-icon {
+  width: 100%;
+  justify-content: center;
+}
+.upi-card {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+  margin-block: 1rem;
+  padding: 1.2rem;
+  border: 1px solid var(--palette-border);
+  border-top: 4px solid var(--palette-jade);
+  background: var(--palette-white);
+  color: var(--palette-forest);
+  --brand-leaf-foundation: var(--palette-forest);
+  --brand-leaf-growth: var(--palette-jade);
+}
+.upi-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 800;
+}
+.upi-brand .brand-mark {
+  width: 2rem;
+  height: 2rem;
+}
+.upi-card h3 {
+  color: inherit;
+  font-size: 1.4rem;
+}
+.upi-card > svg {
+  width: min(100%, 18rem);
+  height: auto;
+}
+.upi-address {
+  font-weight: 700;
+}
+@media print {
+  body:has(.upi-print-dialog[open]) > :not(.upi-print-dialog),
+  .upi-print-dialog > :not(.upi-card) {
+    display: none !important;
+  }
+  body:has(.upi-print-dialog[open]) {
+    background: white;
+  }
+  .upi-print-dialog[open] {
+    position: static;
+    width: 110mm;
+    max-width: 100%;
+    margin: 0 auto;
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    box-shadow: none;
+    background: white;
+    print-color-adjust: exact;
+  }
+  .upi-print-dialog::backdrop {
+    background: transparent;
+  }
+  .upi-card {
+    margin: 0;
+    break-inside: avoid;
+  }
+  .upi-card > svg {
+    width: 85mm;
+    max-width: 100%;
+  }
+}
+.account-totals {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.account-totals .panel:last-child {
+  background: var(--selected-surface);
+}
+.account-ledger {
+  overflow-x: auto;
+}
+.account-ledger table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  margin-top: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.account-ledger :is(th, td) {
+  padding: 0.75rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.account-ledger th {
+  background: var(--surface-subtle);
+}
+.account-ledger :is(th, td):nth-child(n + 3) {
+  text-align: right;
+}
+.account-ledger td:last-child {
+  font-weight: 700;
+}
+.account-editor fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.account-editor .account-actions {
+  justify-content: flex-end;
+}
+.accounts-page h2,
+.account-editor p {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 48rem) {
+  .account-totals,
+  .account-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .account-filters label:first-child {
+    grid-column: 1 / -1;
+  }
+  .account-totals .panel {
+    padding: 0.7rem;
+  }
+  .account-totals strong {
+    font-size: 1rem;
+  }
+  .account-ledger thead {
+    display: none;
+  }
+  .account-ledger :is(table, tbody, tr) {
+    display: block;
+  }
+  .account-ledger tr {
+    border-bottom: 1px solid var(--border);
+    padding: 0.6rem 0;
+  }
+  .account-ledger td {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.6rem;
+    border: 0;
+    padding: 0.25rem 0;
+  }
+  .account-ledger td:nth-child(2) {
+    display: block;
+    font-weight: 650;
+  }
+  .account-ledger td:not(:nth-child(2))::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-weight: 500;
+  }
+}

@@ -10,6 +10,7 @@ export const viewLabels = {
   payments: "Payments",
   items: "Inventory",
   "payment-history": "Payment history",
+  "payment-accounts": "Accounts",
   settings: "Settings",
 };
 
@@ -115,6 +116,7 @@ const workspaceRoutes: Readonly<Record<string, WorkspaceRoute>> = {
   },
   "/payments": { view: "payments" },
   "/payments/history": { view: "payment-history" },
+  "/payments/accounts": { view: "payment-accounts" },
   "/reports": { view: "reports" },
   "/gst-ledger": { view: "gst" },
   "/customers": { view: "invoice", invoiceSection: "customers" },

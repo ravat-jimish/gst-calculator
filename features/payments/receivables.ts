@@ -55,6 +55,7 @@ export type Receivable = {
 
 export type Receipt = {
   id: string;
+  accountId?: string | null;
   businessId: string;
   createdAt: Date;
   date: string;
@@ -66,6 +67,7 @@ export type Receivables = { invoices: Receivable[]; receipts: Receipt[] };
 
 export const cachedReceiptSelect = {
   id: true,
+  accountId: true,
   businessId: true,
   createdAt: true,
   receivedOn: true,

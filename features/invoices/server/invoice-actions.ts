@@ -27,6 +27,8 @@ import {
   initialPaymentDetails,
   type InitialPayment,
 } from "@/features/payments/initial-payment";
+import { validatePaymentAccount } from "@/features/payments/accounts/store";
+import { paymentOptions, resolvePaymentFooter } from "./payment-footer";
 import {
   InventoryError,
   postInvoiceStock,
@@ -49,6 +51,18 @@ import {
 } from "@/features/business-team/access";
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+export async function loadInvoicePaymentOptions(businessId: string) {
+  const context = await sessionAccess(businessId, "payments.accounts.view");
+  if (
+    !context ||
+    !["create", "edit", "draft.save"].some((action) =>
+      permits(context.access, invoicePermission("SALE", action)),
+    )
+  )
+    return [];
+  return paymentOptions(db, businessId, context.access);
+}
 
 export async function discardInvoiceDraft(id: string): Promise<string | null> {
   if (typeof id !== "string" || !uuid.test(id))
@@ -115,6 +129,7 @@ export async function persistInvoice(
   if (!draft.dueDate) delete draft.dueDate;
   delete draft.signatureImage;
   delete draft.bankDetails;
+  delete draft.paymentFooter;
   if (
     draft.deliveryAddress !== undefined &&
     (typeof draft.deliveryAddress !== "string" ||
@@ -196,6 +211,16 @@ export async function persistInvoice(
           )
         )
           return "You cannot record this payment.";
+        if (payment) {
+          const issue = await validatePaymentAccount(
+            tx,
+            access,
+            business.id,
+            payment.accountId,
+            draft.format?.currency ?? "INR",
+          );
+          if (issue) return issue;
+        }
         if (
           draft.trackStock &&
           !permits(
@@ -278,14 +303,23 @@ export async function persistInvoice(
           !can("items.edit")
         )
           return "You cannot edit invoice items.";
+        const configured = readInvoicePreferences(
+          fresh.business.invoicePreferences,
+        );
+        const paymentError = await resolvePaymentFooter(
+          tx,
+          business.id,
+          access,
+          draft,
+          configured.bankDetails,
+          existing?.status === "saved" ? previousDraft : undefined,
+        );
+        if (paymentError) return paymentError;
         if (draft.type === "SALE" && status === "saved") {
           const footer =
-            existing?.status === "saved"
-              ? previousDraft
-              : readInvoicePreferences(business.invoicePreferences);
+            existing?.status === "saved" ? previousDraft : configured;
           if (footer?.signatureImage)
             draft.signatureImage = footer.signatureImage;
-          if (footer?.bankDetails) draft.bankDetails = footer.bankDetails;
         }
         draft.postedToGst =
           status === "saved" &&

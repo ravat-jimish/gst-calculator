@@ -8,6 +8,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { cachedBusinessSelect } from "@/lib/ledger-data";
 import type { InvoicePreferences } from "@/features/invoices/domain/invoice";
 import type { BusinessDetails } from "@/lib/business";
+import { defaultAccounts } from "@/features/payments/accounts/model";
 
 export async function registerBusiness(
   tx: Prisma.TransactionClient,
@@ -70,6 +71,7 @@ export async function registerBusiness(
   return tx.business.create({
     data: {
       ...data,
+      paymentAccounts: { create: defaultAccounts },
       ...(preferences && { invoicePreferences: preferences }),
       ownerId,
       ...(plan && {
